@@ -210,6 +210,38 @@ describe('the menu of the business admin, on a phone and on a computer', () => {
     expect(aside.classList.contains('sidebar--open')).toBe(false);
   });
 
+  it('on a laptop or a zoomed screen (900 px) the menu stays beside the page: the button narrows it, it never slides over the page', async () => {
+    const { fixture, el } = await open(ADMIN);
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(900);
+    const aside = el.querySelector('aside.sidebar') as HTMLElement;
+    (el.querySelector('[data-testid=menu-toggle]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(aside.classList.contains('sidebar--open')).toBe(false);
+    expect(el.querySelector('.mobile-overlay')).toBeNull(); // no cover over the page
+  });
+
+  it('a drawer opened on a phone closes when the window grows wider, and with Escape', async () => {
+    const { fixture, el } = await open(ADMIN);
+    const width = vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(375);
+    const aside = el.querySelector('aside.sidebar') as HTMLElement;
+    const toggle = el.querySelector('[data-testid=menu-toggle]') as HTMLButtonElement;
+    toggle.click();
+    await settle(fixture);
+    expect(aside.classList.contains('sidebar--open')).toBe(true);
+
+    width.mockReturnValue(1100);
+    window.dispatchEvent(new Event('resize'));
+    await settle(fixture);
+    expect(aside.classList.contains('sidebar--open')).toBe(false);
+
+    width.mockReturnValue(375);
+    toggle.click();
+    await settle(fixture);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await settle(fixture);
+    expect(aside.classList.contains('sidebar--open')).toBe(false);
+  });
+
   it("lists the phone's menus that the web does not have yet, marked as on the phone, for the rights held", async () => {
     const { el } = await open(ADMIN);
     expect(text(el.querySelector('[data-testid=nav-phone-title]') as HTMLElement)).toBe('On the phone');

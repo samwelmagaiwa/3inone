@@ -19,6 +19,9 @@ import { AppNotification, ServiceName } from '../../core/models';
 import { NAV, NavItem, allowedPages, phoneOnlyPages } from '../../core/nav';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 
+/** Narrower than this is a phone: the only width where the menu slides OVER the page (see the 767px rules in the template). */
+const PHONE_MAX = 768;
+
 /**
  * The frame around every signed-in page: the sidebar (only the pages this person may open), the top bar (search, language,
  * the shop/salon switch when they work in both, the bell, their menu) and the page itself.
@@ -83,7 +86,11 @@ export class ShellLayout implements OnDestroy {
 
   protected readonly sidebarOpen = signal(false); // phone drawer
   /** Icons only. A computer screen that shows less than 1366 px starts with the narrow menu so the pages have the room (the button opens it). */
-  protected readonly sidebarCollapsed = signal(typeof window !== 'undefined' && window.innerWidth >= 1024 && window.innerWidth < 1366);
+  /**
+   * The menu narrowed to icons. A laptop (or a screen zoomed to 125-150%) starts narrowed, so the page keeps its room; the menu
+   * then always sits BESIDE the page and pushes it, never over it (only a phone gets the sliding drawer).
+   */
+  protected readonly sidebarCollapsed = signal(typeof window !== 'undefined' && window.innerWidth >= PHONE_MAX && window.innerWidth < 1366);
   protected readonly profileOpen = signal(false);
   protected readonly searchQuery = signal('');
   protected readonly searchOpen = signal(false);
@@ -215,9 +222,18 @@ export class ShellLayout implements OnDestroy {
     this.sidebarOpen.update((v) => !v);
   }
 
-  /** Below 1024 px the menu is a drawer that slides in from the left; wider, the same button narrows it to icons. */
+  /**
+   * Only on a phone (narrower than 768 px) is the menu a drawer that slides in over the page, with a dark cover behind it that closes
+   * it. Wider, the menu is part of the page: the same button narrows it to icons or opens it, and the page moves over to make room.
+   */
   protected phoneWidth(): boolean {
-    return typeof window !== 'undefined' && window.innerWidth < 1024;
+    return typeof window !== 'undefined' && window.innerWidth < PHONE_MAX;
+  }
+
+  /** The window grew past a phone's width (rotated, resized, zoomed out): a drawer left open would cover the page, so it closes. */
+  @HostListener('window:resize')
+  protected onResize(): void {
+    if (this.sidebarOpen() && !this.phoneWidth()) this.sidebarOpen.set(false);
   }
 
   /** The hamburger button: on a phone it opens (and closes) the whole menu; on a computer it narrows it. */
@@ -363,6 +379,7 @@ export class ShellLayout implements OnDestroy {
 
   @HostListener('document:keydown.escape')
   protected onEscape(): void {
+    this.sidebarOpen.set(false);
     this.searchOpen.set(false);
     this.bellOpen.set(false);
     this.profileOpen.set(false);

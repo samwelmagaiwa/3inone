@@ -430,7 +430,7 @@
     pointer-events: none;
   }
 
-  @media (max-width: 1023px) {
+  @media (max-width: 767px) {
     .sidebar {
       position: fixed;
       top: 0;
@@ -442,14 +442,16 @@
     .sidebar--open { transform: translateX(0); }
   }
 
+  /* Only a phone gets the drawer: wider, the menu is a column of the page (it pushes the page, never covers it). */
   .mobile-overlay {
     position: fixed;
     inset: 0;
     z-index: 40;
-    background: rgba(0,0,0,0.45);
+    background: rgba(0,0,0,0.55);
+    backdrop-filter: blur(2px);
     display: none;
   }
-  @media (max-width: 1023px) {
+  @media (max-width: 767px) {
     .mobile-overlay { display: block; }
   }
 
@@ -1134,7 +1136,7 @@
   .toast-close:hover { opacity: 1; }
 
   /* A phone: the drawer sits over the top bar, and the top bar keeps everything in view (names fold away, icons stay) */
-  @media (max-width: 1023px) {
+  @media (max-width: 767px) {
     .sidebar { z-index: 120; width: min(300px, 86vw); }
     .mobile-overlay { z-index: 110; }
   }
