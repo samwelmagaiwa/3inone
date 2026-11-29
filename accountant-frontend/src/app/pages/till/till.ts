@@ -158,6 +158,22 @@ export class TillPage implements OnInit, OnDestroy {
   protected readonly goodsFor = signal<string | null>(null); // line key
   protected readonly goodsDraft = signal<{ productId: number; name: string; qty: number }[]>([]);
   protected addGoodId = '';
+  /** What is typed in the "goods used" card's search: the goods whose name or code holds it are listed to pick from. */
+  protected readonly goodsQuery = signal('');
+  protected readonly goodsMatches = computed(() => {
+    const q = this.goodsQuery().trim().toLowerCase();
+    if (!q) return [];
+    const taken = new Set(this.goodsDraft().map((g) => g.productId));
+    const words = q.split(/\s+/);
+    const hit = (p: Product) => {
+      const hay = `${p.name} ${p.sku ?? ''} ${p.barcode ?? ''}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    };
+    const found = this.goodsOnly().filter((p) => !taken.has(p.id) && hit(p));
+    // names that start with what was typed come first
+    found.sort((a, b) => Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name));
+    return found.slice(0, 30);
+  });
 
   // ---- paying
   protected paidText = '';
@@ -639,6 +655,7 @@ export class TillPage implements OnInit, OnDestroy {
     if (!l) return;
     this.goodsFor.set(key);
     this.addGoodId = '';
+    this.goodsQuery.set('');
     void this.loadGoodsCache();
     if (l.materials) return this.goodsDraft.set(l.materials.map((m) => ({ ...m })));
     try {
@@ -679,12 +696,17 @@ export class TillPage implements OnInit, OnDestroy {
     this.goodsDraft.update((d) => d.filter((_, x) => x !== i));
   }
 
-  /** Choosing goods in the list adds them at once, with a quantity of 1 to change. */
-  protected draftAdd(id: string): void {
-    const p = this.goodsOnly().find((x) => String(x.id) === id);
-    if (!p) return;
+  /** Choosing goods among the matches adds them at once, with a quantity of 1 to change; the search is cleared for the next one. */
+  protected draftAdd(p: Product): void {
     this.goodsDraft.update((d) => (d.some((g) => g.productId === p.id) ? d : [...d, { productId: p.id, name: p.name, qty: 1 }]));
     this.addGoodId = '';
+    this.goodsQuery.set('');
+  }
+
+  /** Enter in the search adds the first match. */
+  protected addFirstGood(): void {
+    const first = this.goodsMatches()[0];
+    if (first) this.draftAdd(first);
   }
 
   protected saveGoods(): void {

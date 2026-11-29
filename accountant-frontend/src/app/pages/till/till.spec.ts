@@ -508,16 +508,45 @@ describe('the till in a salon', () => {
     await settle(fixture);
     expect(text(el)).toContain('Gel');
 
-    const pick = el.querySelector('select[aria-label="goods"]') as HTMLSelectElement;
-    expect(Array.from(pick.options).map((o) => o.text.trim())).toContain('Oil'); // goods can be added although the list shows services
-    pick.value = '3';
-    pick.dispatchEvent(new Event('change', { bubbles: true }));
-    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Add') as HTMLButtonElement | undefined)?.click();
+    // goods are found by typing their name (the list may show only services): nothing is listed before typing
+    expect(byTestId(el, 'goods-results')).toBeNull();
+    type(el, '[data-testid="goods-search"]', 'zz');
+    await settle(fixture);
+    expect(byTestId(el, 'goods-nomatch')).not.toBeNull();
+    type(el, '[data-testid="goods-search"]', 'oi');
+    await settle(fixture);
+    expect(byTestId(el, 'goods-hit-3')).not.toBeNull();
+    expect(text(byTestId(el, 'goods-hit-3')!)).toContain('5 in stock');
+    byTestId(el, 'goods-hit-3')!.click();
+    await settle(fixture);
+    expect((byTestId(el, 'goods-search') as HTMLInputElement).value).toBe(''); // cleared for the next one
+
+    // goods already in the list are not offered twice
+    type(el, '[data-testid="goods-search"]', 'gel');
+    await settle(fixture);
+    expect(byTestId(el, 'goods-hit-2')).toBeNull();
+
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'used-9')!)).toContain('Gel ×2');
+    expect(text(byTestId(el, 'used-9')!)).toContain('Oil ×1');
+  });
+
+  it('Enter in the goods search adds the first match', async () => {
+    const { h, fixture, el } = await open({}, [cut], true);
+    byTestId(el, 'good-9')!.click();
+    await settle(fixture);
+    h.http.expectOne((r) => r.url.endsWith('/salon/services/9/usual-goods')).flush({ data: [] });
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products') && r.params.get('is_service') === '0').flush({ data: [{ id: 3, name: 'Hair Oil', sku: 'HO-1', selling_price: 9000, cost_price: 4000, quantity: 5, status: 'active', is_service: 0 }], meta: { last_page: 1 } });
+    await settle(fixture);
+
+    type(el, '[data-testid="goods-search"]', 'ho-1'); // the code finds it too
+    await settle(fixture);
+    (byTestId(el, 'goods-search') as HTMLInputElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await settle(fixture);
     (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement).click();
     await settle(fixture);
-
-    expect(text(byTestId(el, 'used-9')!)).toContain('Gel ×2');
+    expect(text(byTestId(el, 'used-9')!)).toContain('Hair Oil ×1');
   });
 });
 
