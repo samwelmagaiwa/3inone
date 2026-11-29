@@ -9,6 +9,9 @@ int? _int(final Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
 
 String? _str(final Object? v) => v == null || '$v'.isEmpty ? null : '$v';
 
+/// A list of right names as the server sends it (anything else is ignored).
+List<String> _strs(final Object? v) => v is List ? v.map((final Object? e) => '$e').where((final String e) => e.isNotEmpty).toList() : const <String>[];
+
 /// One person in the member register (an application, an active member, someone who left).
 class GroupMember {
   const GroupMember({
@@ -38,6 +41,10 @@ class GroupMember {
     this.joinedOn,
     this.hasSignIn = false,
     this.photoUrl,
+    this.officeRights = const <String>[],
+    this.extraRights = const <String>[],
+    this.removedRights = const <String>[],
+    this.rights = const <String>[],
   });
 
   factory GroupMember.fromJson(final Map<String, dynamic> j) => GroupMember(
@@ -59,6 +66,10 @@ class GroupMember {
         street: _str(j['street']),
         occupation: _str(j['occupation']),
         office: _str(j['office']),
+        officeRights: _strs(j['office_rights']),
+        extraRights: _strs(j['extra_rights']),
+        removedRights: _strs(j['removed_rights']),
+        rights: _strs(j['rights']),
         statusReason: _str(j['status_reason']),
         referrerId: _int(j['referrer_id']),
         referrerName: _str(j['referrer_name']),
@@ -87,6 +98,12 @@ class GroupMember {
   final String? street;
   final String? occupation;
   final String? office;
+
+  /// A leader's permissions: what the role gives, what was added for them, what was taken from them, and the result.
+  final List<String> officeRights;
+  final List<String> extraRights;
+  final List<String> removedRights;
+  final List<String> rights;
   final String? statusReason;
   final int? referrerId;
   final String? referrerName;

@@ -72,6 +72,10 @@ class GroupsApi {
   Future<GroupMemberFile> setOffice(final int id, final String? office, {final bool replace = false}) async =>
       GroupMemberFile.fromJson(_data(await _api.put('$_base/members/$id/office', <String, dynamic>{'office': office, 'replace': replace})));
 
+  /// A leader's own permissions: the full list they should hold (the role's rights stay the base on the server).
+  Future<GroupMemberFile> setRights(final int id, final List<String> rights) async =>
+      GroupMemberFile.fromJson(_data(await _api.put('$_base/members/$id/rights', <String, dynamic>{'rights': rights})));
+
   Future<GroupMemberFile> saveDependant(final int memberId, final Map<String, dynamic> body, {final int? id}) async => GroupMemberFile.fromJson(_data(
         id == null ? await _api.post('$_base/members/$memberId/dependants', body) : await _api.put('$_base/members/$memberId/dependants/$id', body),
       ));

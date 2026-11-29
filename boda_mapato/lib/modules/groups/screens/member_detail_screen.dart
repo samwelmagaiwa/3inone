@@ -11,6 +11,7 @@ import '../services/groups_api.dart';
 import 'group_dashboard_screen.dart';
 import 'groups_text.dart';
 import 'member_form_screen.dart';
+import 'member_rights_screen.dart';
 import 'payment_form.dart';
 import 'statement_screen.dart';
 import 'widgets/groups_ui.dart';
@@ -233,6 +234,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
           GroupSheetAction(icon: Icons.payments_outlined, label: sw ? 'Rekodi malipo' : 'Record a payment', value: 'pay'),
         if (me.seesContributions) GroupSheetAction(icon: Icons.receipt_long_outlined, label: sw ? 'Taarifa ya fedha' : 'Statement', value: 'statement'),
         if (!_isSelf && me.can('manage_offices') && m.isActive) GroupSheetAction(icon: Icons.workspace_premium_outlined, label: sw ? 'Uongozi' : 'Management', value: 'office'),
+        // a leader's own permissions (never one's own, except the business owner's)
+        if ((!_isSelf || me.isOwner) && me.can('manage_offices') && m.isActive && m.office != null)
+          GroupSheetAction(icon: Icons.admin_panel_settings_outlined, label: sw ? 'Ruhusa za kiongozi' : 'Leader permissions', value: 'rights'),
         if (me.can('manage_members') && (m.isActive || m.status == 'suspended'))
           GroupSheetAction(
             icon: Icons.key_outlined,
@@ -259,6 +263,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
         await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => GroupStatementScreen(api: widget.api, memberId: m.id, memberName: m.fullName)));
       case 'office':
         await _office(m);
+      case 'rights':
+        final bool? saved = await Navigator.push<bool>(context, MaterialPageRoute<bool>(builder: (_) => MemberRightsScreen(api: widget.api, me: widget.me, member: m)));
+        if ((saved ?? false) && mounted) await _load();
       case 'sign_in':
         await _signIn(m);
       case 'reinstate':
