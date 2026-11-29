@@ -269,4 +269,6 @@
   .status-btn:hover { background: #f3f5ff; }
   .status-btn.is-on { background: linear-gradient(135deg, #1a2f6e, #3b61e2); color: #fff; border-color: transparent; box-shadow: 0 8px 16px -8px rgba(26,47,110,.7); }
   .sale-detail td { background: linear-gradient(180deg, #f5f8ff, #fff); border-top: 0; }
+  /* The dark look: the opened sale sits on the dark glass like the rows, never on white (its white text vanished there) */
+  :host-context(.theme-phone) .sale-detail td { background: rgba(4, 18, 26, .38); }
 </style>
