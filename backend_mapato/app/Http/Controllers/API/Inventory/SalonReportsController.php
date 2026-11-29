@@ -165,7 +165,8 @@ class SalonReportsController extends Controller
         $new = $active->filter(fn ($id) => $first[$id]->gte($from))->count();
 
         $top = $inPeriod->groupBy('id')->map(fn ($g) => ['name' => (string) $g->first()['name'], 'visits' => $g->count(), 'spent' => SalonFinance::money($g->sum('total'))])
-            ->sortByDesc('spent')->take(10)->values();
+            // the biggest spenders first; two who spent the same are listed by name, so the list never changes order on its own
+            ->sortBy([['spent', 'desc'], ['name', 'asc']])->take(10)->values();
 
         $cut = $today->copy()->subWeeks(self::INACTIVE_WEEKS);
         $inactive = collect($last)->filter(fn ($at) => $at->lt($cut))->count();

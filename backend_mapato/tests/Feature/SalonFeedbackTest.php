@@ -149,7 +149,7 @@ class SalonFeedbackTest extends TestCase
         $token = $this->token($owner);
         $this->assertSame('0711000001', $this->sms->sent[0]['to']);
         $this->assertSame(
-            "Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 45,000 kwa Wash, Braids - Glow Salon.\n\n"
+            "Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 45,000 - Glow Salon.\n\n"
             . "Tupe maoni yako: https://3inone.example/f/{$token}",
             $this->sms->sent[0]['message']
         );
@@ -158,7 +158,7 @@ class SalonFeedbackTest extends TestCase
         $this->assertGreaterThan(30, strlen($token));
     }
 
-    public function test_no_text_for_goods_only_a_walk_in_no_phone_or_someone_who_opted_out(): void
+    public function test_goods_only_get_the_receipt_alone_and_no_text_for_a_walk_in_no_phone_or_someone_who_opted_out(): void
     {
         $owner = $this->salon();
         $wash = $this->service($owner);
@@ -170,12 +170,16 @@ class SalonFeedbackTest extends TestCase
         $this->switchOn($owner);
         $this->freshSms();
 
-        $this->visit($owner, $neema, [[$oil, 1, 5000]])->assertCreated();          // goods only
+        $this->visit($owner, $neema, [[$oil, 1, 5000]])->assertCreated();          // goods only: the receipt, no link
         $this->visit($owner, null, [[$wash, 1, 10000]])->assertCreated();          // walk-in
         $this->visit($owner, $quiet, [[$wash, 1, 10000]])->assertCreated();        // asked not to be texted
         $this->visit($owner, $nophone, [[$wash, 1, 10000]])->assertCreated();      // no number
 
-        $this->assertCount(0, $this->sms->sent);
+        // Only Neema's goods sale is texted: the total she paid, never what she bought, and no feedback link (no stylist to ask about).
+        $this->assertCount(1, $this->sms->sent);
+        $this->assertSame('0711000001', $this->sms->sent[0]['to']);
+        $this->assertSame('Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 5,000 - Glow Salon. Karibu tena!', $this->sms->sent[0]['message']);
+        $this->assertStringNotContainsString('Oil', $this->sms->sent[0]['message']);
         $this->assertSame(0, $this->rows($owner, fn () => DB::table('inventory_feedback_requests')->count()));
     }
 
