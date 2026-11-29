@@ -281,6 +281,8 @@ Route::middleware(['auth:sanctum', 'service:groups', \App\Http\Middleware\GroupV
     });
     Route::post('members/{id}/status', [GroupMemberController::class, 'move'])->whereNumber('id')->middleware('group_right:approve_members');
     Route::put('members/{id}/office', [GroupMemberController::class, 'office'])->whereNumber('id')->middleware('group_right:manage_offices');
+    // A leader's own permissions on top of the office (whoever gives offices chooses them; see GroupMemberController::rights).
+    Route::put('members/{id}/rights', [GroupMemberController::class, 'rights'])->whereNumber('id')->middleware('group_right:manage_offices');
     // Previous data (before the app): any leader enters a member's totals and running loan; the controller checks "a leader, not for themself".
     Route::get('members/{id}/previous', [\App\Http\Controllers\API\Groups\GroupPreviousController::class, 'index'])->whereNumber('id');
     Route::post('members/{id}/previous', [\App\Http\Controllers\API\Groups\GroupPreviousController::class, 'store'])->whereNumber('id')->middleware('throttle:60,1');

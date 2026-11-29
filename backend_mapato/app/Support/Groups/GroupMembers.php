@@ -178,6 +178,11 @@ final class GroupMembers
             'street' => $r['street'] ?? null,
             'occupation' => $r['occupation'] ?? null,
             'office' => $r['office'] ?? null,
+            // a leader's permissions: what the office gives, what was added for them, what was taken from them, and the result
+            'office_rights' => GroupOffices::rightsOf($r['office'] ?? null),
+            'extra_rights' => GroupOffices::list($r['extra_rights'] ?? null),
+            'removed_rights' => GroupOffices::list($r['removed_rights'] ?? null),
+            'rights' => GroupOffices::rightsOfMember($r),
             'status' => $r['status'],
             'status_reason' => $r['status_reason'] ?? null,
             'referrer_id' => isset($r['referrer_id']) ? (int) $r['referrer_id'] : null,

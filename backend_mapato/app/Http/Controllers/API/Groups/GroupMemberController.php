@@ -332,6 +332,55 @@ class GroupMemberController extends Controller
     }
 
     /** Give a member an office, or take it away (office null). Nobody changes their own office. */
+    /**
+     * Choose one leader's permissions. The body is the full list they should hold; the office's own rights stay the base, so what is
+     * kept is stored as what was added and what was taken. Only a leader (a member holding an office) has permissions; nobody sets their
+     * own except the business owner; and a leader can only give rights they hold themselves (the owner holds them all).
+     */
+    public function rights(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'rights' => 'present|array|max:60',
+            'rights.*' => ['string', Rule::in(GroupOffices::RIGHTS)],
+            'reason' => 'nullable|string|max:255',
+        ]);
+        $row = $this->find($id);
+        if ($row === null) {
+            return $this->fail('not_found', 'Mwanachama hayupo. / Member not found.', 404);
+        }
+        $user = $request->user();
+        $me = GroupAccess::member($user);
+        if ($me !== null && (int) $me['id'] === $id && !GroupAccess::isOwner($user, true)) {
+            return $this->fail('own_rights', 'Huwezi kubadilisha ruhusa zako mwenyewe. / You cannot change your own permissions.', 403);
+        }
+        if (empty($row->office) || $row->status !== GroupMembers::ACTIVE) {
+            return $this->fail('not_a_leader', 'Mpe kwanza nafasi ya uongozi. / Give them a management role first.', 409);
+        }
+        $wanted = array_values(array_unique($data['rights']));
+        $base = GroupOffices::rightsOf($row->office);
+        $added = array_values(array_diff($wanted, $base));
+        $taken = array_values(array_diff($base, $wanted));
+
+        // Nobody hands on a right they do not hold (the owner holds all of them); taking away is always allowed.
+        $held = GroupAccess::rights($user);
+        $beyond = array_values(array_diff($added, $held));
+        if ($beyond !== []) {
+            return $this->fail('right_not_held', 'Huwezi kumpa mtu ruhusa ambayo wewe huna. / You cannot give a permission you do not hold yourself.', 403, ['rights' => $beyond]);
+        }
+
+        DB::table('group_members')->where('id', $id)->update([
+            'extra_rights' => $added === [] ? null : json_encode($added),
+            'removed_rights' => $taken === [] ? null : json_encode($taken),
+            'updated_at' => now(),
+        ]);
+        GroupMembers::event($id, 'rights', null, null, mb_substr(trim(($added ? '+' . implode(' +', $added) : '') . ' ' . ($taken ? '-' . implode(' -', $taken) : '')) ?: 'office defaults', 0, 250), (string) $user->id);
+        GroupAudit::record((string) $user->id, 'rights_changed', $row->full_name . ' (' . $row->office . '): '
+            . ($added ? 'added ' . implode(', ', $added) . '; ' : '') . ($taken ? 'taken ' . implode(', ', $taken) : '') . ($added || $taken ? '' : 'back to the office defaults'), 'member', $id);
+        GroupAccess::forget();
+
+        return $this->show($request, $id);
+    }
+
     public function office(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([
@@ -371,7 +420,7 @@ class GroupMemberController extends Controller
                 DB::table('group_members')->where('id', $holder->id)->update(['office' => null, 'updated_at' => now()]);
                 GroupMembers::event((int) $holder->id, 'office', $office, null, 'replaced', (string) $user->id);
             }
-            DB::table('group_members')->where('id', $id)->update(['office' => $office, 'updated_at' => now()]);
+            DB::table('group_members')->where('id', $id)->update(['office' => $office, 'extra_rights' => null, 'removed_rights' => null, 'updated_at' => now()]);
             GroupMembers::event($id, 'office', $row->office, $office, $data['reason'] ?? null, (string) $user->id);
         });
 

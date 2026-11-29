@@ -119,4 +119,29 @@ final class GroupOffices
     {
         return in_array($right, self::RIGHTS, true);
     }
+
+    /** @return array<int, string> a list of right names read from a stored JSON value (unknown names dropped) */
+    public static function list(mixed $stored): array
+    {
+        $v = is_string($stored) ? json_decode($stored, true) : $stored;
+
+        return array_values(array_unique(array_filter(is_array($v) ? $v : [], fn ($r) => is_string($r) && self::isRight($r))));
+    }
+
+    /**
+     * What one leader may do: their office's rights, plus what was added for them, less what was taken from them. Without an office
+     * there is nothing (permissions belong to leaders).
+     *
+     * @param  array<string, mixed>  $member
+     * @return array<int, string>
+     */
+    public static function rightsOfMember(array $member): array
+    {
+        if (empty($member['office'])) {
+            return [];
+        }
+        $rights = array_merge(self::rightsOf($member['office']), self::list($member['extra_rights'] ?? null));
+
+        return array_values(array_diff(array_unique($rights), self::list($member['removed_rights'] ?? null)));
+    }
 }

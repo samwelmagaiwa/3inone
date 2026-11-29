@@ -187,6 +187,38 @@ class GroupsMembershipTest extends TestCase
         $this->assertTrue(DB::table('group_member_events')->where('member_id', $chairId)->where('kind', 'office')->where('from_value', 'mwenyekiti')->whereNull('to_value')->where('reason', 'replaced')->exists());
     }
 
+    public function test_a_leaders_own_permissions_are_chosen_on_top_of_the_office(): void
+    {
+        $owner = $this->owner();
+        [$chairId, $chair] = $this->leader($owner, 'Mwenyekiti', '0712000020', 'mwenyekiti');
+        [$secId, $sec] = $this->leader($owner, 'Katibu', '0712000021', 'katibu');
+        [$plainId] = $this->leader($owner, 'Plain', '0712000022', null);
+
+        // The office gives its rights; the owner adds one (record payouts) and takes one (send texts) for this Katibu only.
+        $file = $this->api($owner, 'GET', "/members/{$secId}")->assertOk()->json('data.member');
+        $this->assertContains('send_texts', $file['office_rights']);
+        $wanted = array_values(array_diff(array_merge($file['office_rights'], ['record_payouts']), ['send_texts']));
+        $this->api($owner, 'PUT', "/members/{$secId}/rights", ['rights' => $wanted])->assertOk()
+            ->assertJsonPath('data.member.extra_rights', ['record_payouts'])
+            ->assertJsonPath('data.member.removed_rights', ['send_texts']);
+        $rights = $this->api($sec, 'GET', '/me')->assertOk()->json('data.rights');
+        $this->assertContains('record_payouts', $rights);
+        $this->assertNotContains('send_texts', $rights);
+
+        // Nobody sets their own (except the owner); only a leader has permissions; a chair cannot hand on a right he does not hold.
+        $this->api($sec, 'PUT', "/members/{$secId}/rights", ['rights' => []])->assertForbidden();
+        $this->api($chair, 'PUT', "/members/{$chairId}/rights", ['rights' => []])->assertForbidden()->assertJsonPath('code', 'own_rights');
+        $this->api($owner, 'PUT', "/members/{$plainId}/rights", ['rights' => ['view_members']])->assertStatus(409)->assertJsonPath('code', 'not_a_leader');
+        $this->assertNotContains('record_payouts', $this->api($chair, 'GET', '/me')->json('data.rights'));
+        $this->api($chair, 'PUT', "/members/{$secId}/rights", ['rights' => array_merge($wanted, ['record_payouts', 'reverse_payments'])])
+            ->assertForbidden()->assertJsonPath('code', 'right_not_held');
+        // ...but taking away is allowed, and a new office brings its own defaults back.
+        $this->api($chair, 'PUT', "/members/{$secId}/rights", ['rights' => ['view_members']])->assertOk()->assertJsonPath('data.member.rights', ['view_members']);
+        $this->api($owner, 'PUT', "/members/{$secId}/office", ['office' => 'katibu_msaidizi'])->assertOk()
+            ->assertJsonPath('data.member.extra_rights', [])->assertJsonPath('data.member.removed_rights', []);
+        $this->assertTrue(DB::table('group_member_events')->where('member_id', $secId)->where('kind', 'rights')->exists());
+    }
+
     public function test_nida_is_masked_without_the_right_and_a_duplicate_is_refused(): void
     {
         $owner = $this->owner();

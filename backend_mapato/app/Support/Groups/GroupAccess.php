@@ -98,7 +98,7 @@ final class GroupAccess
             return [];
         }
 
-        return GroupOffices::rightsOf($member['office'] ?? null);
+        return GroupOffices::rightsOfMember($member);
     }
 
     public static function can(?User $user, string $right): bool

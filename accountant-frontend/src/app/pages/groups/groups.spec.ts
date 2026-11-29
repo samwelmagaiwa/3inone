@@ -437,3 +437,39 @@ describe('Groups: the owner adds himself as a member', () => {
     h.http.match(() => true).forEach((r) => r.flush({ data: { members: [] }, meta: { pagination: {} } }));
   });
 });
+
+describe('Groups: a leader\'s own permissions', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('shows what the role gives, adds one and takes one for this leader, and saves the full list', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GMembersPage);
+    fixture.detectChanges();
+    h.http.expectOne((r) => r.url === `${API}/members`).flush({ data: { members: [{ id: 5, full_name: 'Neema Katibu', status: 'active', office: 'katibu' }] }, meta: { pagination: { page: 1, total: 1, has_more: false } } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const comp = fixture.componentInstance as unknown as { open(id: number): Promise<void> };
+    const opening = comp.open(5);
+    const role = ['view_members', 'record_meetings', 'send_texts'];
+    h.http.expectOne(`${API}/members/5`).flush({ data: { member: { id: 5, full_name: 'Neema Katibu', status: 'active', office: 'katibu', office_rights: role, rights: role, extra_rights: [], removed_rights: [] }, events: [], dependants: [] } });
+    await opening;
+    await settle(fixture);
+
+    expect(byTestId(el, 'g-m-perms')).not.toBeNull();
+    expect((byTestId(el, 'g-m-perm-send_texts') as HTMLInputElement).checked).toBe(true);
+    (byTestId(el, 'g-m-perm-send_texts') as HTMLInputElement).click();
+    (byTestId(el, 'g-m-perm-record_payouts') as HTMLInputElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-m-perm-row-send_texts') as HTMLElement)).toContain('Taken away');
+    expect(text(byTestId(el, 'g-m-perm-row-record_payouts') as HTMLElement)).toContain('Added');
+
+    (byTestId(el, 'g-m-perms-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    const put = h.http.expectOne(`${API}/members/5/rights`);
+    expect(put.request.method).toBe('PUT');
+    expect([...put.request.body.rights].sort()).toEqual(['record_meetings', 'record_payouts', 'view_members']);
+    put.flush({ data: { member: { id: 5, office: 'katibu', status: 'active', office_rights: role, rights: ['view_members', 'record_meetings', 'record_payouts'] } } });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+  });
+});
