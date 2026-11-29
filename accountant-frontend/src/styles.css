@@ -1716,7 +1716,9 @@ app-book-ward-table, app-book-summaries, app-table-toolbar, app-table-pagination
   .theme-phone table:is(.grid-table, .premium-table) tfoot td { flex: 1 1 auto; border: 0 !important; }
 }
 
-.theme-phone .kpi-row, .theme-phone .stat-row { background: transparent !important; }
+.theme-phone .stat-row { background: transparent !important; }
+/* The figure cards stay at the top while the page scrolls: their row is solid (as .g-pin), so nothing shows through it */
+.theme-phone .kpi-row { background: #0b2f3a !important; box-shadow: 0 8px 12px -10px rgba(0, 0, 0, 0.6); }
 .theme-phone .stat, .theme-phone .stat * { color: #fff !important; }
 .theme-phone .stat .stat-ic, .theme-phone .stat .stat-ic * { color: var(--accent, #20b8ce) !important; }
 

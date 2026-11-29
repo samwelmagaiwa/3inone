@@ -45,10 +45,14 @@ describe('sales', () => {
     expect(second).toContain('On credit');
   });
 
-  it('shows "Showing 1-2 of 2" above a bordered grid, and a header sorts the sales on the page', async () => {
+  it('the search and filters are the head of the grid (no "Showing" strip for one page), and a header sorts the sales on the page', async () => {
     const { fixture, el } = await open();
 
-    expect(text(byTestId(el, 'list-showing')!)).toBe('Showing 1–2 of 2');
+    const bar = byTestId(el, 'sales-bar')!;
+    expect(bar.querySelector('input')).not.toBeNull(); // the search
+    expect(bar.querySelector('[data-testid=sales-date]')).not.toBeNull();
+    expect(bar.nextElementSibling?.classList.contains('table-scroll-container')).toBe(true); // straight onto the grid
+    expect(byTestId(el, 'list-showing')).toBeNull(); // the pages only show when there is more than one
     expect(el.querySelector('table.grid-table')).not.toBeNull();
     const totalHead = Array.from(el.querySelectorAll('.grid-sort')).find((b) => text(b as HTMLElement).startsWith('Total')) as HTMLElement;
     totalHead.click();
