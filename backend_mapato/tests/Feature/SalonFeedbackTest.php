@@ -352,6 +352,12 @@ class SalonFeedbackTest extends TestCase
         $this->assertStringNotContainsString('<Co>', $html);
         $this->assertStringContainsString('Asante kwa kutembelea Glow &amp; &lt;Co&gt;! Je umeridhika na huduma yetu? Tunathamini maoni yako.', $html);
         $this->assertStringNotContainsString('Ulihudumiwa vipi', $html);
+        // the client's page is in Swahili only
+        foreach (['How was your visit', 'Your comment', 'I have a complaint', '>Send<', '/ Send', 'Thank you', 'No connection', 'Feedback</title>'] as $english) {
+            $this->assertStringNotContainsString($english, $html, $english);
+        }
+        $this->assertStringContainsString('Nina malalamiko', $html);
+        $this->assertStringContainsString('>Tuma<', $html);
         $this->assertStringContainsString('class="svc"', $html, 'the page names the service the client had');
         $this->assertStringContainsString('localStorage.setItem', $html, 'an answer sent without signal waits on the phone');
         $this->assertStringContainsString("addEventListener('online'", $html);

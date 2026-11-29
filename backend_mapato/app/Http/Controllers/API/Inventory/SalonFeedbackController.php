@@ -172,7 +172,7 @@ class SalonFeedbackController extends Controller
     public function show(string $token): JsonResponse
     {
         $info = SalonFeedback::lookup($token);
-        abort_if($info === null, 404, 'Kiungo hiki si sahihi au kimeisha muda. / This link is not valid, or has expired.');
+        abort_if($info === null, 404, 'Kiungo hiki si sahihi au kimeisha muda.');
 
         return response()->json(['data' => $info]);
     }
@@ -187,7 +187,7 @@ class SalonFeedbackController extends Controller
         ]);
         SalonFeedback::submit($token, $data);
 
-        return response()->json(['message' => 'Asante! / Thank you!'], 201);
+        return response()->json(['message' => 'Asante!'], 201);
     }
 
     /** The page itself: a few stars, a box, a button. Plain HTML that works on any phone, in Swahili and English. */
@@ -198,7 +198,7 @@ class SalonFeedbackController extends Controller
         $tokenJs = json_encode($token);
 
         if ($info === null) {
-            $body = '<h1>Kiungo hiki kimeisha muda</h1><p>This link has already been used or has expired. / Kiungo hiki kimeshatumika au kimeisha muda.</p>';
+            $body = '<h1>Kiungo hiki kimeisha muda</h1><p>Kiungo hiki kimeshatumika au kimeisha muda.</p>';
         } else {
             $salon = $e($info['greeting'] ?? $info['business']);
             $services = $info['services'] === [] ? '' : '<p class="svc">' . $e(implode(', ', $info['services'])) . '</p>';
@@ -209,9 +209,9 @@ class SalonFeedbackController extends Controller
 <div id="stars" role="radiogroup" aria-label="rating">
   <button type="button" data-v="1">★</button><button type="button" data-v="2">★</button><button type="button" data-v="3">★</button><button type="button" data-v="4">★</button><button type="button" data-v="5">★</button>
 </div>
-<textarea id="msg" maxlength="500" rows="4" placeholder="Maoni yako / Your comment (hiari / optional)"></textarea>
-<label class="chk"><input type="checkbox" id="complaint"> Nina malalamiko / I have a complaint</label>
-<button id="send" type="button">Tuma / Send</button>
+<textarea id="msg" maxlength="500" rows="4" placeholder="Maoni yako (hiari)"></textarea>
+<label class="chk"><input type="checkbox" id="complaint"> Nina malalamiko</label>
+<button id="send" type="button">Tuma</button>
 <p id="note" role="status"></p>
 <script>
 var rating = 0, token = {$tokenJs};
@@ -221,7 +221,7 @@ document.querySelectorAll('#stars button').forEach(function (b) {
     document.querySelectorAll('#stars button').forEach(function (x) { x.className = parseInt(x.dataset.v, 10) <= rating ? 'on' : ''; });
   });
 });
-var thanks = function () { document.body.innerHTML = '<main><h1>Asante! / Thank you!</h1><p>Tumepokea maoni yako. / We have your answer.</p></main>'; };
+var thanks = function () { document.body.innerHTML = '<main><h1>Asante!</h1><p>Tumepokea maoni yako.</p></main>'; };
 var key = 'fb_' + token;
 var post = function (payload) {
   return fetch('/api/public/salon/feedback/' + encodeURIComponent(token), {
@@ -246,11 +246,11 @@ document.getElementById('send').addEventListener('click', function () {
   var payload = {rating: rating || null, message: document.getElementById('msg').value, complaint: document.getElementById('complaint').checked};
   post(payload).then(function (x) {
     if (x.ok) { try { localStorage.removeItem(key); } catch (e) {} thanks(); return; }
-    var m = x.j && x.j.errors ? Object.values(x.j.errors)[0][0] : (x.j && x.j.message) || 'Imeshindikana / Failed';
+    var m = x.j && x.j.errors ? Object.values(x.j.errors)[0][0] : (x.j && x.j.message) || 'Imeshindikana';
     note.textContent = m; btn.disabled = false;
   }).catch(function () {
     try { localStorage.setItem(key, JSON.stringify(payload)); } catch (e) {}
-    note.textContent = 'Hakuna mtandao. Jibu lako limehifadhiwa kwenye simu na litatumwa mtandao ukirudi (acha ukurasa huu wazi). / No connection. Your answer is saved on your phone and will be sent when you are back online (keep this page open).';
+    note.textContent = 'Hakuna mtandao. Jibu lako limehifadhiwa kwenye simu na litatumwa mtandao ukirudi (acha ukurasa huu wazi).';
     btn.disabled = false;
   });
 });
@@ -259,7 +259,7 @@ HTML;
         }
 
         $html = '<!doctype html><html lang="sw"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            . '<meta name="robots" content="noindex,nofollow"><title>Maoni / Feedback</title><style>'
+            . '<meta name="robots" content="noindex,nofollow"><title>Maoni</title><style>'
             . 'body{font-family:system-ui,sans-serif;background:#0b3a4a;color:#fff;margin:0;padding:24px}main,body>*{max-width:480px;margin-left:auto;margin-right:auto}'
             . 'h1{font-size:22px}#stars button{font-size:38px;background:none;border:0;color:#6b7f87;padding:4px;cursor:pointer}#stars button.on{color:#ffc107}'
             . 'textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #2b6b7e;background:#0f4a5e;color:#fff;padding:12px;font-size:16px}'

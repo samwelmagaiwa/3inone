@@ -199,21 +199,21 @@ final class SalonFeedback
     {
         $found = self::find($token);
         if ($found === null) {
-            throw ValidationException::withMessages(['token' => ['Kiungo hiki si sahihi au kimeisha muda. / This link is not valid, or has expired.']]);
+            throw ValidationException::withMessages(['token' => ['Kiungo hiki si sahihi au kimeisha muda.']]);
         }
         [$owner, $row] = $found;
         $rating = isset($answer['rating']) ? (int) $answer['rating'] : null;
         $message = trim((string) ($answer['message'] ?? ''));
         $complaint = (bool) ($answer['complaint'] ?? false);
         if (($rating === null || $rating < 1 || $rating > 5) && $message === '') {
-            throw ValidationException::withMessages(['rating' => ['Chagua nyota au andika maoni. / Choose a rating or write a comment.']]);
+            throw ValidationException::withMessages(['rating' => ['Chagua nyota au andika maoni.']]);
         }
 
         TenantContext::runAs($owner, fn () => TenantContext::runInService('salon', function () use ($row, $rating, $message, $complaint, $owner) {
             // Claim the link first, so two taps cannot both count.
             $claimed = DB::table('inventory_feedback_requests')->where('id', $row->id)->whereNull('used_at')->update(['used_at' => now(), 'updated_at' => now()]);
             if ($claimed === 0) {
-                throw ValidationException::withMessages(['token' => ['Kiungo hiki kimeshatumika. / This link has already been used.']]);
+                throw ValidationException::withMessages(['token' => ['Kiungo hiki kimeshatumika.']]);
             }
             $id = DB::table('inventory_feedback')->insertGetId([
                 'customer_id' => $row->customer_id,
