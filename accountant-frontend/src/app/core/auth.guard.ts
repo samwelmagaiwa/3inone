@@ -8,7 +8,16 @@ import { NAV, NavItem, homePath, startPath } from './nav';
 /** Only for people who are signed in; everyone else goes to the sign-in page. */
 export const authGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
-  return auth.isLoggedIn() ? true : inject(Router).createUrlTree(['/login']);
+  if (!auth.isLoggedIn()) return inject(Router).createUrlTree(['/login']);
+  // A first password given by the owner is replaced before anything else opens (the phone does the same).
+  return auth.user()?.mustChangePassword ? inject(Router).createUrlTree(['/change-password']) : true;
+};
+
+/** The "choose your own password" page: only for someone signed in who still has to. */
+export const mustChangeGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (!auth.isLoggedIn()) return inject(Router).createUrlTree(['/login']);
+  return auth.user()?.mustChangePassword ? true : inject(Router).createUrlTree(['/']);
 };
 
 /** The sign-in page is for people who are not signed in yet. */

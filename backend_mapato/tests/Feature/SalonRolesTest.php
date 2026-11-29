@@ -84,6 +84,34 @@ class SalonRolesTest extends TestCase
         }
     }
 
+    public function test_a_new_accountant_is_texted_how_to_sign_in_and_must_choose_her_own_password(): void
+    {
+        $owner = $this->salon('Mary Beauty');
+        $res = $this->api($owner, 'POST', '/api/admin/users', [
+            'name' => 'Aniter', 'email' => 'aniter@example.test', 'password' => 'ANITERAN', 'password_confirmation' => 'ANITERAN',
+            'phone_number' => '0713222090', 'role' => 'accountant', 'service_types' => ['salon'],
+        ])->assertCreated()->assertJsonPath('data.sms_sent', true);
+        $this->assertTrue((bool) User::where('email', 'aniter@example.test')->value('must_change_password'));
+
+        // The text reaches her own phone, with her email and the first password.
+        $texts = $this->sms->to('0713222090');
+        $this->assertCount(1, $texts);
+        $this->assertStringContainsString('aniter@example.test', $texts[0]['message']);
+        $this->assertStringContainsString('ANITERAN', $texts[0]['message']);
+
+        // Signing in says she must choose her own password (the web and the phone both ask for it first).
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->postJson('/api/auth/login', ['email' => 'aniter@example.test', 'password' => 'ANITERAN'])->assertOk()->assertJsonPath('data.user.must_change_password', true);
+
+        // A new first password from the owner is texted too.
+        $id = (string) User::where('email', 'aniter@example.test')->value('id');
+        $this->api($owner, 'POST', "/api/admin/users/{$id}/reset-password", ['password' => 'SECOND12', 'password_confirmation' => 'SECOND12'])
+            ->assertOk()->assertJsonPath('data.sms_sent', true);
+        $this->assertStringContainsString('SECOND12', $this->sms->to('0713222090')[1]['message']);
+        $this->assertNotNull($res->json('data.user.id'));
+    }
+
     public function test_the_roles_that_were_folded_away_cannot_be_given_any_more_and_carry_no_rights(): void
     {
         $owner = $this->salon();

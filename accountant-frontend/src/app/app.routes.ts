@@ -1,11 +1,16 @@
 import { Routes } from '@angular/router';
-import { authGuard, canOpen, canSell, groupsOpen, groupsStart, noAuthGuard, startPage } from './core/auth.guard';
+import { authGuard, canOpen, canSell, groupsOpen, groupsStart, mustChangeGuard, noAuthGuard, startPage } from './core/auth.guard';
 
 export const routes: Routes = [
   {
     path: 'login',
     canActivate: [noAuthGuard],
     loadComponent: () => import('./pages/login/login').then((m) => m.LoginPage),
+  },
+  {
+    path: 'change-password',
+    canActivate: [mustChangeGuard],
+    loadComponent: () => import('./pages/change-password/change-password').then((m) => m.ChangePasswordPage),
   },
   {
     path: '',

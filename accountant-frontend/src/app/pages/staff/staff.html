@@ -19,6 +19,9 @@
       <span>{{ i18n.t('st.given.email') }}: <b>{{ g.email }}</b></span>
       <span>{{ i18n.t('st.given.password') }}: <b data-testid="st-given-password">{{ g.password }}</b></span>
       <span class="ph-muted">{{ i18n.t('st.given.note') }}</span>
+      <!-- whether the text with these reached their phone (the business's own SMS) -->
+      @if (g.sms) { <span class="ph-good" data-testid="st-given-sms">{{ i18n.t('st.given.sms', g.phone || '') }}</span> }
+      @else { <span class="ph-warn" data-testid="st-given-nosms">{{ i18n.t('st.given.nosms') }}</span> }
       <button type="button" class="btn-outline ph-btn" (click)="given.set(null)" data-testid="st-given-close">{{ i18n.t('common.close') }}</button>
     </div>
   }

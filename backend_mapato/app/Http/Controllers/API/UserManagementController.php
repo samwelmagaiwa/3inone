@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\API;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\User;
 use App\Rules\UniquePhoneInBusiness;
 use App\Services\Inventory\AuditTrail;
 use App\Services\ServiceAssignment;
+use App\Services\SmsService;
 use App\Support\Tenancy\BusinessOwner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -402,10 +404,14 @@ class UserManagementController extends Controller
             "{$auth->name} created {$role} account \"{$user->name}\" ({$user->email})",
         );
 
+        // The new person is texted how to sign in (their email and first password), from the business's own SMS settings, so the
+        // owner does not have to pass it on by hand. The screen says whether it went; a text that fails never undoes the account.
+        $smsSent = $auth->isSuperAdmin() && $creator === $auth ? false : $this->textFirstPassword($creator, $user, (string) $data['password'], (string) $auth->name);
+
         return response()->json([
             'success' => true,
             'message' => 'User created',
-            'data' => ['user' => $this->userPayload($user)],
+            'data' => ['user' => $this->userPayload($user), 'sms_sent' => $smsSent],
         ], 201);
     }
 
@@ -913,9 +919,37 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             "{$auth->name} reset the password for \"{$user->name}\" ({$user->email})",
         );
 
+        $head = User::query()->withoutGlobalScopes()->find($user->accountHeadId()) ?? $auth;
+        $smsSent = $auth->isSuperAdmin() && (string) $head->id === (string) $auth->id ? false : $this->textFirstPassword($head, $user, (string) $data['password'], (string) $auth->name);
+
         return response()->json([
             'success' => true,
             'message' => 'Password reset successfully',
+            'data' => ['sms_sent' => $smsSent],
         ]);
+    }
+
+    /**
+     * Text a staff member how to sign in: the business, who opened the account, their email and the first password, in both
+     * languages. Sent with the business's own SMS settings (its sender name and limit; nothing when it switched texts off).
+     */
+    private function textFirstPassword(User $owner, User $staff, string $password, string $by): bool
+    {
+        $phone = trim((string) $staff->phone_number);
+        if ($phone === '') {
+            return false;
+        }
+        try {
+            $business = Business::forOwnerId((string) $owner->id);
+            $name = $business?->name ?: $owner->name;
+            $text = "{$name}: {$by} amekufungulia akaunti. Ingia kwa barua pepe {$staff->email} na nenosiri la muda: {$password}. Utaombwa kuweka nenosiri lako jipya. "
+                . "/ {$by} opened an account for you. Sign in with {$staff->email} and the temporary password {$password}; you will be asked to choose your own.";
+
+            return SmsService::sendFor($business, $phone, $text);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 }

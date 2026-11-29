@@ -87,7 +87,7 @@ export class StaffPage implements OnInit {
   protected readonly formError = signal('');
   protected readonly saving = signal(false);
   /** What a new person (or a reset) was given, shown once: "Asha / JUMAJUMA". */
-  protected readonly given = signal<{ name: string; email: string; password: string } | null>(null);
+  protected readonly given = signal<{ name: string; email: string; password: string; phone?: string; sms?: boolean } | null>(null);
 
   ngOnInit(): void {
     void this.load();
@@ -150,8 +150,8 @@ export class StaffPage implements OnInit {
     this.saving.set(true);
     this.formError.set('');
     try {
-      await firstValueFrom(
-        this.http.post(`${API}/admin/users`, {
+      const res = await firstValueFrom(
+        this.http.post<{ data?: { sms_sent?: boolean } }>(`${API}/admin/users`, {
           name,
           email,
           phone_number: phone,
@@ -163,7 +163,7 @@ export class StaffPage implements OnInit {
         }),
       );
       this.formOpen.set(false);
-      this.given.set({ name, email, password });
+      this.given.set({ name, email, password, phone, sms: res?.data?.sms_sent === true });
       await this.load();
     } catch (err) {
       this.formError.set(this.messageOf(err));
@@ -193,8 +193,8 @@ export class StaffPage implements OnInit {
     });
     if (!yes) return;
     try {
-      await firstValueFrom(this.http.post(`${API}/admin/users/${p.id}/reset-password`, { password, password_confirmation: password }));
-      this.given.set({ name: p.name, email: p.email, password });
+      const res = await firstValueFrom(this.http.post<{ data?: { sms_sent?: boolean } }>(`${API}/admin/users/${p.id}/reset-password`, { password, password_confirmation: password }));
+      this.given.set({ name: p.name, email: p.email, password, phone: p.phone, sms: res?.data?.sms_sent === true });
     } catch (err) {
       this.toast.error(this.messageOf(err), this.i18n.t('error.title'));
     }

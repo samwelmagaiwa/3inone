@@ -23,6 +23,8 @@ export interface SessionUser {
   /** Inventory rights such as `inv_view_reports`; `__all__` means all of them. */
   permissions: string[];
   business?: string;
+  /** The owner gave a first password: the person must choose their own before anything else (as on the phone). */
+  mustChangePassword?: boolean;
 }
 
 /** One figure of the monthly report against the month before. */

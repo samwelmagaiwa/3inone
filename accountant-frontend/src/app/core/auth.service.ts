@@ -55,6 +55,7 @@ interface LoginPayload {
     services?: { service_type: string }[];
     effective_permissions?: string[];
     business?: { name?: string } | null;
+    must_change_password?: boolean;
   };
 }
 
@@ -74,6 +75,7 @@ export function toSessionUser(p: LoginPayload): SessionUser {
     otherServices: all.filter((s) => !WEB_SERVICES.includes(s)),
     permissions: u.effective_permissions ?? [],
     business: u.business?.name ?? undefined,
+    mustChangePassword: u.must_change_password === true,
   };
 }
 
@@ -180,6 +182,15 @@ export class AuthService {
   }
 
   /** Sign out here at once; tell the server too (so the token stops working), but never wait on it. */
+  /** The person chose their own password: the first-password step is over. */
+  passwordChanged(): void {
+    const u = this.user();
+    if (!u) return;
+    const next = { ...u, mustChangePassword: false };
+    this.user.set(next);
+    write(USER_KEY, JSON.stringify(next));
+  }
+
   logout(goToLogin = true): void {
     if (this.token()) {
       this.http.post(`${environment.apiUrl}/auth/logout`, {}).subscribe({ error: () => undefined });
