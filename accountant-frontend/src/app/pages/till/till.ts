@@ -120,11 +120,50 @@ export class TillPage implements OnInit, OnDestroy {
   }
 
   protected payChannel(): string {
+    if (this.splitOn()) return `${this.channelName(this.till.channel())} ${tsh(this.firstAmount())} + ${this.channelName(this.till.channel2())} ${tsh(this.till.amount2())}`;
     return this.till.mode() === 'cash' ? this.channelName(this.till.channel()) : this.till.mode() === 'partial' ? this.channelName(this.till.partialChannel()) : '—';
   }
 
   protected payReference(): string {
+    if (this.splitOn()) {
+      return [this.till.channel() !== 'cash' ? this.till.reference().trim() : '', this.till.channel2() !== 'cash' ? this.till.reference2().trim() : ''].filter(Boolean).join(' · ');
+    }
     return (this.till.mode() === 'cash' && this.till.channel() !== 'cash' ? this.till.reference() : this.till.mode() === 'partial' && this.till.partialChannel() !== 'cash' ? this.till.partialReference() : '').trim();
+  }
+
+  // ---- paying in full with two methods (cash in hand, the rest by M-Pesa or the bank)
+  protected amount2Text = '';
+  protected splitOn(): boolean {
+    return this.till.mode() === 'cash' && this.till.split();
+  }
+
+  /** What the first method covers: the total less the second amount. */
+  protected firstAmount(): number {
+    return Math.max(0, Math.round((this.till.totals().total - this.till.amount2()) * 100) / 100);
+  }
+
+  protected splitOk(): boolean {
+    const a = this.till.amount2();
+    return a > 0 && a < this.till.totals().total;
+  }
+
+  protected setSplit(on: boolean): void {
+    this.till.split.set(on);
+    this.formError.set('');
+    if (on) {
+      // the usual case: cash in hand first, the rest by mobile money
+      if (this.till.channel2() === this.till.channel()) this.till.channel2.set(this.till.channel() === 'cash' ? 'mpesa' : 'cash');
+    } else {
+      this.amount2Text = '';
+      this.till.amount2.set(0);
+      this.till.reference2.set('');
+    }
+  }
+
+  protected setAmount2(text: string): void {
+    this.amount2Text = text;
+    const n = parseAmount(text);
+    this.till.amount2.set(Number.isNaN(n) ? 0 : n);
   }
 
   protected setKind(value: string): void {
@@ -571,6 +610,8 @@ export class TillPage implements OnInit, OnDestroy {
 
   // ------------------------------------------------------------------ salon
   private async loadSalon(): Promise<void> {
+    // The goods a service may use are fetched at once, while the person chooses the service, so the "goods used" card opens full.
+    void this.loadGoodsCache();
     try {
       this.staff.set(await firstValueFrom(this.api.salonStaff()));
     } catch {
@@ -668,13 +709,19 @@ export class TillPage implements OnInit, OnDestroy {
 
   /** All the goods, once, for the list in the "goods used" card (the till's own list may be showing only services). */
   private async loadGoodsCache(): Promise<void> {
-    if (this.goodsCache().length) return;
+    if (this.goodsCache().length || this.goodsLoading()) return;
+    this.goodsLoading.set(true);
     try {
       this.goodsCache.set((await firstValueFrom(this.api.products('', 1, { category: '', brand: '', kind: 'goods' }))).items);
     } catch {
       // the list in the card then falls back to what the till already shows
+    } finally {
+      this.goodsLoading.set(false);
     }
   }
+
+  /** The goods are being fetched (the card says so in its list until they are in). */
+  protected readonly goodsLoading = signal(false);
 
   /** What a service line used, in words: the goods and how many, "the usual goods" until it was changed, or nothing. */
   protected materialsText(l: CartLine): string {
@@ -701,6 +748,18 @@ export class TillPage implements OnInit, OnDestroy {
     this.goodsDraft.update((d) => (d.some((g) => g.productId === p.id) ? d : [...d, { productId: p.id, name: p.name, qty: 1 }]));
     this.addGoodId = '';
     this.goodsQuery.set('');
+  }
+
+  /** The whole list of goods to pick from (those already in the card left out), A to Z. */
+  protected readonly goodsPickList = computed(() => {
+    const taken = new Set(this.goodsDraft().map((g) => g.productId));
+    return this.goodsOnly().filter((p) => !taken.has(p.id));
+  });
+
+  /** Picking goods in the list adds them, like a click on a search match. */
+  protected pickGood(id: string): void {
+    const p = this.goodsOnly().find((x) => String(x.id) === id);
+    if (p) this.draftAdd(p);
   }
 
   /** Enter in the search adds the first match. */
@@ -739,6 +798,10 @@ export class TillPage implements OnInit, OnDestroy {
       partialChannel: t.partialChannel(),
       reference: t.reference(),
       partialReference: t.partialReference(),
+      split: t.split(),
+      channel2: t.channel2(),
+      amount2: t.amount2(),
+      reference2: t.reference2(),
       paid: t.paid(),
       dueDays: t.dueDays(),
       discount: t.discount(),
@@ -780,6 +843,10 @@ export class TillPage implements OnInit, OnDestroy {
     t.partialChannel.set(str('partialChannel', 'cash'));
     t.reference.set(str('reference'));
     t.partialReference.set(str('partialReference'));
+    t.split.set(j['split'] === true);
+    t.channel2.set(str('channel2', 'mpesa'));
+    t.reference2.set(str('reference2'));
+    if (num('amount2') > 0) this.setAmount2(String(num('amount2')));
     t.dueDays.set(num('dueDays', 7) || 7);
     t.discountReason.set(str('discountReason'));
     t.manualName.set(str('manualName'));
@@ -802,6 +869,10 @@ export class TillPage implements OnInit, OnDestroy {
     this.till.discountReason.set('');
     this.till.reference.set('');
     this.till.partialReference.set('');
+    this.till.split.set(false);
+    this.till.amount2.set(0);
+    this.till.reference2.set('');
+    this.amount2Text = '';
     this.till.manualName.set('');
     this.till.manualPhone.set('');
   }

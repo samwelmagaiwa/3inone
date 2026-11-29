@@ -14,7 +14,7 @@ export const PAYMENT_CHANNELS = ['cash', 'mpesa', 'mixx', 'airtel_money', 'halop
 export interface SalePayloadResult {
   payload?: Record<string, unknown>;
   /** What is missing, as a key the screen turns into words. */
-  error?: 'empty' | 'customer_required' | 'stylist_required' | 'reason_required';
+  error?: 'empty' | 'customer_required' | 'stylist_required' | 'reason_required' | 'split_amount';
 }
 
 /**
@@ -42,6 +42,14 @@ export class TillService {
   /** The code of a payment made by mobile money or the bank: asked for, and required, whenever the money did not come as cash. */
   readonly reference = signal('');
   readonly partialReference = signal('');
+  /**
+   * Paying in full with TWO methods (cash in hand and the rest by M-Pesa or the bank, say): the second method and its amount; the first
+   * method ({@see channel}) covers what is left. The sale then carries two payments.
+   */
+  readonly split = signal(false);
+  readonly channel2 = signal<string>('mpesa');
+  readonly amount2 = signal(0);
+  readonly reference2 = signal('');
   readonly paid = signal(0); // a part payment
   readonly dueDays = signal(7);
   readonly tierOverride = signal<'retail' | 'wholesale' | null>(null);
@@ -241,6 +249,10 @@ export class TillService {
     this.partialChannel.set('cash');
     this.reference.set('');
     this.partialReference.set('');
+    this.split.set(false);
+    this.channel2.set('mpesa');
+    this.amount2.set(0);
+    this.reference2.set('');
     this.paid.set(0);
     this.dueDays.set(7);
     this.discount.set(0);
@@ -271,7 +283,16 @@ export class TillService {
     let paidTotal = 0;
     let status: 'paid' | 'partial' | 'debt' = 'paid';
     let payments: { amount: number; method: string; reference: string | null; paid_at: string }[] = [];
-    if (this.mode() === 'cash') {
+    if (this.mode() === 'cash' && this.split()) {
+      // two methods: the second takes what was typed, the first what is left; both must be more than nothing
+      const second = Math.round(this.amount2() * 100) / 100;
+      if (!(second > 0 && second < t.total)) return { error: 'split_amount' };
+      paidTotal = t.total;
+      payments = [
+        { amount: Math.round((t.total - second) * 100) / 100, method: this.channel(), reference: this.channel() === 'cash' ? null : this.reference().trim() || null, paid_at: now },
+        { amount: second, method: this.channel2(), reference: this.channel2() === 'cash' ? null : this.reference2().trim() || null, paid_at: now },
+      ];
+    } else if (this.mode() === 'cash') {
       paidTotal = t.total;
       payments = [{ amount: t.total, method: this.channel(), reference: this.channel() === 'cash' ? null : this.reference().trim() || null, paid_at: now }];
     } else if (this.mode() === 'partial') {

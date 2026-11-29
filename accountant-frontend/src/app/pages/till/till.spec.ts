@@ -11,9 +11,11 @@ async function open(who = {}, goods: unknown[] = [soda], salon = false, settings
   const fixture = TestBed.createComponent(TillPage);
   fixture.detectChanges();
   h.http.match((r) => r.url.endsWith('/inventory/settings')).forEach((r) => r.flush({ data: { sale_tier: 'product', prices_include_vat: '1', ...settings } }));
-  h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: goods, meta: { last_page: 1 } });
+  h.http.expectOne((r) => r.url.endsWith('/inventory/products') && r.params.get('is_service') !== '0').flush({ data: goods, meta: { last_page: 1 } });
   h.http.match((r) => r.url.endsWith('/crate-types')).forEach((r) => r.flush({ data: [] }));
   if (salon) {
+    // a salon fetches its goods at once (for the "goods used" card); with none among them the card asks again when it opens
+    h.http.match((r) => r.url.endsWith('/inventory/products') && r.params.get('is_service') === '0').forEach((r) => r.flush({ data: (goods as { is_service?: number }[]).filter((g) => !g.is_service), meta: { last_page: 1 } }));
     h.http.match((r) => r.url.endsWith('/salon/staff')).forEach((r) => r.flush({ data: [{ id: '4', name: 'Rehema', role: 'stylist' }, { id: '5', name: 'Zawadi', role: 'stylist' }] }));
     h.http.match((r) => r.url.endsWith('/loyalty/settings')).forEach((r) => r.flush({ data: { on: false, per: 0, value: 0 } }));
   }
@@ -508,7 +510,11 @@ describe('the till in a salon', () => {
     await settle(fixture);
     expect(text(el)).toContain('Gel');
 
-    // goods are found by typing their name (the list may show only services): nothing is listed before typing
+    // the whole list of goods is there to pick from (the till's list may show only services), Gel left out as it is already in
+    const pick = byTestId(el, 'goods-add') as HTMLSelectElement;
+    expect(Array.from(pick.options).map((o) => o.text.trim())).toEqual(['Add other goods…', 'Oil (5)']);
+
+    // or they are found by typing their name: nothing is listed below the box before typing
     expect(byTestId(el, 'goods-results')).toBeNull();
     type(el, '[data-testid="goods-search"]', 'zz');
     await settle(fixture);
@@ -622,6 +628,56 @@ describe('the till: other prices, payment codes and customers', () => {
     expect((post.request.body as { payments: Record<string, unknown>[] }).payments[0]).toMatchObject({ method: 'mpesa', reference: '8K3J2L9X' });
   });
 
+  it('paying in full with two methods: cash in hand and the rest by M-Pesa make two payments that add up to the total', async () => {
+    const { h, fixture, el } = await open();
+    byTestId(el, 'good-1')!.click();
+    byTestId(el, 'good-1')!.click(); // 2 sodas: TSH 2,000
+    await settle(fixture);
+    expect(byTestId(el, 'split-table')).toBeNull();
+    byTestId(el, 'split-on')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'split-table')).not.toBeNull();
+    expect(el.querySelector('#chan')).toBeNull(); // the one-method box gives way to the two rows
+
+    type(el, '[data-testid=split-amount2]', '1,500');
+    await settle(fixture);
+    expect(text(byTestId(el, 'split-amount1')!)).toContain('500'); // cash covers the rest
+    type(el, '[data-testid=split-ref2]', 'QX12');
+    await settle(fixture);
+    byTestId(el, 'till-charge')!.click();
+    await settle(fixture);
+
+    const post = h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && r.method === 'POST');
+    const body = post.request.body as { payment_status: string; paid_total: number; payments: Record<string, unknown>[] };
+    expect(body.payment_status).toBe('paid');
+    expect(body.paid_total).toBe(2000);
+    expect(body.payments).toHaveLength(2);
+    expect(body.payments[0]).toMatchObject({ method: 'cash', amount: 500, reference: null });
+    expect(body.payments[1]).toMatchObject({ method: 'mpesa', amount: 1500, reference: 'QX12' });
+  });
+
+  it('two methods need a second amount above nothing and below the total; "One method only" goes back', async () => {
+    const { h, fixture, el } = await open();
+    byTestId(el, 'good-1')!.click();
+    await settle(fixture);
+    byTestId(el, 'split-on')!.click();
+    await settle(fixture);
+    type(el, '[data-testid=split-amount2]', '1,000'); // the whole total: that is one method, not two
+    await settle(fixture);
+    byTestId(el, 'till-charge')!.click();
+    await settle(fixture);
+    h.http.expectNone((r) => r.url.endsWith('/inventory/sales') && r.method === 'POST');
+    expect(text(el)).toContain('second way');
+
+    byTestId(el, 'split-off')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'split-table')).toBeNull();
+    byTestId(el, 'till-charge')!.click();
+    await settle(fixture);
+    const post = h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && r.method === 'POST');
+    expect((post.request.body as { payments: unknown[] }).payments).toHaveLength(1);
+  });
+
   it('a mobile money payment with no reference still saves, with the reference empty', async () => {
     const { h, fixture, el } = await open();
     byTestId(el, 'good-1')!.click();
@@ -711,7 +767,8 @@ describe('the till: required fields', () => {
     const fixture = TestBed.createComponent(TillPage);
     fixture.detectChanges();
     h.http.match((r) => r.url.endsWith('/inventory/settings')).forEach((r) => r.flush({ data: { sale_tier: 'product', prices_include_vat: '1' } }));
-    h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: [cut], meta: { last_page: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products') && r.params.get('is_service') !== '0').flush({ data: [cut], meta: { last_page: 1 } });
+    h.http.match((r) => r.url.endsWith('/inventory/products') && r.params.get('is_service') === '0').forEach((r) => r.flush({ data: [], meta: { last_page: 1 } }));
     h.http.match((r) => r.url.endsWith('/salon/staff')).forEach((r) => r.flush({ data: many }));
     h.http.match((r) => r.url.endsWith('/loyalty/settings')).forEach((r) => r.flush({ data: { on: false, per: 0, value: 0 } }));
     await settle(fixture);
