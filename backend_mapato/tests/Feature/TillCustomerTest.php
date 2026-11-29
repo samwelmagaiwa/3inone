@@ -80,7 +80,7 @@ class TillCustomerTest extends TestCase
 
         $this->assertCount(1, $this->sms->sent);
         $this->assertSame('0712345678', $this->sms->sent[0]['to']);
-        $this->assertStringContainsString('Asante Amina', $this->sms->sent[0]['message']);
+        $this->assertStringContainsString('Asante kwa kutembelea', $this->sms->sent[0]['message']);
         $this->assertStringContainsString('/f/', $this->sms->sent[0]['message']);
     }
 

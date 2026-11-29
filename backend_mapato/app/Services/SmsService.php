@@ -69,8 +69,14 @@ class SmsService
         }
 
         if (!$business instanceof Business) {
-            // No business record was given: count it against the business of the person acting, when there is one.
-            $counted = self::viewerBusiness();
+            // No business record was given: it is the business of the person acting, when there is one, and it goes out under ITS
+            // OWN sender name (and account), never the platform's, exactly as if the caller had named it.
+            $business = self::viewerBusiness();
+        }
+
+        if (!$business instanceof Business) {
+            // Nobody's business (the platform itself, or no one signed in): the platform's name.
+            $counted = null;
             if ($counted !== null && SmsQuota::blocked($counted)) {
                 SmsQuota::refused($counted);
                 Log::info('SMS not sent: the business has used its SMS limit.');

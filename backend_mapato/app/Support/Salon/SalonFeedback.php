@@ -50,31 +50,38 @@ final class SalonFeedback
     }
 
     /**
-     * The one text a client gets when a visit is paid: the total they paid (a receipt: never which services or goods), then (at the
-     * bottom) the link to say how it went. Without a link it is the receipt alone (a sale of goods only).
+     * The one text a client gets when a visit is paid: thanks for the visit, the total they paid (a receipt: never which services or
+     * goods), then "were you pleased?" with the link to say how it went. Without a link it is the receipt alone (a sale of goods only).
+     *
+     *   Asante kwa kutembelea Mary's Beauty Salon! Umelipa TSh 45,000. Je umeridhika na huduma yetu? Tunathamini maoni yako: {link}
      */
-    public static function message(string $clientName, string $business, string $url, float $paid = 0): string
+    public static function message(string $business, string $url, float $paid = 0): string
     {
-        $first = ClientSegments::firstName($clientName);
-        $business = trim((string) preg_replace('/\s+/u', ' ', $business)) ?: 'saluni yetu';
-        $amount = 'TSh ' . number_format($paid, 0, '.', ',');
-        // The client is thanked for being a customer; the total paid follows; the link to say how it went is the last line.
-        $sw = ($first !== '' ? "Asante {$first} kwa kuwa mteja wetu, tunathamini mchango wako!" : 'Asante kwa kuwa mteja wetu, tunathamini mchango wako!')
-            . ($paid > 0 ? " Umelipa {$amount} - {$business}." : " Karibu tena {$business}.");
+        // The name the business chose for its texts, without a trailing colon or dash ("MARY'S BEAUTY SALON:" reads as a sentence).
+        $business = trim((string) preg_replace('/\s+/u', ' ', $business));
+        $business = trim((string) preg_replace('/[\s:;,\-–—]+$/u', '', $business)) ?: 'saluni yetu';
+        $sw = "Asante kwa kutembelea {$business}!" . ($paid > 0 ? ' Umelipa TSh ' . number_format($paid, 0, '.', ',') . '.' : '');
 
-        return $url === '' ? "{$sw} Karibu tena!" : "{$sw}\n\nTupe maoni yako: {$url}";
+        return $url === '' ? "{$sw} Karibu tena!" : "{$sw} Je umeridhika na huduma yetu? Tunathamini maoni yako: {$url}";
+    }
+
+    /** The business whose sale it is, for the sender name and the name inside the text. */
+    private static function business(): ?Business
+    {
+        $viewer = TenantContext::viewer();
+
+        return $viewer === null ? null : Business::forUser($viewer);
     }
 
     /** The receipt alone (a paid sale of goods only): the total, no link. Sent once per sale. */
-    private static function receiptOnly(int $saleId, string $clientName, string $phone, float $total): void
+    private static function receiptOnly(int $saleId, string $phone, float $total): void
     {
         if (!\Illuminate\Support\Facades\Cache::add('salon_receipt_sent:' . $saleId, 1, now()->addDays(self::VALID_DAYS))) {
             return;
         }
-        $viewer = TenantContext::viewer();
-        $business = $viewer === null ? null : Business::forUser($viewer);
+        $business = self::business();
         try {
-            SmsService::sendFor($business, $phone, self::message($clientName, (string) ($business?->name ?? ''), '', $total));
+            SmsService::sendFor($business, $phone, self::message((string) ($business?->smsName() ?? ''), '', $total));
         } catch (\Throwable) {
             // a text never breaks the sale
         }
@@ -103,14 +110,13 @@ final class SalonFeedback
         $line = DB::table('inventory_sale_items')->where('sale_id', $saleId)->where('is_service', true)->orderByDesc('total')->orderBy('id')->first(['staff_id', 'staff_name']);
         if ($line === null) {
             // Goods only: no stylist to ask about, but the client still gets the receipt (the total paid), once per sale.
-            self::receiptOnly($saleId, (string) $client->name, $phone, (float) $sale->total);
+            self::receiptOnly($saleId, $phone, (float) $sale->total);
 
             return;
         }
 
         $token = Str::random(40);
-        $viewer = TenantContext::viewer();
-        $business = $viewer === null ? null : Business::forUser($viewer);
+        $business = self::business();
         $id = DB::table('inventory_feedback_requests')->insertGetId([
             'token' => $token,
             'customer_id' => (int) $sale->customer_id,
@@ -123,7 +129,7 @@ final class SalonFeedback
         ]);
 
         try {
-            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total));
+            $sent = SmsService::sendFor($business, $phone, self::message((string) ($business?->smsName() ?? ''), self::url($token), (float) $sale->total));
         } catch (\Throwable) {
             $sent = false;
         }

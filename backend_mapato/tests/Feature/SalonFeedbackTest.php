@@ -149,13 +149,31 @@ class SalonFeedbackTest extends TestCase
         $token = $this->token($owner);
         $this->assertSame('0711000001', $this->sms->sent[0]['to']);
         $this->assertSame(
-            "Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 45,000 - Glow Salon.\n\n"
-            . "Tupe maoni yako: https://3inone.example/f/{$token}",
+            "Asante kwa kutembelea Glow Salon! Umelipa TSh 45,000. Je umeridhika na huduma yetu? Tunathamini maoni yako: https://3inone.example/f/{$token}",
             $this->sms->sent[0]['message']
         );
         $req = $this->rows($owner, fn () => DB::table('inventory_feedback_requests')->first());
         $this->assertSame('Asha', $req->staff_name, 'the stylist of the main service (the dearest one)');
         $this->assertGreaterThan(30, strlen($token));
+    }
+
+    public function test_the_text_goes_out_under_the_salons_own_sender_name_with_its_own_name_inside_even_when_an_accountant_rings_it_up(): void
+    {
+        $owner = $this->salon('Mary Beauty Empire');
+        Business::forOwnerId($owner->id)->update(['sms_sender_id' => 'MARY BEAUTY', 'sms_sender_status' => 'approved', 'sms_display_name' => "MARY'S BEAUTY SALON:"]);
+        $asha = $this->person($owner, 'Asha');
+        $braids = $this->service($owner, 'Braids', 40000);
+        $neema = $this->client($owner);
+        $this->switchOn($owner);
+        $accountant = $this->person($owner, 'Aniter', 'accountant');
+        $this->freshSms();
+
+        $this->visit($accountant, $neema, [[$braids, 1, 40000, (string) $asha->id]])->assertCreated();
+
+        $this->assertCount(1, $this->sms->sent);
+        $this->assertSame('MARY BEAUTY', $this->sms->sent[0]['sender'], 'the business sender name, never the platform name');
+        $this->assertStringStartsWith("Asante kwa kutembelea MARY'S BEAUTY SALON! Umelipa TSh 40,000. Je umeridhika na huduma yetu? Tunathamini maoni yako: ", $this->sms->sent[0]['message']);
+        $this->assertStringContainsString('/f/', $this->sms->sent[0]['message']);
     }
 
     public function test_goods_only_get_the_receipt_alone_and_no_text_for_a_walk_in_no_phone_or_someone_who_opted_out(): void
@@ -178,7 +196,7 @@ class SalonFeedbackTest extends TestCase
         // Only Neema's goods sale is texted: the total she paid, never what she bought, and no feedback link (no stylist to ask about).
         $this->assertCount(1, $this->sms->sent);
         $this->assertSame('0711000001', $this->sms->sent[0]['to']);
-        $this->assertSame('Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 5,000 - Glow Salon. Karibu tena!', $this->sms->sent[0]['message']);
+        $this->assertSame('Asante kwa kutembelea Glow Salon! Umelipa TSh 5,000. Karibu tena!', $this->sms->sent[0]['message']);
         $this->assertStringNotContainsString('Oil', $this->sms->sent[0]['message']);
         $this->assertSame(0, $this->rows($owner, fn () => DB::table('inventory_feedback_requests')->count()));
     }
