@@ -50,19 +50,34 @@ final class SalonFeedback
     }
 
     /**
-     * The one text a client gets when a visit is paid: thanks for the visit, the total they paid (a receipt: never which services or
-     * goods), then "were you pleased?" with the link to say how it went. Without a link it is the receipt alone (a sale of goods only).
+     * The one text a client gets when a visit is paid (the owner's chosen wording, 2026-11-29): thanks by first name, what was paid
+     * and for which services, the business, then on its own line the link to say how it went. Without a link it is the receipt
+     * alone (a sale of goods only: the total, no list of goods).
      *
-     *   Asante kwa kutembelea Mary's Beauty Salon! Umelipa TSh 45,000. Je umeridhika na huduma yetu? Tunathamini maoni yako: {link}
+     *   Asante Aniter kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 708,500 kwa Kufunga Wigi, Pedicure - MARY'S BEAUTY.
+     *
+     *   Tupe maoni yako: {link}
+     *
+     * @param  array<int, string>  $services
      */
-    public static function message(string $business, string $url, float $paid = 0): string
+    public static function message(string $clientName, string $business, string $url, float $paid = 0, array $services = []): string
     {
-        // The name the business chose for its texts, without a trailing colon or dash ("MARY'S BEAUTY SALON:" reads as a sentence).
-        $business = trim((string) preg_replace('/\s+/u', ' ', $business));
-        $business = trim((string) preg_replace('/[\s:;,\-–—]+$/u', '', $business)) ?: 'saluni yetu';
-        $sw = "Asante kwa kutembelea {$business}!" . ($paid > 0 ? ' Umelipa TSh ' . number_format($paid, 0, '.', ',') . '.' : '');
+        $first = ClientSegments::firstName($clientName);
+        $business = trim((string) preg_replace('/\s+/u', ' ', $business)) ?: 'saluni yetu';
+        $what = trim(mb_substr(implode(', ', $services), 0, 60));
+        $amount = 'TSh ' . number_format($paid, 0, '.', ',');
+        $sw = ($first !== '' ? "Asante {$first} kwa kuwa mteja wetu, tunathamini mchango wako!" : 'Asante kwa kuwa mteja wetu, tunathamini mchango wako!')
+            . ($paid > 0 ? " Umelipa {$amount}" . ($what !== '' ? " kwa {$what}" : '') . " - {$business}." : " Karibu tena {$business}.");
 
-        return $url === '' ? "{$sw} Karibu tena!" : "{$sw} Je umeridhika na huduma yetu? Tunathamini maoni yako: {$url}";
+        return $url === '' ? "{$sw} Karibu tena!" : "{$sw}\n\nTupe maoni yako: {$url}";
+    }
+
+    /** The salon's name as the feedback page greets with it: the short name chosen for its texts, without a trailing colon. */
+    public static function greetingName(?Business $business): string
+    {
+        $name = trim((string) preg_replace('/\s+/u', ' ', (string) ($business?->smsName() ?? '')));
+
+        return trim((string) preg_replace('/[\s:;,\-–—]+$/u', '', $name)) ?: 'saluni yetu';
     }
 
     /** The business whose sale it is, for the sender name and the name inside the text. */
@@ -74,14 +89,14 @@ final class SalonFeedback
     }
 
     /** The receipt alone (a paid sale of goods only): the total, no link. Sent once per sale. */
-    private static function receiptOnly(int $saleId, string $phone, float $total): void
+    private static function receiptOnly(int $saleId, string $clientName, string $phone, float $total): void
     {
         if (!\Illuminate\Support\Facades\Cache::add('salon_receipt_sent:' . $saleId, 1, now()->addDays(self::VALID_DAYS))) {
             return;
         }
         $business = self::business();
         try {
-            SmsService::sendFor($business, $phone, self::message((string) ($business?->smsName() ?? ''), '', $total));
+            SmsService::sendFor($business, $phone, self::message($clientName, (string) ($business?->name ?? ''), '', $total));
         } catch (\Throwable) {
             // a text never breaks the sale
         }
@@ -110,7 +125,7 @@ final class SalonFeedback
         $line = DB::table('inventory_sale_items')->where('sale_id', $saleId)->where('is_service', true)->orderByDesc('total')->orderBy('id')->first(['staff_id', 'staff_name']);
         if ($line === null) {
             // Goods only: no stylist to ask about, but the client still gets the receipt (the total paid), once per sale.
-            self::receiptOnly($saleId, $phone, (float) $sale->total);
+            self::receiptOnly($saleId, (string) $client->name, $phone, (float) $sale->total);
 
             return;
         }
@@ -129,7 +144,9 @@ final class SalonFeedback
         ]);
 
         try {
-            $sent = SmsService::sendFor($business, $phone, self::message((string) ($business?->smsName() ?? ''), self::url($token), (float) $sale->total));
+            $services = DB::table('inventory_sale_items as si')->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
+                ->where('si.sale_id', $saleId)->where('si.is_service', true)->pluck('p.name')->filter()->unique()->values()->all();
+            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total, $services));
         } catch (\Throwable) {
             $sent = false;
         }
@@ -141,7 +158,7 @@ final class SalonFeedback
     /**
      * What the page shows a client who opens their link, or null when the link is not (or no longer) good.
      *
-     * @return array{business: string, services: array<int, string>, stylist: ?string, client: ?string}|null
+     * @return array{business: string, greeting: string, services: array<int, string>, stylist: ?string, client: ?string}|null
      */
     public static function lookup(string $token): ?array
     {
@@ -160,8 +177,11 @@ final class SalonFeedback
                 ->where('si.sale_id', $row->sale_id)->where('si.is_service', true)
                 ->pluck('p.name')->filter()->unique()->values()->all();
 
+            $biz = Business::forOwnerId((string) $owner->id);
+
             return [
-                'business' => (string) (Business::forOwnerId((string) $owner->id)?->name ?? ''),
+                'business' => (string) ($biz?->name ?? ''),
+                'greeting' => self::greetingName($biz),
                 'services' => $services,
                 'stylist' => $row->staff_name,
                 'client' => $client === null ? null : ClientSegments::firstName((string) $client),

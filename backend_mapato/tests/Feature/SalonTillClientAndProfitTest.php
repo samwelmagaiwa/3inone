@@ -84,7 +84,7 @@ class SalonTillClientAndProfitTest extends TestCase
         $this->assertSame([['Neema Juma', '0743519104']], $this->clients($owner));
         $this->assertCount(1, $this->sms->sent, 'the thank-you went out');
         $this->assertSame('0743519104', $this->sms->sent[0]['to']);
-        $this->assertStringContainsString('Asante kwa kutembelea', $this->sms->sent[0]['message']);
+        $this->assertStringContainsString('kwa kuwa mteja wetu', $this->sms->sent[0]['message']);
         $this->assertStringContainsString('https://3inone.example/f/', $this->sms->sent[0]['message']);
     }
 

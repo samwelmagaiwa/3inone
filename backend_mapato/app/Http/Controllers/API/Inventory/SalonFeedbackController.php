@@ -200,12 +200,11 @@ class SalonFeedbackController extends Controller
         if ($info === null) {
             $body = '<h1>Kiungo hiki kimeisha muda</h1><p>This link has already been used or has expired. / Kiungo hiki kimeshatumika au kimeisha muda.</p>';
         } else {
-            $hello = $info['client'] ? $e($info['client']) : '';
-            $who = $info['stylist'] ? ' (' . $e($info['stylist']) . ')' : '';
+            $salon = $e($info['greeting'] ?? $info['business']);
             $services = $info['services'] === [] ? '' : '<p class="svc">' . $e(implode(', ', $info['services'])) . '</p>';
             $body = <<<HTML
 <h1>{$e($info['business'])}</h1>
-<p>Habari {$hello}! Ulihudumiwa vipi{$who}? / Hello {$hello}! How was your visit{$who}?</p>
+<p class="ask">Asante kwa kutembelea {$salon}! Je umeridhika na huduma yetu? Tunathamini maoni yako.</p>
 {$services}
 <div id="stars" role="radiogroup" aria-label="rating">
   <button type="button" data-v="1">★</button><button type="button" data-v="2">★</button><button type="button" data-v="3">★</button><button type="button" data-v="4">★</button><button type="button" data-v="5">★</button>
