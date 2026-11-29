@@ -259,6 +259,25 @@ class SalonRolesTest extends TestCase
         $this->api($accountant, 'GET', '/api/inventory/salon/queue')->assertOk();
     }
 
+    public function test_the_accountant_sells_goods_alone_without_a_service_or_a_stylist(): void
+    {
+        config(['inventory.salon_stylist_required' => true]); // as on the live server (a stylist is named on every SERVICE)
+        $owner = $this->salon();
+        $accountant = $this->person($owner, 'Acc', 'accountant');
+        $shampoo = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Shampoo', 'is_service' => false, 'quantity' => 10, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 6000, 'selling_price' => 10000])
+            ->assertCreated()->json('data.id');
+        $braids = $this->service($owner, 'Braids', 40000);
+
+        // Goods only: no service on the sale and nobody named, and it goes through; the stock goes down.
+        $this->sell($accountant, $shampoo, 10000)->assertCreated();
+        $this->assertSame(9, (int) \Illuminate\Support\Facades\DB::table('inventory_products')->where('id', $shampoo)->value('quantity'));
+
+        // A service still needs the stylist who did it, whoever rings it up.
+        $this->sell($accountant, $braids, 40000)->assertStatus(422);
+        $asha = $this->person($owner, 'Asha', 'hair_stylist');
+        $this->sell($accountant, $braids, 40000, $asha)->assertCreated();
+    }
+
     public function test_the_owner_can_give_a_stylist_more_and_it_takes_effect(): void
     {
         $owner = $this->salon();
