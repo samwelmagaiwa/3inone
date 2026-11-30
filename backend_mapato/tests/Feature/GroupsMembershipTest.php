@@ -234,6 +234,7 @@ class GroupsMembershipTest extends TestCase
         [$chairId, $chair] = $this->leader($owner, 'Mwenyekiti', '0712000020', 'mwenyekiti');
         [$secId, $sec] = $this->leader($owner, 'Katibu', '0712000021', 'katibu');
         [$plainId] = $this->leader($owner, 'Plain', '0712000022', null);
+        [, $vice] = $this->leader($owner, 'Makamu', '0712000023', 'makamu_mwenyekiti');
 
         // The office gives its rights; the owner adds one (record payouts) and takes one (send texts) for this Katibu only.
         $file = $this->api($owner, 'GET', "/members/{$secId}")->assertOk()->json('data.member');
@@ -246,12 +247,13 @@ class GroupsMembershipTest extends TestCase
         $this->assertContains('record_payouts', $rights);
         $this->assertNotContains('send_texts', $rights);
 
-        // Nobody sets their own (except the owner); only a leader has permissions; a chair cannot hand on a right he does not hold.
+        // Nobody sets their own (except the owner); only a leader has permissions; a vice chair cannot hand on a right he does not hold
+        // (the chair holds every right now, so he can).
         $this->api($sec, 'PUT', "/members/{$secId}/rights", ['rights' => []])->assertForbidden();
         $this->api($chair, 'PUT', "/members/{$chairId}/rights", ['rights' => []])->assertForbidden()->assertJsonPath('code', 'own_rights');
         $this->api($owner, 'PUT', "/members/{$plainId}/rights", ['rights' => ['view_members']])->assertStatus(409)->assertJsonPath('code', 'not_a_leader');
-        $this->assertNotContains('record_payouts', $this->api($chair, 'GET', '/me')->json('data.rights'));
-        $this->api($chair, 'PUT', "/members/{$secId}/rights", ['rights' => array_merge($wanted, ['record_payouts', 'reverse_payments'])])
+        $this->assertNotContains('record_payouts', $this->api($vice, 'GET', '/me')->json('data.rights'));
+        $this->api($vice, 'PUT', "/members/{$secId}/rights", ['rights' => array_merge($wanted, ['record_payouts', 'reverse_payments'])])
             ->assertForbidden()->assertJsonPath('code', 'right_not_held');
         // ...but taking away is allowed, and a new office brings its own defaults back.
         $this->api($chair, 'PUT', "/members/{$secId}/rights", ['rights' => ['view_members']])->assertOk()->assertJsonPath('data.member.rights', ['view_members']);

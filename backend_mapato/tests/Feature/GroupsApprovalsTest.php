@@ -185,4 +185,25 @@ class GroupsApprovalsTest extends TestCase
         $this->assertStringContainsString('Applied Alone', $n[0]['title_en']);
         $this->assertStringContainsString('Asha Member', $n[0]['body_en'], 'the member whose code they used');
     }
+
+    public function test_the_chairperson_holds_every_right_and_can_hand_the_chair_to_someone_else(): void
+    {
+        $rights = $this->api($this->people['chair'], 'GET', '/me')->assertOk()->json('data.rights');
+        foreach (\App\Support\Groups\GroupOffices::RIGHTS as $r) {
+            $this->assertContains($r, $rights, $r);
+        }
+        // so the chair records a member's payment (someone else still verifies it)
+        $tx = $this->api($this->people['chair'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'savings', 'amount' => 10000, 'method' => 'cash'])
+            ->assertCreated()->json('data.transaction.id');
+        $this->api($this->people['chair'], 'POST', "/transactions/{$tx}/verify")->assertStatus(403);
+
+        // the chair does not want the office: he gives it to the vice chair, and holds no office himself after that
+        $this->api($this->people['chair'], 'PUT', "/members/{$this->ids['chair']}/office", ['office' => null])->assertStatus(403);
+        $this->api($this->people['chair'], 'PUT', "/members/{$this->ids['vice']}/office", ['office' => 'mwenyekiti'])->assertStatus(409)->assertJsonPath('code', 'office_taken');
+        $this->api($this->people['chair'], 'PUT', "/members/{$this->ids['vice']}/office", ['office' => 'mwenyekiti', 'replace' => true])->assertOk()
+            ->assertJsonPath('data.member.office', 'mwenyekiti');
+        $this->assertNull(DB::table('group_members')->where('id', $this->ids['chair'])->value('office'));
+        $this->assertNotContains('manage_offices', $this->api($this->people['chair'], 'GET', '/me')->json('data.rights'));
+        $this->assertContains('record_payments', $this->api($this->people['vice'], 'GET', '/me')->json('data.rights'));
+    }
 }

@@ -134,7 +134,7 @@ class GroupsLoansWelfareTest extends TestCase
         $this->api($this->people['treasurer'], 'POST', "/loans/{$id}/approve")->assertForbidden();
         $this->api($this->people['chair'], 'POST', "/loans/{$id}/approve")->assertOk()->assertJsonPath('data.loan.status', 'approved')->assertJsonPath('data.loan.amount_approved', 200000);
 
-        $this->api($this->people['chair'], 'POST', "/loans/{$id}/disburse", ['method' => 'cash'])->assertForbidden();
+        $this->api($this->people['deputy'], 'POST', "/loans/{$id}/disburse", ['method' => 'cash'])->assertForbidden(); // the vice chair does not pay out
         $this->api($this->people['treasurer'], 'POST', "/loans/{$id}/disburse", ['method' => 'mpesa', 'external_ref' => 'LNPAY1'])->assertOk();
         $this->api($this->people['treasurer'], 'POST', "/loans/{$id}/disburse", ['method' => 'cash'])->assertStatus(422)->assertJsonPath('code', 'loan_not_ready');
         $payout = (int) DB::table('group_transactions')->where('loan_id', $id)->where('category', 'loan_disbursement')->value('id');

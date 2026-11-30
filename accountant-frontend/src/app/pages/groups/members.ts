@@ -1,12 +1,12 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { AuthService } from '../../core/auth.service';
 import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
-import { G_RIGHT_AREAS } from '../../core/groups/rights';
 import { GPreviousDialog } from './previous';
 import { GPlaceFields } from './place-fields';
 
@@ -30,7 +30,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
  */
 @Component({
   selector: 'app-g-members',
-  imports: [FormsModule, ModalDialogComponent, RowMenuComponent, GPreviousDialog, GPlaceFields],
+  imports: [FormsModule, RouterLink, ModalDialogComponent, RowMenuComponent, GPreviousDialog, GPlaceFields],
   template: `
     <div class="ad ph-page" data-testid="g-members">
       <div class="g-toolbar">
@@ -213,52 +213,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
                   }
                 </div>
                 @if (can('manage_offices') && m['status'] === 'active') {
-                  <div class="ph-row" style="margin-top: 10px; flex-wrap: wrap">
-                    <label class="ph-field" style="flex: 1">{{ i18n.t('g.office') }}
-                      <select class="modal-input" [ngModel]="officeChoice()" (ngModelChange)="officeChoice.set($event)" name="office" data-testid="g-m-office">
-                        <option value="">{{ i18n.t('g.office.none') }}</option>
-                        @for (o of offices; track o) { <option [value]="o">{{ office(o) }}</option> }
-                      </select></label>
-                    <button type="button" class="btn-primary ph-btn" [disabled]="busy() || officeChoice() === (m['office'] ?? '')" (click)="setOffice(m)" data-testid="g-m-office-save">{{ i18n.t('g.save') }}</button>
-                  </div>
-                  <!-- the leader's own permissions: the role's, plus what is added, less what is taken (one table, a switch per permission) -->
-                  @if (m['office'] && canSetRights(m)) {
-                    <div class="g-perm" data-testid="g-m-perms">
-                      <div class="ph-row" style="margin: 12px 0 6px; flex-wrap: wrap; gap: 8px">
-                        <h3 style="margin: 0">{{ i18n.t('g.perm.title') }} <span class="ph-muted" style="font-weight: 600">· {{ i18n.t('g.perm.count', permChoice().size) }}</span></h3>
-                        <span style="flex: 1"></span>
-                        <button type="button" class="btn-outline ph-btn" [disabled]="busy()" (click)="resetPerms(m)" data-testid="g-m-perms-reset">{{ i18n.t('g.perm.reset') }}</button>
-                        <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy() || !permsChanged(m)" (click)="savePerms(m)" data-testid="g-m-perms-save">{{ i18n.t('g.perm.save') }}</button>
-                      </div>
-                      <p class="ph-muted" style="margin: 0 0 8px">{{ i18n.t('g.perm.hint') }}</p>
-                      <div class="table-scroll-container fit-page">
-                        <table class="grid-table g-grid">
-                          <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.perm.col.right') }}</th><th>{{ i18n.t('g.perm.col.office') }}</th><th>{{ i18n.t('g.perm.col.on') }}</th></tr></thead>
-                          <tbody>
-                            @for (a of areas; track a.area) {
-                              <tr class="g-perm-area"><td colspan="4">{{ i18n.t('g.perm.g.' + a.area) }}</td></tr>
-                              @for (r of a.rights; track r) {
-                                @let fromRole = officeRights(m).includes(r);
-                                @let on = permChoice().has(r);
-                                <tr [attr.data-testid]="'g-m-perm-row-' + r">
-                                  <td class="no-col">{{ $index + 1 }}</td>
-                                  <td>{{ i18n.t('g.perm.' + r) }}
-                                    @if (on && !fromRole) { <span class="ph-badge ph-good">{{ i18n.t('g.perm.added') }}</span> }
-                                    @if (!on && fromRole) { <span class="ph-badge ph-bad">{{ i18n.t('g.perm.taken') }}</span> }
-                                  </td>
-                                  <td>{{ fromRole ? i18n.t('g.yes') : '—' }}</td>
-                                  <td><input type="checkbox" class="g-perm-box" [checked]="on" [disabled]="!on && !ctx.can(r)" [title]="!on && !ctx.can(r) ? i18n.t('g.perm.not.held') : ''"
-                                    (change)="togglePerm(r, $any($event.target).checked)" [attr.data-testid]="'g-m-perm-' + r" /></td>
-                                </tr>
-                              }
-                            }
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  } @else if (!m['office']) {
-                    <p class="ph-muted" style="margin-top: 8px">{{ i18n.t('g.perm.need.office') }}</p>
-                  }
+                  <p class="ph-muted" style="margin-top: 10px" data-testid="g-m-roles-where">{{ i18n.t('g.r2.where') }} <a routerLink="/groups/settings" [queryParams]="{ tab: 'rights' }" class="link-btn">{{ i18n.t('g.s.tab.rights') }}</a></p>
                 }
                 @if (password(); as pw) {
                   <div class="ph-card" style="margin-top: 10px" data-testid="g-m-password">
@@ -329,10 +284,6 @@ export class GMembersPage extends GBase implements OnInit {
   protected existing = false;
 
   protected readonly file = signal<Row | null>(null);
-  protected readonly officeChoice = signal('');
-  protected readonly areas = G_RIGHT_AREAS;
-  /** The permissions ticked in the open member's file (saved with Save permissions). */
-  protected readonly permChoice = signal<Set<string>>(new Set());
   protected readonly password = signal<Row | null>(null);
   protected readonly depOpen = signal(false);
   /** The member whose data from before the app is being entered (the Previous data window). */
@@ -535,8 +486,6 @@ export class GMembersPage extends GBase implements OnInit {
 
   private showFile(fl: Row): void {
     this.file.set(fl);
-    this.officeChoice.set(fl['member']?.['office'] ?? '');
-    this.permChoice.set(new Set((fl['member']?.['rights'] as string[] | undefined) ?? []));
   }
 
   protected async move(m: Row, action: string): Promise<void> {
@@ -551,51 +500,6 @@ export class GMembersPage extends GBase implements OnInit {
     }
     let fl: Row = {};
     if (await this.act(async () => (fl = await this.api.post(`/members/${m['id']}/status`, { action, ...(reason ? { reason } : {}) })), this.i18n.t('g.saved'))) {
-      this.showFile(fl);
-      await this.load(this.page());
-    }
-  }
-
-  protected officeRights(m: Row): string[] {
-    return (m['office_rights'] as string[] | undefined) ?? [];
-  }
-
-  /** Whoever gives offices chooses permissions, but never their own (the business owner may). */
-  protected canSetRights(m: Row): boolean {
-    const mine = Number(this.ctx.me()?.['member']?.['id'] ?? 0);
-    return this.can('manage_offices') && (Number(m['id']) !== mine || this.ctx.isOwner());
-  }
-
-  protected togglePerm(r: string, on: boolean): void {
-    const next = new Set(this.permChoice());
-    if (on) next.add(r);
-    else next.delete(r);
-    this.permChoice.set(next);
-  }
-
-  protected permsChanged(m: Row): boolean {
-    const now = new Set((m['rights'] as string[] | undefined) ?? []);
-    const chosen = this.permChoice();
-    return now.size !== chosen.size || [...chosen].some((r) => !now.has(r));
-  }
-
-  protected resetPerms(m: Row): void {
-    this.permChoice.set(new Set(this.officeRights(m)));
-  }
-
-  protected async savePerms(m: Row): Promise<void> {
-    let fl: Row = {};
-    const rights = [...this.permChoice()];
-    if (await this.act(async () => (fl = await this.api.put(`/members/${m['id']}/rights`, { rights })), this.i18n.t('g.perm.saved'))) {
-      this.showFile(fl);
-    }
-  }
-
-  protected async setOffice(m: Row): Promise<void> {
-    const to = this.officeChoice();
-    if (!(await this.sure(this.i18n.t('g.office'), `${m['full_name']}: ${this.office(m['office'])} → ${this.office(to)}`, this.i18n.t('g.save')))) return;
-    let fl: Row = {};
-    if (await this.act(async () => (fl = await this.api.put(`/members/${m['id']}/office`, { office: to || null, replace: true })), this.i18n.t('g.saved'))) {
       this.showFile(fl);
       await this.load(this.page());
     }

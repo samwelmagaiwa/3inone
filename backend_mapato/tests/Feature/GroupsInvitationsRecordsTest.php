@@ -194,7 +194,7 @@ class GroupsInvitationsRecordsTest extends TestCase
     {
         $this->api($this->owner, 'POST', '/members', ['full_name' => '=HYPERLINK("x")', 'phone' => '0716000001', 'existing' => true])->assertCreated();
         $tx = $this->api($this->people['treasurer'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'savings', 'amount' => 50000, 'method' => 'cash'])->json('data.transaction.id');
-        $this->api($this->people['chair'], 'POST', "/transactions/{$tx}/verify")->assertForbidden(); // the chair does not verify money
+        $this->api($this->people['secretary'], 'POST', "/transactions/{$tx}/verify")->assertForbidden(); // the secretary does not verify money
         DB::table('group_transactions')->where('id', $tx)->update(['status' => 'verified', 'verified_at' => now(), 'verified_by' => (string) $this->owner->id]);
 
         $sum = $this->api($this->people['treasurer'], 'GET', '/reports/summary?from=2026-11-01&to=2026-11-30')->assertOk()->json('data');

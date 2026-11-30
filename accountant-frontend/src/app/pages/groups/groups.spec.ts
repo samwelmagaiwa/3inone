@@ -12,6 +12,7 @@ import { GMeetingsPage } from './meetings';
 import { GMembersPage } from './members';
 import { GPaymentsPage } from './payments';
 import { GPreviousDialog } from './previous';
+import { GSettingsPage } from './settings';
 
 const API = `${environment.apiUrl}/groups`;
 const ALL = [
@@ -438,38 +439,97 @@ describe('Groups: the owner adds himself as a member', () => {
   });
 });
 
-describe('Groups: a leader\'s own permissions', () => {
+describe('Groups: roles and permissions live in Settings (one table, yes/no before each change)', () => {
   afterEach(() => groupRights.set(new Set()));
 
-  it('shows what the role gives, adds one and takes one for this leader, and saves the full list', async () => {
+  const role = ['view_members', 'record_meetings', 'send_texts'];
+  const leaders = [
+    { id: 1, full_name: 'Juma Mwenyekiti', member_number: 'UWM-0001', status: 'active', office: 'mwenyekiti', office_rights: ALL, rights: ALL, extra_rights: [], removed_rights: [] },
+    { id: 5, full_name: 'Neema Katibu', member_number: 'UWM-0005', status: 'active', office: 'katibu', office_rights: role, rights: role, extra_rights: [], removed_rights: [] },
+  ];
+
+  async function openRights() {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GSettingsPage);
+    fixture.detectChanges();
+    h.http.match(() => true).forEach((r) => r.flush({ data: { settings: {}, keys: {} } }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    (byTestId(el, 'g-s-tab-rights') as HTMLButtonElement).click();
+    await settle(fixture);
+    const list = h.http.expectOne((r) => r.url === `${API}/members` && r.params.get('office') === 'any');
+    list.flush({ data: { members: leaders }, meta: { pagination: { page: 1, total: 2, has_more: false } } });
+    await settle(fixture);
+    return { h, fixture, el };
+  }
+
+  it('lists every leader in a grid table, and changes one leader\'s permissions after a yes', async () => {
+    const { h, fixture, el } = await openRights();
+    const table = byTestId(el, 'g-s-rights')!;
+    expect(table.querySelector('table.grid-table')).not.toBeNull();
+    expect(text(table)).toContain('Juma Mwenyekiti');
+    expect(text(byTestId(el, 'g-r-row-5')!)).toContain('3 / ');
+
+    (el.querySelector('[data-testid="g-r-menu-5"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-r-rights-5') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect((byTestId(el, 'g-r-perm-send_texts') as HTMLInputElement).checked).toBe(true);
+    (byTestId(el, 'g-r-perm-send_texts') as HTMLInputElement).click();
+    (byTestId(el, 'g-r-perm-record_payments') as HTMLInputElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-r-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    const put = h.http.expectOne(`${API}/members/5/rights`);
+    expect(put.request.method).toBe('PUT');
+    expect([...put.request.body.rights].sort()).toEqual(['record_meetings', 'record_payments', 'view_members']);
+    put.flush({ data: { member: {} } });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { members: leaders }, meta: { pagination: { page: 1, total: 2, has_more: false } } }));
+  });
+
+  it('the chair hands the chair to someone else: the window says the holder gives it up, and nothing is sent after a no', async () => {
+    const { h, fixture, el } = await openRights();
+    (el.querySelector('[data-testid="g-r-menu-5"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-r-office-5') as HTMLButtonElement).click();
+    await settle(fixture);
+    const to = byTestId(el, 'g-r-office-to') as HTMLSelectElement;
+    to.value = 'mwenyekiti';
+    to.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-r-handover')!)).toContain('Juma Mwenyekiti');
+
+    h.confirmAnswer.value = false;
+    (byTestId(el, 'g-r-office-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone(`${API}/members/5/office`);
+
+    h.confirmAnswer.value = true;
+    (byTestId(el, 'g-r-office-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    const put = h.http.expectOne(`${API}/members/5/office`);
+    expect(put.request.body).toEqual({ office: 'mwenyekiti', replace: true });
+    put.flush({ data: { member: {} } });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { members: leaders }, meta: { pagination: { page: 1, total: 2, has_more: false } } }));
+  });
+
+  it('the member file no longer changes offices or permissions: it points to Settings', async () => {
     const h = asGroups(ALL);
     const fixture = TestBed.createComponent(GMembersPage);
     fixture.detectChanges();
-    h.http.expectOne((r) => r.url === `${API}/members`).flush({ data: { members: [{ id: 5, full_name: 'Neema Katibu', status: 'active', office: 'katibu' }] }, meta: { pagination: { page: 1, total: 1, has_more: false } } });
+    h.http.expectOne((r) => r.url === `${API}/members`).flush({ data: { members: [leaders[1]] }, meta: { pagination: { page: 1, total: 1, has_more: false } } });
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
     const comp = fixture.componentInstance as unknown as { open(id: number): Promise<void> };
     const opening = comp.open(5);
-    const role = ['view_members', 'record_meetings', 'send_texts'];
-    h.http.expectOne(`${API}/members/5`).flush({ data: { member: { id: 5, full_name: 'Neema Katibu', status: 'active', office: 'katibu', office_rights: role, rights: role, extra_rights: [], removed_rights: [] }, events: [], dependants: [] } });
+    h.http.expectOne(`${API}/members/5`).flush({ data: { member: leaders[1], events: [], dependants: [] } });
     await opening;
     await settle(fixture);
-
-    expect(byTestId(el, 'g-m-perms')).not.toBeNull();
-    expect((byTestId(el, 'g-m-perm-send_texts') as HTMLInputElement).checked).toBe(true);
-    (byTestId(el, 'g-m-perm-send_texts') as HTMLInputElement).click();
-    (byTestId(el, 'g-m-perm-record_payouts') as HTMLInputElement).click();
-    await settle(fixture);
-    expect(text(byTestId(el, 'g-m-perm-row-send_texts') as HTMLElement)).toContain('Taken away');
-    expect(text(byTestId(el, 'g-m-perm-row-record_payouts') as HTMLElement)).toContain('Added');
-
-    (byTestId(el, 'g-m-perms-save') as HTMLButtonElement).click();
-    await settle(fixture);
-    const put = h.http.expectOne(`${API}/members/5/rights`);
-    expect(put.request.method).toBe('PUT');
-    expect([...put.request.body.rights].sort()).toEqual(['record_meetings', 'record_payouts', 'view_members']);
-    put.flush({ data: { member: { id: 5, office: 'katibu', status: 'active', office_rights: role, rights: ['view_members', 'record_meetings', 'record_payouts'] } } });
-    await settle(fixture);
+    expect(byTestId(el, 'g-m-office')).toBeNull();
+    expect(byTestId(el, 'g-m-perms')).toBeNull();
+    expect(text(byTestId(el, 'g-m-roles-where')!)).toContain('Roles & permissions');
     h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
   });
 });

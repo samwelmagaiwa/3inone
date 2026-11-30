@@ -78,7 +78,7 @@ class GroupsDividendsMeetingsTest extends TestCase
         $plan = ['period_from' => '2026-01-01', 'period_to' => '2026-12-31', 'profit_pool' => 10000, 'base' => 'closing', 'method' => 'rate', 'rate' => 2, 'note' => 'AGM 2026 decision'];
 
         $this->api($this->people['treasurer'], 'POST', '/dividends', ['profit_pool' => 2000] + $plan)->assertStatus(422)->assertJsonPath('code', 'over_pool')->assertJsonPath('total', 3000);
-        $this->api($this->people['chair'], 'POST', '/dividends', $plan)->assertForbidden();
+        $this->api($this->people['secretary'], 'POST', '/dividends', $plan)->assertForbidden(); // the secretary does not prepare dividends (the chair now may: every right)
         $run = $this->api($this->people['treasurer'], 'POST', '/dividends', $plan)->assertCreated()->assertJsonPath('data.run.total', 3000)->assertJsonPath('data.run.status', 'draft')->json('data.run');
         $this->assertEquals(2000, collect($run['lines'])->firstWhere('member_id', $this->ids['asha'])['amount']);
         $this->assertEquals(1000, collect($run['lines'])->firstWhere('member_id', $this->ids['juma'])['amount']);

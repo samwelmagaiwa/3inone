@@ -3,11 +3,16 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { Row } from '../../core/groups/groups-api.service';
+import { G_ALL_RIGHTS, G_RIGHT_AREAS } from '../../core/groups/rights';
+import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { MemberPick, PickedMember } from './member-pick';
 import { G_OFFICES } from './members';
 
-type Tab = 'values' | 'methods' | 'offices' | 'codes' | 'logo' | 'log';
+type Tab = 'values' | 'methods' | 'offices' | 'rights' | 'codes' | 'logo' | 'log';
+/** Offices more than one member may hold at a time (the projects committee); every other office has one holder. */
+const SHARED_OFFICES = ['kamati_miradi'];
 const PAY_CHOICES = ['mpesa', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'cash'];
 /** The settings in the order the page shows them. */
 const KEYS = [
@@ -23,7 +28,7 @@ const KEYS = [
  */
 @Component({
   selector: 'app-g-settings',
-  imports: [RowMenuComponent, FormsModule, RouterLink],
+  imports: [RowMenuComponent, FormsModule, RouterLink, ModalDialogComponent, MemberPick],
   template: `
     <div class="ad ph-page" data-testid="g-settings">
       <div class="g-toolbar">
@@ -37,6 +42,10 @@ const KEYS = [
         <button type="button" class="btn-outline ph-btn" (click)="go(tab())">{{ i18n.t('ad.apply') }}</button>
         }
         @if (tab() === 'codes') { <button type="button" class="btn-primary ph-btn" (click)="newCode()" [title]="i18n.t('g.s.codes.hint')" data-testid="g-s-code-new">{{ i18n.t('g.s.code.new') }}</button> }
+        @if (tab() === 'rights') {
+          <button type="button" class="btn-primary is-success ph-btn" (click)="openOffice(null)" data-testid="g-r-give">+ {{ i18n.t('g.r2.give') }}</button>
+          <span class="g-count">{{ i18n.t('g.count', leaders().length) }}</span>
+        }
         @if (tab() === 'codes' || tab() === 'log') {
         <span class="g-count">{{ i18n.t('g.count', shownCount()) }}</span>
         }
@@ -156,7 +165,43 @@ const KEYS = [
               </tbody>
             </table>
           </div>
-          @if (can('manage_offices')) { <p class="ph-muted">{{ i18n.t('g.s.offices.how') }} <a routerLink="/groups/members" class="link-btn">{{ i18n.t('nav.g.members') }}</a></p> }
+          @if (can('manage_offices')) { <p class="ph-muted">{{ i18n.t('g.s.offices.how') }} <button type="button" class="link-btn" (click)="go('rights')">{{ i18n.t('g.s.tab.rights') }}</button></p> }
+        }
+        @case ('rights') {
+          <!-- Who leads and with which permissions: one row per leader, the changes behind the three dots -->
+          <div class="table-scroll-container fit-page" data-testid="g-s-rights">
+            <table class="grid-table g-grid">
+              <thead>
+                <tr>
+                  <th class="no-col">#</th>
+                  <th>{{ i18n.t('g.member') }}</th>
+                  <th>{{ i18n.t('g.number') }}</th>
+                  <th>{{ i18n.t('g.office') }}</th>
+                  <th class="text-right">{{ i18n.t('g.r2.count') }}</th>
+                  <th>{{ i18n.t('g.r2.added') }}</th>
+                  <th>{{ i18n.t('g.r2.taken') }}</th>
+                  <th class="text-right">{{ i18n.t('g.actions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of leaders(); track m['id']) {
+                  <tr [attr.data-testid]="'g-r-row-' + m['id']">
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="font-bold g-long" [title]="m['full_name']">{{ m['full_name'] }}</td>
+                    <td>{{ m['member_number'] || '—' }}</td>
+                    <td>{{ office(m['office']) }}</td>
+                    <td class="text-right">{{ (m['rights'] ?? []).length }} / {{ allRights.length }}</td>
+                    <td class="g-long" [title]="rightNames(m['extra_rights'])">{{ (m['extra_rights'] ?? []).length || '—' }}</td>
+                    <td class="g-long" [title]="rightNames(m['removed_rights'])">{{ (m['removed_rights'] ?? []).length || '—' }}</td>
+                    <td class="text-right"><app-row-menu [items]="leaderMenu(m)" [testid]="'g-r-menu-' + m['id']" (picked)="leaderPicked($event, m)" /></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="8" class="ph-muted">{{ i18n.t('g.r2.none') }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="ph-muted">{{ i18n.t('g.r2.hint') }}</p>
         }
         @case ('codes') {
           <div class="table-scroll-container fit-page" data-testid="g-s-codes">
@@ -230,6 +275,65 @@ const KEYS = [
         }
       }
     </div>
+
+    <!-- give or change an office -->
+    <app-modal-dialog [show]="officeOpen()" [eyebrow]="i18n.t('g.s.tab.rights')" [title]="officeFor() ? i18n.t('g.r2.change') : i18n.t('g.r2.give')" size="md" (close)="officeOpen.set(false)">
+      <div slot="body" class="ph-page" style="gap: 10px" data-testid="g-r-office-dialog">
+        @if (officeFor(); as m) {
+          <p><b>{{ m['full_name'] }}</b> · {{ office(m['office']) }}</p>
+        } @else {
+          <app-g-member-pick [label]="i18n.t('g.member')" [value]="officeMember()" (picked$)="officeMember.set($event)" />
+        }
+        <label class="ph-field">{{ i18n.t('g.office') }} *
+          <select class="modal-input" [(ngModel)]="officeTo" name="off" data-testid="g-r-office-to">
+            <option value="">—</option>
+            @for (o of offices; track o) { <option [value]="o">{{ office(o) }}</option> }
+          </select></label>
+        @if (officeTo && officeMember(); as who) {
+          @if (holderOf(officeTo, who.id); as h) { <p class="ph-muted" data-testid="g-r-handover">{{ i18n.t('g.r2.handover', h['full_name'], office(officeTo)) }}</p> }
+        }
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="officeOpen.set(false)">{{ i18n.t('common.cancel') }}</button>
+        <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="saveOffice()" data-testid="g-r-office-save">{{ i18n.t('g.save') }}</button>
+      </div>
+    </app-modal-dialog>
+
+    <!-- one leader's permissions: the office's, plus what is added, less what is taken -->
+    <app-modal-dialog [show]="!!rightsFor()" [eyebrow]="rightsFor() ? rightsFor()!['full_name'] + ' · ' + office(rightsFor()!['office']) : ''" [title]="i18n.t('g.perm.title')" size="lg" (close)="rightsFor.set(null)">
+      <div slot="body" data-testid="g-r-rights-dialog">
+        <p class="ph-muted" style="margin: 0 0 8px">{{ i18n.t('g.perm.hint') }} · {{ i18n.t('g.perm.count', rightsChoice().size) }}</p>
+        <div class="table-scroll-container fit-page">
+          <table class="grid-table g-grid">
+            <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.perm.col.right') }}</th><th>{{ i18n.t('g.perm.col.office') }}</th><th>{{ i18n.t('g.perm.col.on') }}</th></tr></thead>
+            <tbody>
+              @for (a of areas; track a.area) {
+                <tr class="g-perm-area"><td colspan="4">{{ i18n.t('g.perm.g.' + a.area) }}</td></tr>
+                @for (r of a.rights; track r) {
+                  @let fromRole = officeRights(rightsFor()).includes(r);
+                  @let on = rightsChoice().has(r);
+                  <tr>
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td>{{ i18n.t('g.perm.' + r) }}
+                      @if (on && !fromRole) { <span class="ph-badge ph-good">{{ i18n.t('g.perm.added') }}</span> }
+                      @if (!on && fromRole) { <span class="ph-badge ph-bad">{{ i18n.t('g.perm.taken') }}</span> }
+                    </td>
+                    <td>{{ fromRole ? i18n.t('g.yes') : '—' }}</td>
+                    <td><input type="checkbox" class="g-perm-box" [checked]="on" [disabled]="!on && !ctx.can(r)" [title]="!on && !ctx.can(r) ? i18n.t('g.perm.not.held') : ''"
+                      (change)="toggleRight(r, $any($event.target).checked)" [attr.data-testid]="'g-r-perm-' + r" /></td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="rightsFor.set(null)">{{ i18n.t('common.cancel') }}</button>
+        <button type="button" class="btn-outline ph-btn" [disabled]="busy()" (click)="resetRights()" data-testid="g-r-reset">{{ i18n.t('g.perm.reset') }}</button>
+        <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy() || (!rightsChange().added.length && !rightsChange().taken.length)" (click)="saveRights()" data-testid="g-r-save">{{ i18n.t('g.perm.save') }}</button>
+      </div>
+    </app-modal-dialog>
   `,
   styles: [
     `
@@ -240,6 +344,16 @@ const KEYS = [
   ],
 })
 export class GSettingsPage extends GBase implements OnInit {
+  protected readonly areas = G_RIGHT_AREAS;
+  protected readonly allRights = G_ALL_RIGHTS;
+  /** The office window: whose office (null = choose a member) and the office chosen. */
+  protected readonly officeFor = signal<Row | null>(null);
+  protected readonly officeOpen = signal(false);
+  protected readonly officeMember = signal<PickedMember | null>(null);
+  protected officeTo = '';
+  /** The permissions window: the leader and the permissions ticked. */
+  protected readonly rightsFor = signal<Row | null>(null);
+  protected readonly rightsChoice = signal<Set<string>>(new Set());
   protected readonly keys = KEYS;
   protected readonly offices = G_OFFICES;
   protected readonly payChoices = PAY_CHOICES;
@@ -264,6 +378,7 @@ export class GSettingsPage extends GBase implements OnInit {
   protected readonly tabs = computed<Tab[]>(() => {
     const t: Tab[] = ['values', 'methods'];
     if (this.can('view_members')) t.push('offices');
+    if (this.can('manage_offices')) t.push('rights');
     if (this.can('manage_members')) t.push('codes');
     if (this.ctx.isOwner()) t.push('logo');
     if (this.can('view_audit')) t.push('log');
@@ -284,7 +399,8 @@ export class GSettingsPage extends GBase implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.go('values');
+    const asked = new URLSearchParams(window.location.search).get('tab') as Tab | null;
+    void this.go(asked && this.tabs().includes(asked) ? asked : 'values');
   }
 
   protected async go(t: Tab): Promise<void> {
@@ -300,16 +416,9 @@ export class GSettingsPage extends GBase implements OnInit {
           this.canMethods.set(d['can_manage'] === true);
           return;
         }
-        case 'offices': {
-          const all: Row[] = [];
-          for (let page = 1; page <= 40; page++) {
-            const p = await this.api.page('/members', 'members', { status: 'active', page });
-            all.push(...p.items.filter((m) => !!m['office']));
-            if (!p.hasMore) break;
-          }
-          this.leaders.set(all);
-          return;
-        }
+        case 'offices':
+        case 'rights':
+          return await this.loadLeaders();
         case 'codes': return this.codes.set(((await this.api.get('/invitations'))['group'] as Row[]) ?? []);
         case 'log': return await this.loadLog(false);
         default: return;
@@ -345,6 +454,127 @@ export class GSettingsPage extends GBase implements OnInit {
     if (!(await this.sure(this.i18n.t('g.s.save', keys.length), list, this.i18n.t('g.save')))) return;
     if (await this.act(() => this.api.put('/settings', { values, reason: this.reasonText.trim(), ...(this.effective && this.effective !== this.today() ? { effective_from: this.effective } : {}) }), this.i18n.t('g.saved'))) {
       await this.loadValues();
+      await this.ctx.reload();
+    }
+  }
+
+  /** Every active member who holds an office, in the order of the offices. */
+  private async loadLeaders(): Promise<void> {
+    const all: Row[] = [];
+    for (let page = 1; page <= 40; page++) {
+      const p = await this.api.page('/members', 'members', { status: 'active', office: 'any', page });
+      all.push(...p.items.filter((m) => !!m['office']));
+      if (!p.hasMore) break;
+    }
+    all.sort((a, b) => G_OFFICES.indexOf(a['office']) - G_OFFICES.indexOf(b['office']) || String(a['full_name']).localeCompare(String(b['full_name'])));
+    this.leaders.set(all);
+  }
+
+  /** A list of permissions in words (for a tooltip). */
+  protected rightNames(list: string[] | null | undefined): string {
+    return (list ?? []).map((r) => this.i18n.t('g.perm.' + r)).join(', ');
+  }
+
+  /** Nobody changes their own office or permissions (the business owner may). */
+  private isMe(m: Row): boolean {
+    return !this.ctx.isOwner() && Number(m['id']) === Number(this.ctx.me()?.['member']?.['id'] ?? 0);
+  }
+
+  protected leaderMenu(m: Row): MenuItem[] {
+    if (this.isMe(m)) return [{ id: 'none', label: this.i18n.t('g.r2.own'), disabled: true }];
+    return [
+      { id: 'rights', label: this.i18n.t('g.perm.title'), primary: true, testid: 'g-r-rights-' + m['id'] },
+      { id: 'office', label: this.i18n.t('g.r2.change'), testid: 'g-r-office-' + m['id'] },
+      { id: 'remove', label: this.i18n.t('g.r2.remove'), danger: true, testid: 'g-r-remove-' + m['id'] },
+    ];
+  }
+
+  protected leaderPicked(id: string, m: Row): void {
+    if (id === 'rights') this.openRights(m);
+    if (id === 'office') this.openOffice(m);
+    if (id === 'remove') void this.removeOffice(m);
+  }
+
+  // ---- giving or changing an office
+  protected openOffice(m: Row | null): void {
+    this.officeFor.set(m);
+    this.officeMember.set(m ? { id: Number(m['id']), name: String(m['full_name']), number: String(m['member_number'] ?? '') } : null);
+    this.officeTo = m ? String(m['office'] ?? '') : '';
+    this.officeOpen.set(true);
+  }
+
+  /** Who holds [office] now, other than [memberId] (an office with one holder hands over to the new one). */
+  protected holderOf(office: string, memberId: number): Row | null {
+    if (SHARED_OFFICES.includes(office)) return null;
+    return this.leaders().find((l) => l['office'] === office && Number(l['id']) !== memberId) ?? null;
+  }
+
+  protected async saveOffice(): Promise<void> {
+    const who = this.officeMember();
+    if (!who) return this.stop(this.i18n.t('g.need.member'));
+    if (!this.officeTo) return this.stop(this.i18n.t('g.r2.need.office'));
+    if (!this.ctx.isOwner() && who.id === Number(this.ctx.me()?.['member']?.['id'] ?? 0)) return this.stop(this.i18n.t('g.r2.own'));
+    const holder = this.holderOf(this.officeTo, who.id);
+    const before = this.officeFor()?.['office'] ? this.office(this.officeFor()?.['office']) : this.i18n.t('g.office.none');
+    const msg = `${who.name}: ${before} → ${this.office(this.officeTo)}` + (holder ? `\n${this.i18n.t('g.r2.handover', holder['full_name'], this.office(this.officeTo))}` : '');
+    if (!(await this.sure(this.i18n.t('g.r2.give'), msg, this.i18n.t('g.yes')))) return;
+    if (await this.act(() => this.api.put(`/members/${who.id}/office`, { office: this.officeTo, replace: true }), this.i18n.t('g.saved'))) {
+      this.officeOpen.set(false);
+      await this.loadLeaders();
+      await this.ctx.reload();
+    }
+  }
+
+  protected async removeOffice(m: Row): Promise<void> {
+    if (!(await this.sure(this.i18n.t('g.r2.remove'), this.i18n.t('g.r2.remove.sure', m['full_name'], this.office(m['office'])), this.i18n.t('g.r2.remove'), true))) return;
+    if (await this.act(() => this.api.put(`/members/${m['id']}/office`, { office: null }), this.i18n.t('g.saved'))) {
+      await this.loadLeaders();
+      await this.ctx.reload();
+    }
+  }
+
+  // ---- one leader's permissions
+  protected openRights(m: Row): void {
+    this.rightsChoice.set(new Set((m['rights'] as string[] | undefined) ?? []));
+    this.rightsFor.set(m);
+  }
+
+  protected officeRights(m: Row | null): string[] {
+    return (m?.['office_rights'] as string[] | undefined) ?? [];
+  }
+
+  protected toggleRight(r: string, on: boolean): void {
+    const next = new Set(this.rightsChoice());
+    if (on) next.add(r);
+    else next.delete(r);
+    this.rightsChoice.set(next);
+  }
+
+  protected resetRights(): void {
+    this.rightsChoice.set(new Set(this.officeRights(this.rightsFor())));
+  }
+
+  /** What the ticks change: permissions added and taken, against what the leader holds now. */
+  protected rightsChange(): { added: string[]; taken: string[] } {
+    const now = new Set((this.rightsFor()?.['rights'] as string[] | undefined) ?? []);
+    const chosen = this.rightsChoice();
+    return { added: [...chosen].filter((r) => !now.has(r)), taken: [...now].filter((r) => !chosen.has(r)) };
+  }
+
+  protected async saveRights(): Promise<void> {
+    const m = this.rightsFor();
+    if (!m) return;
+    const { added, taken } = this.rightsChange();
+    if (!added.length && !taken.length) return;
+    const msg = [
+      m['full_name'] + ' · ' + this.office(m['office']),
+      added.length ? `${this.i18n.t('g.perm.added')}: ${this.rightNames(added)}` : '',
+      taken.length ? `${this.i18n.t('g.perm.taken')}: ${this.rightNames(taken)}` : '',
+    ].filter(Boolean).join('\n');
+    if (!(await this.sure(this.i18n.t('g.perm.save'), msg, this.i18n.t('g.yes')))) return;
+    if (await this.act(() => this.api.put(`/members/${m['id']}/rights`, { rights: [...this.rightsChoice()] }), this.i18n.t('g.perm.saved'))) {
+      this.rightsFor.set(null);
+      await this.loadLeaders();
       await this.ctx.reload();
     }
   }
