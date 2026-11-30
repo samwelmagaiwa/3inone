@@ -103,66 +103,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
       }
     </div>
 
-    <!-- approve the ticked applications at once -->
-    <app-modal-dialog [show]="bulkOpen()" [eyebrow]="i18n.t('nav.g.members')" [title]="i18n.t('g.m.bulk', chosen().size)" size="md" (close)="bulkOpen.set(false)">
-      <div slot="body" class="ph-page" style="gap: 10px" data-testid="g-m-bulk-dialog">
-        <p>{{ i18n.t('g.m.bulk.sure', chosen().size) }}</p>
-        <label class="ph-row ph-card" style="cursor: pointer">
-          <span><b>{{ i18n.t('g.m.bulk.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.bulk.existing.hint') }}</span></span>
-          <input type="checkbox" class="g-perm-box" [(ngModel)]="bulkExisting" name="bex" data-testid="g-m-bulk-existing" />
-        </label>
-        @if (bulkResult(); as r) {
-          <div class="ph-card" data-testid="g-m-bulk-result">
-            <p><b class="ph-good">{{ i18n.t('g.m.bulk.done', r.approved) }}</b></p>
-            @for (s of r.skipped; track s.id) { <p class="ph-bad">{{ s.name || ('#' + s.id) }} — {{ s.why }}</p> }
-          </div>
-        }
-      </div>
-      <div slot="footer" class="flex gap-2">
-        <button type="button" class="btn-outline ph-btn" (click)="bulkOpen.set(false)">{{ i18n.t('common.close') }}</button>
-        @if (!bulkResult()) {
-          <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="approveChosen()" data-testid="g-m-bulk-save">{{ i18n.t('g.move.approve') }}</button>
-        }
-      </div>
-    </app-modal-dialog>
-
-    <!-- add or change a member -->
-    <app-g-previous [member]="previousOf()" (closed)="previousOf.set(null)" (changed)="load(page())" />
-
-    <app-modal-dialog [show]="formOpen()" [eyebrow]="i18n.t('nav.g.members')" [title]="editId() ? i18n.t('g.m.edit') : i18n.t('g.m.add')" size="lg" (close)="formOpen.set(false)">
-      <div slot="body" class="ph-page" style="gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr))">
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.full_name') }} *<input class="modal-input" [(ngModel)]="f['full_name']" name="fn" data-testid="g-f-name" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.phone') }} *<input class="modal-input" type="tel" [(ngModel)]="f['phone']" name="fp" placeholder="07XXXXXXXX" data-testid="g-f-phone" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.alt_phone') }}<input class="modal-input" type="tel" [(ngModel)]="f['alt_phone']" name="fap" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.email') }}<input class="modal-input" type="email" [(ngModel)]="f['email']" name="fe" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.nida') }}<input class="modal-input" [(ngModel)]="f['nida']" name="fni" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.date_of_birth') }}<input class="modal-input" type="date" [(ngModel)]="f['date_of_birth']" name="fdob" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.gender') }}
-          <select class="modal-input" [(ngModel)]="f['gender']" name="fg"><option value="">—</option><option value="male">{{ i18n.t('g.male') }}</option><option value="female">{{ i18n.t('g.female') }}</option></select></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.occupation') }}<input class="modal-input" [(ngModel)]="f['occupation']" name="fo" /></label>
-        <!-- region, district, ward and street from the Tanzania locations, as on the phone (typed when a place is not in the list) -->
-        <app-g-place-fields [target]="f" />
-        @if (!editId()) {
-          <label class="ph-field" style="grid-column: 1 / -1">{{ i18n.t('g.f.notes') }}<textarea class="modal-input" rows="2" [(ngModel)]="f['notes']" name="fnotes"></textarea></label>
-          @if (can('approve_members')) {
-            <label class="ph-row ph-card" style="grid-column: 1 / -1; cursor: pointer">
-              <span><b>{{ i18n.t('g.m.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.existing.hint') }}</span></span>
-              <input type="checkbox" [(ngModel)]="existing" name="fex" data-testid="g-f-existing" />
-            </label>
-            @if (existing) {
-              <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.member_number') }}<input class="modal-input" [(ngModel)]="f['member_number']" name="fmn" [placeholder]="i18n.t('g.m.number.auto')" /></label>
-              <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.joined_on') }}<input class="modal-input" type="date" [(ngModel)]="f['joined_on']" name="fj" [max]="today()" /></label>
-            }
-          }
-        }
-      </div>
-      <div slot="footer" class="flex gap-2">
-        <button type="button" class="btn-outline ph-btn" (click)="formOpen.set(false)">{{ i18n.t('common.cancel') }}</button>
-        <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="save()" data-testid="g-f-save">{{ i18n.t('g.save') }}</button>
-      </div>
-    </app-modal-dialog>
-
-    <!-- a member's file -->
+    <!-- a member's file comes first: the windows opened from it (change details, previous data) are drawn above it -->
     <app-modal-dialog [show]="!!file()" [eyebrow]="i18n.t('nav.g.members')" [title]="file()?.['member']?.['full_name'] ?? ''" size="xl" (close)="file.set(null)">
       <div slot="body">
         @if (file(); as fl) {
@@ -273,6 +214,67 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
         <button type="button" class="btn-outline ph-btn" (click)="file.set(null)">{{ i18n.t('common.close') }}</button>
       </div>
     </app-modal-dialog>
+
+    <!-- approve the ticked applications at once -->
+    <app-modal-dialog [show]="bulkOpen()" [eyebrow]="i18n.t('nav.g.members')" [title]="i18n.t('g.m.bulk', chosen().size)" size="md" (close)="bulkOpen.set(false)">
+      <div slot="body" class="ph-page" style="gap: 10px" data-testid="g-m-bulk-dialog">
+        <p>{{ i18n.t('g.m.bulk.sure', chosen().size) }}</p>
+        <label class="ph-row ph-card" style="cursor: pointer">
+          <span><b>{{ i18n.t('g.m.bulk.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.bulk.existing.hint') }}</span></span>
+          <input type="checkbox" class="g-perm-box" [(ngModel)]="bulkExisting" name="bex" data-testid="g-m-bulk-existing" />
+        </label>
+        @if (bulkResult(); as r) {
+          <div class="ph-card" data-testid="g-m-bulk-result">
+            <p><b class="ph-good">{{ i18n.t('g.m.bulk.done', r.approved) }}</b></p>
+            @for (s of r.skipped; track s.id) { <p class="ph-bad">{{ s.name || ('#' + s.id) }} — {{ s.why }}</p> }
+          </div>
+        }
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="bulkOpen.set(false)">{{ i18n.t('common.close') }}</button>
+        @if (!bulkResult()) {
+          <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="approveChosen()" data-testid="g-m-bulk-save">{{ i18n.t('g.move.approve') }}</button>
+        }
+      </div>
+    </app-modal-dialog>
+
+    <!-- add or change a member -->
+    <app-g-previous [member]="previousOf()" (closed)="previousOf.set(null)" (changed)="load(page())" />
+
+    <app-modal-dialog [show]="formOpen()" [eyebrow]="i18n.t('nav.g.members')" [title]="editId() ? i18n.t('g.m.edit') : i18n.t('g.m.add')" size="lg" (close)="formOpen.set(false)">
+      <div slot="body" class="ph-page" style="gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr))">
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.full_name') }} *<input class="modal-input" [(ngModel)]="f['full_name']" name="fn" data-testid="g-f-name" /></label>
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.phone') }} *<input class="modal-input" type="tel" [(ngModel)]="f['phone']" name="fp" placeholder="07XXXXXXXX" data-testid="g-f-phone" /></label>
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.alt_phone') }}<input class="modal-input" type="tel" [(ngModel)]="f['alt_phone']" name="fap" /></label>
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.email') }}<input class="modal-input" type="email" [(ngModel)]="f['email']" name="fe" /></label>
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.nida') }}<input class="modal-input" [(ngModel)]="f['nida']" name="fni" /></label>
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.date_of_birth') }}<input class="modal-input" type="date" [(ngModel)]="f['date_of_birth']" name="fdob" /></label>
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.gender') }}
+          <select class="modal-input" [(ngModel)]="f['gender']" name="fg"><option value="">—</option><option value="male">{{ i18n.t('g.male') }}</option><option value="female">{{ i18n.t('g.female') }}</option></select></label>
+        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.occupation') }}<input class="modal-input" [(ngModel)]="f['occupation']" name="fo" /></label>
+        <!-- region, district, ward and street from the Tanzania locations, as on the phone (typed when a place is not in the list) -->
+        <!-- made anew each time the form opens, so it starts from this member's own region, district, ward and street -->
+        @if (formOpen()) { <app-g-place-fields [target]="f" /> }
+        @if (!editId()) {
+          <label class="ph-field" style="grid-column: 1 / -1">{{ i18n.t('g.f.notes') }}<textarea class="modal-input" rows="2" [(ngModel)]="f['notes']" name="fnotes"></textarea></label>
+          @if (can('approve_members')) {
+            <label class="ph-row ph-card" style="grid-column: 1 / -1; cursor: pointer">
+              <span><b>{{ i18n.t('g.m.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.existing.hint') }}</span></span>
+              <input type="checkbox" [(ngModel)]="existing" name="fex" data-testid="g-f-existing" />
+            </label>
+            @if (existing) {
+              <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.member_number') }}<input class="modal-input" [(ngModel)]="f['member_number']" name="fmn" [placeholder]="i18n.t('g.m.number.auto')" /></label>
+              <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.joined_on') }}<input class="modal-input" type="date" [(ngModel)]="f['joined_on']" name="fj" [max]="today()" /></label>
+            }
+          }
+        }
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="formOpen.set(false)">{{ i18n.t('common.cancel') }}</button>
+        <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="save()" data-testid="g-f-save">{{ i18n.t('g.save') }}</button>
+      </div>
+    </app-modal-dialog>
+
   `,
   styles: [`.g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .g-file { display: grid; gap: 10px; }

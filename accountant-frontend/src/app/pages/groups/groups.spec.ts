@@ -534,6 +534,16 @@ describe('Groups: roles and permissions live in Settings (one table, yes/no befo
     for (const id of ['g-m-details', 'g-m-deps', 'g-m-history']) expect(byTestId(el, id)!.querySelector('table.grid-table'), id).not.toBeNull();
     expect(text(byTestId(el, 'g-m-details')!)).toContain('UWM-0005');
     expect(text(byTestId(el, 'g-m-details')!)).toContain('Secretary');
+
+    // "Change details" opens above the file (later in the page), and the place picker is made for this member when the form opens
+    expect(el.querySelector('app-g-place-fields')).toBeNull();
+    (byTestId(el, 'g-m-edit') as HTMLButtonElement).click();
+    await settle(fixture);
+    const dialogs = Array.from(el.querySelectorAll('app-modal-dialog'));
+    const fileAt = dialogs.findIndex((d) => !!d.querySelector('[data-testid="g-m-file"]'));
+    const formAt = dialogs.findIndex((d) => !!d.querySelector('[data-testid="g-f-name"]'));
+    expect(formAt).toBeGreaterThan(fileAt);
+    expect(el.querySelector('app-g-place-fields')).not.toBeNull();
     h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
   });
 });
