@@ -113,7 +113,8 @@ const KEYS = [
                     <tr>
                       <td class="no-col">{{ $index + 1 }}</td>
                       <td class="font-bold">{{ i18n.t('g.set.' + h['key']) }}</td>
-                      <td>{{ shown(h['key'], h['value']) }}</td>
+                      <!-- a long value (the payment instructions) is cut short: the whole of it shows on hover -->
+                      <td class="g-long" style="max-width: 320px" [title]="shown(h['key'], h['value'])">{{ shown(h['key'], h['value']) }}</td>
                       <td>{{ day(h['effective_from']) }}</td>
                       <td class="g-long" [title]="h['reason'] || '—'">{{ h['reason'] || '—' }}</td>
                       <td class="g-long" [title]="h['changed_by_name'] || '—'">{{ h['changed_by_name'] || '—' }}</td>
