@@ -55,35 +55,45 @@ const KEYS = [
       @switch (tab()) {
         @case ('values') {
           @if (s(); as s) {
-            <div class="ph-card ph-joined ph-cols" data-testid="g-s-values">
-              @for (k of keys; track k) {
-                @let spec = s['keys']?.[k];
-                @if (spec) {
-                  <section class="ph-sec">
-                    <label class="ph-field">{{ i18n.t('g.set.' + k) }}
-                      @if (spec['type'] === 'choice') {
-                        <select class="modal-input" [ngModel]="edit[k]" (ngModelChange)="edit[k] = $event" [name]="k" [disabled]="!can('manage_settings')" [attr.data-testid]="'g-set-' + k">
-                          @for (c of spec['choices']; track c) { <option [value]="c">{{ c === '' ? '—' : i18n.t('g.setv.' + c) }}</option> }
-                        </select>
-                      } @else if (k === 'payment_instructions') {
-                        <textarea class="modal-input" rows="3" [ngModel]="edit[k]" (ngModelChange)="edit[k] = $event" [name]="k" [disabled]="!can('manage_settings')"></textarea>
-                      } @else {
-                        <input class="modal-input" [ngModel]="edit[k]" (ngModelChange)="edit[k] = $event" [name]="k" [disabled]="!can('manage_settings')" [attr.data-testid]="'g-set-' + k"
-                          [attr.inputmode]="spec['type'] === 'text' ? null : 'decimal'" />
-                      }
-                    </label>
-                    <p class="ph-muted">{{ i18n.t('g.set.' + k + '.hint') }}</p>
-                  </section>
-                }
+            <!-- The group's values as a form: a title bar for each part, then a bordered grid, four boxes to a row -->
+            <div class="g-form-wrap" data-testid="g-s-values">
+              @for (sec of sections; track sec.title; let n = $index) {
+                <div class="g-form-bar">{{ i18n.t('g.s.part', n + 1) }}: {{ i18n.t(sec.title) }}</div>
+                <div class="g-form">
+                  @for (k of sec.keys; track k) {
+                    @let spec = s['keys']?.[k];
+                    @if (spec) {
+                      <label class="g-cell" [class.g-wide]="k === 'payment_instructions'">
+                        <span class="g-cell-label">{{ i18n.t('g.set.' + k) }}</span>
+                        @if (spec['type'] === 'choice') {
+                          <select class="modal-input" [ngModel]="edit[k]" (ngModelChange)="edit[k] = $event" [name]="k" [disabled]="!can('manage_settings')" [attr.data-testid]="'g-set-' + k">
+                            @for (c of spec['choices']; track c) { <option [value]="c">{{ c === '' ? '—' : i18n.t('g.setv.' + c) }}</option> }
+                          </select>
+                        } @else if (k === 'payment_instructions') {
+                          <textarea class="modal-input" rows="2" [ngModel]="edit[k]" (ngModelChange)="edit[k] = $event" [name]="k" [disabled]="!can('manage_settings')"></textarea>
+                        } @else {
+                          <input class="modal-input" [ngModel]="edit[k]" (ngModelChange)="edit[k] = $event" [name]="k" [disabled]="!can('manage_settings')" [attr.data-testid]="'g-set-' + k"
+                            [attr.inputmode]="spec['type'] === 'text' ? null : 'decimal'" />
+                        }
+                        <span class="g-cell-hint">{{ i18n.t('g.set.' + k + '.hint') }}</span>
+                      </label>
+                    }
+                  }
+                </div>
+              }
+              @if (can('manage_settings')) {
+                <div class="g-form">
+                  <div class="g-form-sub">{{ i18n.t('g.s.save.part') }}</div>
+                  <label class="g-cell g-wide"><span class="g-cell-label">{{ i18n.t('g.reason') }} <span class="g-req">*</span></span>
+                    <input class="modal-input" [(ngModel)]="reasonText" name="sr" data-testid="g-s-reason" [placeholder]="i18n.t('g.s.reason.ph')" /></label>
+                  <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.s.from') }}</span>
+                    <input class="modal-input" type="date" [min]="today()" [(ngModel)]="effective" name="se" /></label>
+                  <div class="g-cell g-cell-end">
+                    <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy() || !changed().length" (click)="saveValues()" data-testid="g-s-save">{{ i18n.t('g.s.save', changed().length) }}</button>
+                  </div>
+                </div>
               }
             </div>
-            @if (can('manage_settings')) {
-              <div class="ph-card ph-row" style="flex-wrap: wrap; align-items: end">
-                <label class="ph-field" style="flex: 2; min-width: 220px">{{ i18n.t('g.reason') }} *<input class="modal-input" [(ngModel)]="reasonText" name="sr" data-testid="g-s-reason" [placeholder]="i18n.t('g.s.reason.ph')" /></label>
-                <label class="ph-field">{{ i18n.t('g.s.from') }}<input class="modal-input" type="date" [min]="today()" [(ngModel)]="effective" name="se" /></label>
-                <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy() || !changed().length" (click)="saveValues()" data-testid="g-s-save">{{ i18n.t('g.s.save', changed().length) }}</button>
-              </div>
-            }
             <h3>{{ i18n.t('g.s.history') }}</h3>
     <div class="table-scroll-container fit-page">
               <table class="grid-table g-grid">
@@ -338,6 +348,24 @@ const KEYS = [
   styles: [
     `
       .g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+      .g-form-wrap { display: grid; gap: 0; margin-bottom: 14px; }
+      .g-form-bar { margin-top: 14px; padding: 12px 18px; border-radius: 10px 10px 0 0; background: #13405a; color: #fff; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; font-size: 13px; }
+      .g-form-wrap > .g-form-bar:first-child { margin-top: 0; }
+      .g-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-left: 1px solid rgba(255, 255, 255, 0.16); border-top: 1px solid rgba(255, 255, 255, 0.16); }
+      .g-cell { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-right: 1px solid rgba(255, 255, 255, 0.16); border-bottom: 1px solid rgba(255, 255, 255, 0.16); min-width: 0; }
+      .g-cell.g-wide { grid-column: span 2; }
+      .g-cell-end { justify-content: flex-end; }
+      .g-cell-label { font-size: 13px; font-weight: 800; }
+      .g-cell-hint { font-size: 11.5px; opacity: 0.65; line-height: 1.3; }
+      .g-req { color: #f87171; }
+      .g-cell .modal-input { height: 38px; padding: 6px 10px; font-size: 14px; }
+      .g-cell textarea.modal-input { height: auto; min-height: 38px; }
+      .g-form-sub { grid-column: 1 / -1; padding: 10px 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12.5px; background: rgba(255, 255, 255, 0.08); border-right: 1px solid rgba(255, 255, 255, 0.16); border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
+      :host-context(.shell-wrap:not(.theme-phone)) .g-form-bar { background: #1a3a5c; }
+      :host-context(.shell-wrap:not(.theme-phone)) .g-form, :host-context(.shell-wrap:not(.theme-phone)) .g-cell, :host-context(.shell-wrap:not(.theme-phone)) .g-form-sub { border-color: #dbe2ef; }
+      :host-context(.shell-wrap:not(.theme-phone)) .g-form-sub { background: #eef1f6; color: #475569; }
+      @media (max-width: 1100px) { .g-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 640px) { .g-form { grid-template-columns: minmax(0, 1fr); } .g-cell.g-wide { grid-column: auto; } }
       .g-logo { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; color: #0d6f8f; font-size: 40px; font-weight: 900; border: 2px solid rgba(255, 255, 255, 0.3); }
       .g-logo img { width: 100%; height: 100%; object-fit: cover; }
     `,
@@ -355,6 +383,12 @@ export class GSettingsPage extends GBase implements OnInit {
   protected readonly rightsFor = signal<Row | null>(null);
   protected readonly rightsChoice = signal<Set<string>>(new Set());
   protected readonly keys = KEYS;
+  /** The values in parts, each under its own title bar (every key of KEYS once). */
+  protected readonly sections: { title: string; keys: string[] }[] = [
+    { title: 'g.s.part.members', keys: ['joining_fee', 'share_amount', 'shares_required_for', 'member_prefix', 'payment_instructions'] },
+    { title: 'g.s.part.loans', keys: ['loan_interest_rate', 'loan_interest_method', 'loan_multiplier', 'loan_max_months', 'loan_guarantors', 'loan_repayment', 'loan_repayment_days'] },
+    { title: 'g.s.part.texts', keys: ['sms_reminders', 'sms_show_amounts', 'hire_days_rule'] },
+  ];
   protected readonly offices = G_OFFICES;
   protected readonly payChoices = PAY_CHOICES;
   protected readonly tab = signal<Tab>('values');
