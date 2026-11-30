@@ -47,6 +47,9 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
         @if (ctx.isOwner() && !ctx.me()?.['member']) {
           <button type="button" class="btn-outline ph-btn" (click)="openSelf()" [title]="i18n.t('g.m.add.me.hint')" data-testid="g-m-add-me">{{ i18n.t('g.m.add.me') }}</button>
         }
+        @if (picking()) {
+          <button type="button" class="btn-primary is-success ph-btn" [disabled]="!chosen().size" (click)="openBulk()" data-testid="g-m-bulk">{{ i18n.t('g.m.bulk', chosen().size) }}</button>
+        }
         <span class="g-count">{{ i18n.t('g.count', total()) }}</span>
       </div>
 
@@ -57,6 +60,9 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
           <table class="grid-table g-grid">
             <thead>
               <tr>
+                @if (picking()) {
+                  <th class="no-col"><input type="checkbox" class="g-perm-box" [checked]="allChosen()" (change)="chooseAll($any($event.target).checked)" [attr.aria-label]="i18n.t('g.m.bulk.all')" data-testid="g-m-pick-all" /></th>
+                }
                 <th class="no-col">#</th>
                 <th>{{ i18n.t('g.name') }}</th>
                 <th>{{ i18n.t('g.number') }}</th>
@@ -70,6 +76,9 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
             <tbody>
               @for (m of rows(); track m['id']; let i = $index) {
                 <tr [attr.data-testid]="'g-m-' + m['id']">
+                  @if (picking()) {
+                    <td class="no-col">@if (m['status'] === 'submitted') { <input type="checkbox" class="g-perm-box" [checked]="chosen().has(+m['id'])" (change)="choose(+m['id'], $any($event.target).checked)" [attr.aria-label]="m['full_name']" [attr.data-testid]="'g-m-pick-' + m['id']" /> }</td>
+                  }
                   <td class="no-col">{{ rowNo(i, page()) }}</td>
                   <td class="font-bold g-long" [title]="m['full_name']">{{ m['full_name'] }}</td>
                   <td>{{ m['member_number'] || m['application_ref'] || '—' }}</td>
@@ -80,7 +89,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
                   <td class="text-right"><app-row-menu [items]="menuFor(m)" [testid]="'g-m-menu-' + m['id']" (picked)="picked($event, m)" /></td>
                 </tr>
               } @empty {
-                <tr><td colspan="8" class="ph-muted">{{ i18n.t('g.m.empty') }}</td></tr>
+                <tr><td [attr.colspan]="picking() ? 9 : 8" class="ph-muted">{{ i18n.t('g.m.empty') }}</td></tr>
               }
             </tbody>
           </table>
@@ -92,6 +101,29 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
         </div>
       }
     </div>
+
+    <!-- approve the ticked applications at once -->
+    <app-modal-dialog [show]="bulkOpen()" [eyebrow]="i18n.t('nav.g.members')" [title]="i18n.t('g.m.bulk', chosen().size)" size="md" (close)="bulkOpen.set(false)">
+      <div slot="body" class="ph-page" style="gap: 10px" data-testid="g-m-bulk-dialog">
+        <p>{{ i18n.t('g.m.bulk.sure', chosen().size) }}</p>
+        <label class="ph-row ph-card" style="cursor: pointer">
+          <span><b>{{ i18n.t('g.m.bulk.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.bulk.existing.hint') }}</span></span>
+          <input type="checkbox" class="g-perm-box" [(ngModel)]="bulkExisting" name="bex" data-testid="g-m-bulk-existing" />
+        </label>
+        @if (bulkResult(); as r) {
+          <div class="ph-card" data-testid="g-m-bulk-result">
+            <p><b class="ph-good">{{ i18n.t('g.m.bulk.done', r.approved) }}</b></p>
+            @for (s of r.skipped; track s.id) { <p class="ph-bad">{{ s.name || ('#' + s.id) }} — {{ s.why }}</p> }
+          </div>
+        }
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="bulkOpen.set(false)">{{ i18n.t('common.close') }}</button>
+        @if (!bulkResult()) {
+          <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="approveChosen()" data-testid="g-m-bulk-save">{{ i18n.t('g.move.approve') }}</button>
+        }
+      </div>
+    </app-modal-dialog>
 
     <!-- add or change a member -->
     <app-g-previous [member]="previousOf()" (closed)="previousOf.set(null)" (changed)="load(page())" />
@@ -280,6 +312,11 @@ export class GMembersPage extends GBase implements OnInit {
   protected readonly relationships = RELATIONSHIPS;
 
   protected readonly status_ = signal('');
+  /** Applications ticked to approve at once (only while the list shows the ones waiting, for whoever may approve). */
+  protected readonly chosen = signal<Set<number>>(new Set());
+  protected readonly bulkOpen = signal(false);
+  protected bulkExisting = false;
+  protected readonly bulkResult = signal<{ approved: number; skipped: { id: number; name: string | null; why: string }[] } | null>(null);
   protected readonly q = signal('');
   protected readonly rows = signal<Row[]>([]);
   protected readonly page = signal(1);
@@ -313,7 +350,55 @@ export class GMembersPage extends GBase implements OnInit {
   /** The status chip chosen ('' = every status); status() is the word for a status. */
   protected pickStatus(s: string): void {
     this.status_.set(s);
+    this.chosen.set(new Set());
     void this.load(1);
+  }
+
+  /** Tick boxes show on the waiting applications (the "Submitted" chip) for whoever may approve. */
+  protected picking(): boolean {
+    return this.status_() === 'submitted' && this.can('approve_members');
+  }
+
+  protected choose(id: number, on: boolean): void {
+    const next = new Set(this.chosen());
+    if (on) next.add(id);
+    else next.delete(id);
+    this.chosen.set(next);
+  }
+
+  private waiting(): number[] {
+    return this.rows().filter((m) => m['status'] === 'submitted').map((m) => Number(m['id']));
+  }
+
+  protected allChosen(): boolean {
+    const ids = this.waiting();
+    return ids.length > 0 && ids.every((id) => this.chosen().has(id));
+  }
+
+  protected chooseAll(on: boolean): void {
+    this.chosen.set(on ? new Set(this.waiting()) : new Set());
+  }
+
+  protected openBulk(): void {
+    this.bulkExisting = false;
+    this.bulkResult.set(null);
+    this.bulkOpen.set(true);
+  }
+
+  /** Approve every ticked application; the window then says who was approved and who was not, and why. */
+  protected async approveChosen(): Promise<void> {
+    let out: Row = {};
+    const ok = await this.act(async () => (out = await this.api.post('/members/approve', { ids: [...this.chosen()], existing: this.bulkExisting })));
+    if (!ok) return;
+    const approved = (out['approved'] as Row[] | undefined) ?? [];
+    const skipped = ((out['skipped'] as Row[] | undefined) ?? []).map((s) => ({
+      id: Number(s['id']),
+      name: (s['name'] as string | null) ?? null,
+      why: (s['blockers'] as string[] | undefined)?.length ? this.i18n.t('g.m.bulk.why.unpaid') : this.i18n.t('g.m.bulk.why.' + (s['code'] ?? 'failed')),
+    }));
+    this.bulkResult.set({ approved: approved.length, skipped });
+    this.chosen.set(new Set(skipped.map((s) => s.id)));
+    await this.load(this.page());
   }
 
   async load(page: number): Promise<void> {
@@ -426,7 +511,7 @@ export class GMembersPage extends GBase implements OnInit {
     let saved: Row = {};
     const ok = await this.act(async () => {
       saved = id ? await this.api.put(`/members/${id}`, body) : await this.api.post('/members', body);
-    }, id ? this.i18n.t('g.saved') : this.existing ? this.i18n.t('g.m.added.existing') : this.i18n.t('g.m.added'));
+    }, id ? this.i18n.t('g.saved') : this.existing ? this.i18n.t('g.m.added.existing') : this.can('approve_members') ? this.i18n.t('g.m.added.active') : this.i18n.t('g.m.added'));
     if (!ok) return;
     this.formOpen.set(false);
     // The owner's own file: tie it to his account at once (the server sees his own phone), so My account and ME appear.

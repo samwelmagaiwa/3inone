@@ -154,13 +154,23 @@ class GroupsApprovalsTest extends TestCase
         $this->assertSame('submitted', DB::table('group_members')->where('id', $id)->value('status'));
     }
 
-    public function test_a_request_recorded_by_one_of_the_management_goes_to_the_others_but_not_to_themselves(): void
+    public function test_one_of_the_management_who_registers_someone_approves_them_by_doing_so_and_nobody_is_asked(): void
     {
-        $id = (int) $this->api($this->people['secretary'], 'POST', '/members', ['full_name' => 'Recorded By Katibu', 'phone' => '0716000333'])->assertCreated()->json('data.member.id');
-        $this->assertCount(1, $this->notices('chair'));
-        $this->assertCount(1, $this->notices('vice'));
-        $this->assertCount(1, $this->notices('assistant'));
-        $this->assertCount(0, $this->notices('secretary'), 'they recorded it themselves');
+        $member = $this->api($this->people['secretary'], 'POST', '/members', ['full_name' => 'Recorded By Katibu', 'phone' => '0716000333'])->assertCreated()
+            ->assertJsonPath('data.member.status', 'active')->json('data.member');
+        $this->assertNotNull($member['member_number'], 'a number at once');
+        foreach (['chair', 'vice', 'assistant', 'secretary'] as $who) {
+            $this->assertCount(0, $this->notices($who), $who . ': nothing waits to be approved');
+        }
+    }
+
+    public function test_a_request_from_someone_who_may_not_approve_still_goes_to_the_management(): void
+    {
+        $id = $this->register('0716000334', 'Brought By Asha');
+        $this->assertSame('submitted', DB::table('group_members')->where('id', $id)->value('status'));
+        foreach (['chair', 'vice', 'secretary', 'assistant'] as $who) {
+            $this->assertCount(1, $this->notices($who), $who);
+        }
         $this->assertSame($id, $this->notices('chair')[0]['link_id']);
     }
 

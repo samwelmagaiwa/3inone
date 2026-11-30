@@ -6,7 +6,7 @@ import { GroupsApi } from '../../core/groups/groups-api.service';
 import { groupHasMember, groupRights, groupViewAsMember } from '../../core/groups/groups-rights';
 import { allowedPages, homePath } from '../../core/nav';
 import { TRANSLATIONS } from '../../core/translations';
-import { byTestId, configure, settle, text } from '../../testing';
+import { byTestId, configure, settle, text, toasts } from '../../testing';
 import { GDashboardPage, G_WAITING } from './dashboard';
 import { GMeetingsPage } from './meetings';
 import { GMembersPage } from './members';
@@ -471,5 +471,103 @@ describe('Groups: a leader\'s own permissions', () => {
     put.flush({ data: { member: { id: 5, office: 'katibu', status: 'active', office_rights: role, rights: ['view_members', 'record_meetings', 'record_payouts'] } } });
     await settle(fixture);
     h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+  });
+});
+
+describe('Groups: approve many at once, and receipts on paper (Shirima, 2026-11-30)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('the waiting applications can be ticked and approved together, as members from before the app; the window says who was not and why', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GMembersPage);
+    fixture.detectChanges();
+    h.http.expectOne((r) => r.url === `${API}/members`).flush({ data: { members: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(byTestId(el, 'g-m-bulk')).toBeNull(); // only on the waiting ones
+
+    (byTestId(el, 'g-mst-submitted') as HTMLButtonElement).click();
+    await settle(fixture);
+    const waiting = [
+      { id: 7, full_name: 'Juma Ali', status: 'submitted', phone: '0713000007' },
+      { id: 8, full_name: 'Neema Said', status: 'submitted', phone: '0713000008' },
+    ];
+    h.http.expectOne((r) => r.url === `${API}/members` && r.params.get('status') === 'submitted').flush({ data: { members: waiting }, meta: { pagination: { page: 1, total: 2, has_more: false } } });
+    await settle(fixture);
+    expect((byTestId(el, 'g-m-bulk') as HTMLButtonElement).disabled).toBe(true);
+    (byTestId(el, 'g-m-pick-all') as HTMLInputElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-m-bulk')!)).toContain('(2)');
+    (byTestId(el, 'g-m-bulk') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-m-bulk-existing') as HTMLInputElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-m-bulk-save') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    const req = h.http.expectOne(`${API}/members/approve`);
+    expect(req.request.body).toEqual({ ids: [7, 8], existing: true });
+    req.flush({ data: { approved: [{ id: 7, name: 'Juma Ali' }], skipped: [{ id: 8, name: 'Neema Said', code: 'approval_blocked', blockers: ['joining_fee_unpaid'] }] } });
+    await settle(fixture);
+    h.http.match((r) => r.url === `${API}/members`).forEach((r) => r.flush({ data: { members: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));
+    await settle(fixture);
+    const result = text(byTestId(el, 'g-m-bulk-result')!);
+    expect(result).toContain('Approved: 1');
+    expect(result).toContain('Neema Said');
+    expect(result).toContain('joining fee');
+  });
+
+  it('a verified payment prints its receipt, and a loan repayment shows the balance left', async () => {
+    const h = asGroups(ALL);
+    const written: string[] = [];
+    const open = vi.spyOn(window, 'open').mockReturnValue({ document: { write: (s: string) => written.push(s), close: () => undefined } } as unknown as Window);
+    const fixture = TestBed.createComponent(GPaymentsPage);
+    fixture.detectChanges();
+    h.http.expectOne((r) => r.url === `${API}/transactions`).flush({
+      data: { transactions: [{ id: 9, member_name: 'Asha Juma', member_number: 'MEG-0001', category: 'loan_repayment', direction: 'in', amount: 60000, method: 'cash', paid_on: '2026-11-20', status: 'verified', receipt_number: 'RC-000009' }] },
+      meta: { pagination: { page: 1, total: 1, has_more: false } },
+    });
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('[data-testid="g-p-menu-9"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-p-receipt-9') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectOne(`${API}/receipts/9`).flush({ data: { receipt: {
+      group: 'MEG', verify_url: 'https://x.test/r/abc',
+      transaction: { member_name: 'Asha Juma', member_number: 'MEG-0001', category: 'loan_repayment', amount: 60000, method: 'cash', paid_on: '2026-11-20', receipt_number: 'RC-000009', verified_by_name: 'Msaidizi' },
+      loan: { id: 3, reference: 'LN-3', amount: 100000, total_due: 102000, paid: 60000, balance: 42000, cleared: false },
+    } } });
+    await settle(fixture);
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+
+    expect(open).toHaveBeenCalled();
+    const html = written.join('');
+    expect(html).toContain('RC-000009');
+    expect(html).toContain('Asha Juma');
+    expect(html).toContain('102,000');
+    expect(html).toContain('42,000'); // the balance left
+    expect(html).toContain('https://x.test/r/abc');
+    open.mockRestore();
+  });
+});
+
+describe('Groups: the Record button is always in sight (a chair without the right is told who records)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('a chair without "record payments" still sees Record, and pressing it says who records and where old totals go', async () => {
+    const chair = ALL.filter((r) => r !== 'record_payments' && r !== 'record_payouts');
+    const h = asGroups(chair);
+    const fixture = TestBed.createComponent(GPaymentsPage);
+    fixture.detectChanges();
+    h.http.match(() => true).forEach((r) => r.flush({ data: { transactions: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(byTestId(el, 'g-p-record')).toBeNull();
+    (byTestId(el, 'g-p-record-none') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('Previous data');
   });
 });

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API\Groups;
 use App\Models\Business;
 use App\Support\Groups\GroupAccess;
 use App\Support\Groups\GroupLedger;
+use App\Support\Groups\GroupLoans;
 use App\Support\Groups\GroupReceipts;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +42,61 @@ class GroupReceiptController extends Controller
             'reversed' => $row->reversed_by_id !== null,
             // So the receipt can be sent to the member: the one it is for, or whoever sees the group's finances (checked above).
             'member_phone' => $row->member_id === null ? null : DB::table('group_members')->where('id', $row->member_id)->value('phone'),
+            // A loan repayment says where the loan stood once it was paid: what was due in all, paid so far, and the balance left.
+            'loan' => $row->loan_id !== null && $row->category === 'loan_repayment' ? $this->loanAfter((int) $row->loan_id, (int) $row->id) : null,
+        ]]]);
+    }
+
+    /**
+     * A loan as it stood right after the repayment [upTo] (counting the verified repayments recorded up to it), so an old receipt still
+     * shows the balance of its own day.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function loanAfter(int $loanId, int $upTo): ?array
+    {
+        $loan = DB::table('group_loans')->where('id', $loanId)->first();
+        if ($loan === null) {
+            return null;
+        }
+        $due = round((float) DB::table('group_loan_schedule')->where('loan_id', $loanId)->sum(DB::raw('principal_due + interest_due')), 2);
+        $paid = round((float) DB::table('group_transactions')->where('loan_id', $loanId)->where('category', 'loan_repayment')->where('status', GroupLedger::VERIFIED)
+            ->where('id', '<=', $upTo)->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) as t")->value('t'), 2);
+        $left = max(0, round($due - $paid, 2));
+
+        return ['id' => $loanId, 'reference' => $loan->reference, 'amount' => (float) ($loan->amount_approved ?? $loan->amount_requested), 'total_due' => $due,
+            'paid' => $paid, 'balance' => $left, 'cleared' => $due > 0 && $left <= 0];
+    }
+
+    /**
+     * The receipt of a loan paid off in full: the loan, every repayment with its receipt number, and the day it was cleared. For the
+     * borrower, or whoever may see the group's loans; only once nothing is owed.
+     */
+    public function loanCleared(Request $request, int $id): JsonResponse
+    {
+        $loan = GroupLoans::query()->where('l.id', $id)->first();
+        $me = GroupAccess::member($request->user());
+        $mine = $loan !== null && $me !== null && (int) $loan->member_id === (int) $me['id'];
+        if ($loan === null || (!$mine && !GroupAccess::can($request->user(), 'view_loans'))) {
+            return response()->json(['success' => false, 'code' => 'not_found', 'message' => 'Mkopo haupo. / Loan not found.'], 404);
+        }
+        $position = $loan->status === 'active' ? GroupLoans::position($loan) : null;
+        if ($position === null || GroupLoans::state($loan, $position) !== 'repaid') {
+            return response()->json(['success' => false, 'code' => 'not_cleared', 'message' => 'Mkopo huu bado haujamalizwa kulipwa. / This loan is not paid off yet.'], 409);
+        }
+        $payments = DB::table('group_transactions')->where('loan_id', $id)->where('category', 'loan_repayment')->where('status', GroupLedger::VERIFIED)
+            ->whereNull('reversed_by_id')->whereNull('reverses_id')->orderBy('id')->get(['id', 'receipt_number', 'paid_on', 'verified_at', 'amount', 'method']);
+
+        return response()->json(['success' => true, 'data' => ['receipt' => [
+            'group' => $this->groupName((string) $loan->owner_id),
+            'loan' => [
+                'id' => (int) $loan->id, 'reference' => $loan->reference, 'member_name' => $loan->member_name, 'member_number' => $loan->member_number,
+                'amount' => (float) ($loan->amount_approved ?? $loan->amount_requested), 'interest' => $position['total_interest'],
+                'total' => round($position['total_principal'] + $position['total_interest'], 2), 'paid' => round($position['principal_paid'] + $position['interest_paid'], 2),
+                'disbursed_on' => $loan->disbursed_on === null ? null : (string) $loan->disbursed_on,
+                'cleared_on' => substr((string) ($payments->max('verified_at') ?? $payments->max('paid_on') ?? ''), 0, 10),
+            ],
+            'payments' => $payments->map(fn ($p) => ['receipt_number' => $p->receipt_number, 'paid_on' => substr((string) $p->paid_on, 0, 10), 'amount' => (float) $p->amount, 'method' => $p->method])->values(),
         ]]]);
     }
 

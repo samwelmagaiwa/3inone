@@ -47,6 +47,8 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
         <button type="button" class="btn-outline ph-btn" (click)="load(1)">{{ i18n.t('ad.apply') }}</button>
         @if (recordMenu().length) {
           <app-row-menu [items]="recordMenu()" [label]="i18n.t('g.p.record.short')" icon="plus" buttonClass="btn-primary is-success ph-btn g-menu-btn" testid="g-p-record" (picked)="openForm($any($event))" />
+        } @else {
+          <button type="button" class="btn-primary is-success ph-btn" (click)="noRecordRight()" data-testid="g-p-record-none">+ {{ i18n.t('g.p.record.short') }}</button>
         }
         <span class="g-count">{{ i18n.t('g.count', total()) }}</span>
       </div>
@@ -215,6 +217,8 @@ export class GPaymentsPage extends GBase implements OnInit {
   });
 
   ngOnInit(): void {
+    // Sent here by "Record a payment" on another page (Contributions): the form opens at once.
+    if (new URLSearchParams(window.location.search).get('record') === 'member' && this.can('record_payments')) this.openForm('member');
     void this.load(1);
     void this.loadSummary();
     void this.api.get('/payment-methods').then((d) => this.authorised.set(((d['methods'] as Row[]) ?? []).map((m) => String(m['method'])))).catch(() => undefined);
@@ -227,6 +231,9 @@ export class GPaymentsPage extends GBase implements OnInit {
       items.push({ id: 'verify', label: this.i18n.t('g.verify'), primary: true, testid: 'g-p-verify-' + t['id'] });
       items.push({ id: 'reject', label: this.i18n.t('g.turn.down'), danger: true, testid: 'g-p-reject-' + t['id'] });
     }
+    if (t['status'] === 'verified' && t['receipt_number']) {
+      items.push({ id: 'receipt', label: this.i18n.t('g.r.print'), testid: 'g-p-receipt-' + t['id'] });
+    }
     if (t['status'] === 'verified' && !t['reversed_by_id'] && !t['reverses_id'] && this.can('reverse_payments')) {
       items.push({ id: 'reverse', label: this.i18n.t('g.p.reverse'), danger: true, testid: 'g-p-reverse-' + t['id'] });
     }
@@ -237,6 +244,7 @@ export class GPaymentsPage extends GBase implements OnInit {
     if (id === 'verify') void this.verify(t);
     if (id === 'reject') void this.reject(t);
     if (id === 'reverse') void this.reverse(t);
+    if (id === 'receipt') void this.printReceipt(Number(t['id']));
   }
 
   protected needsRef(): boolean {

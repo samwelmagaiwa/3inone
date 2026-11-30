@@ -65,7 +65,7 @@ import { GBase } from './g-base';
                     <td>{{ t['external_ref'] || '—' }}</td>
                     <td class="text-right"><b [class.ph-good]="t['direction'] === 'in'" [class.ph-bad]="t['direction'] === 'out'">{{ t['direction'] === 'out' ? '-' : '+' }}{{ tsh(t['amount']) }}</b></td>
                     <td><span class="ph-badge" [class]="t['reversed_by_id'] ? 'ph-bad' : tone(t['status'])">{{ t['reversed_by_id'] ? status('reversed') : status(t['status']) }}</span></td>
-                    <td>{{ t['receipt_number'] || '—' }}</td>
+                    <td>@if (t['receipt_number'] && t['status'] === 'verified') { <button type="button" class="link-btn" (click)="printReceipt(+t['id'])" [title]="i18n.t('g.r.print')" [attr.data-testid]="'g-me-receipt-' + t['id']">{{ t['receipt_number'] }}</button> } @else { {{ t['receipt_number'] || '—' }} }</td>
                     <td class="g-long" [title]="t['reject_reason'] || t['note'] || '—'">{{ t['reject_reason'] || t['note'] || '—' }}</td>
                   </tr>
                 } @empty {

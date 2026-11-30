@@ -188,4 +188,47 @@ class GroupsLoanRepaymentTest extends TestCase
         $this->api($this->people['asha'], 'POST', '/me/loans', ['amount' => 150000, 'purpose' => 'Mtaji', 'term_months' => 3])->assertCreated()
             ->assertJsonPath('data.loan.repayment_every', 'custom')->assertJsonPath('data.loan.repayment_days', 15)->assertJsonPath('data.loan.preview.instalments.0.due_date', '2026-11-25');
     }
+
+    public function test_a_repayment_receipt_shows_the_balance_left_and_a_loan_paid_off_has_its_own_receipt(): void
+    {
+        $this->ready('monthly');
+        $id = $this->api($this->people['asha'], 'POST', '/me/loans', ['amount' => 100000, 'purpose' => 'Mtaji', 'term_months' => 1])->assertCreated()->json('data.loan.id');
+        $this->api($this->people['projects'], 'POST', "/loans/{$id}/recommend", ['amount' => 100000, 'note' => 'Good record'])->assertOk();
+        $this->api($this->people['chair'], 'POST', "/loans/{$id}/approve")->assertOk();
+        $this->api($this->people['treasurer'], 'POST', "/loans/{$id}/disburse", ['method' => 'cash'])->assertOk();
+        $payout = (int) DB::table('group_transactions')->where('loan_id', $id)->where('category', 'loan_disbursement')->value('id');
+        $this->api($this->people['assistant'], 'POST', "/transactions/{$payout}/verify")->assertOk();
+        // 100,000 + 2% for one month = 102,000 due in all
+
+        $this->api($this->people['chair'], 'GET', "/loans/{$id}/cleared-receipt")->assertStatus(409)->assertJsonPath('code', 'not_cleared');
+
+        $repay = function (float $amount): int {
+            $tx = $this->api($this->people['treasurer'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'loan_repayment', 'loan_id' => DB::table('group_loans')->max('id'), 'amount' => $amount, 'method' => 'cash'])->assertCreated()->json('data.transaction.id');
+            $this->api($this->people['assistant'], 'POST', "/transactions/{$tx}/verify")->assertOk();
+
+            return (int) $tx;
+        };
+        $first = $repay(60000);
+        $this->api($this->people['asha'], 'GET', "/receipts/{$first}")->assertOk()
+            ->assertJsonPath('data.receipt.loan.total_due', 102000)->assertJsonPath('data.receipt.loan.paid', 60000)
+            ->assertJsonPath('data.receipt.loan.balance', 42000)->assertJsonPath('data.receipt.loan.cleared', false);
+
+        $last = $repay(42000);
+        $this->api($this->people['asha'], 'GET', "/receipts/{$last}")->assertOk()
+            ->assertJsonPath('data.receipt.loan.balance', 0)->assertJsonPath('data.receipt.loan.cleared', true);
+        // the first receipt still shows the balance of its own day
+        $this->api($this->people['chair'], 'GET', "/receipts/{$first}")->assertJsonPath('data.receipt.loan.balance', 42000);
+
+        $cleared = $this->api($this->people['asha'], 'GET', "/loans/{$id}/cleared-receipt")->assertOk()->json('data.receipt');
+        $this->assertSame('MEG', $cleared['group']);
+        $this->assertEquals(102000, $cleared['loan']['total']);
+        $this->assertEquals(102000, $cleared['loan']['paid']);
+        $this->assertEquals(2000, $cleared['loan']['interest']);
+        $this->assertSame('2026-11-10', $cleared['loan']['cleared_on']);
+        $this->assertCount(2, $cleared['payments']);
+        $this->assertNotEmpty($cleared['payments'][0]['receipt_number']);
+        // someone else's paid-off loan is not theirs to read; a leader who sees loans may
+        $this->api($this->people['juma'], 'GET', "/loans/{$id}/cleared-receipt")->assertStatus(404);
+        $this->api($this->people['chair'], 'GET', "/loans/{$id}/cleared-receipt")->assertOk();
+    }
 }

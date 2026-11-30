@@ -184,9 +184,10 @@ class GroupMemberController extends Controller
     }
 
     /**
-     * Register a person. An application starts SUBMITTED and waits for its payments and approval. Whoever may approve members can also
-     * enter someone who was ALREADY a member before the group used the app ("existing"): they are active at once, with their old number
-     * and joining date if given.
+     * Register a person. An application starts SUBMITTED and waits for its payments and approval. Whoever may approve members (the chair,
+     * the vice chair, the secretary, the owner) approves by registering: the member is ACTIVE at once with their number; what they owe
+     * (the joining fee and the rest) stays owed. Such a person can also enter someone who was ALREADY a member before the group used the
+     * app ("existing"), with their old number and joining date if given.
      */
     public function store(Request $request): JsonResponse
     {
@@ -198,7 +199,8 @@ class GroupMemberController extends Controller
         ]);
         $user = $request->user();
         $existing = (bool) ($data['existing'] ?? false);
-        if ($existing && !GroupAccess::can($user, 'approve_members')) {
+        $approver = GroupAccess::can($user, 'approve_members');
+        if ($existing && !$approver) {
             return $this->fail('approve_right_needed', 'Ni anayeidhinisha wanachama tu anayeweza kuweka mwanachama aliyekuwepo. / Only whoever approves members can enter an existing member.', 403);
         }
         if ($problem = $this->checkDetails($data, null)) {
@@ -208,29 +210,31 @@ class GroupMemberController extends Controller
             return $this->fail('number_taken', 'Namba hii ya uanachama tayari imetumika. / This member number is already taken.', 422, ['errors' => ['member_number' => ['taken']]]);
         }
 
-        $id = DB::transaction(function () use ($data, $existing, $user) {
+        $active = $existing || $approver;
+        $id = DB::transaction(function () use ($data, $existing, $active, $user) {
             $id = (int) DB::table('group_members')->insertGetId($this->columns($data) + [
                 'application_ref' => GroupMembers::newApplicationRef(),
-                'status' => $existing ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED,
+                'status' => $active ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED,
                 'founding' => (bool) ($data['founding'] ?? false),
                 'member_number' => $existing ? ($data['member_number'] ?? null) : null,
-                'joined_on' => $existing ? ($data['joined_on'] ?? now()->toDateString()) : null,
-                'approved_at' => $existing ? now() : null,
-                'approved_by' => $existing ? (string) $user->id : null,
+                'joined_on' => $active ? ($existing ? ($data['joined_on'] ?? now()->toDateString()) : now()->toDateString()) : null,
+                'approved_at' => $active ? now() : null,
+                'approved_by' => $active ? (string) $user->id : null,
                 'created_by' => (string) $user->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            if ($existing && empty($data['member_number'])) {
+            if ($active && !($existing && !empty($data['member_number']))) {
                 GroupMembers::assignNumber($id);
             }
-            GroupMembers::event($id, 'status', null, $existing ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED, $existing ? 'existing member' : null, (string) $user->id);
+            GroupMembers::event($id, 'status', null, $active ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED, $existing ? 'existing member' : ($active ? 'registered by an approver' : null), (string) $user->id);
 
             return $id;
         });
 
-        GroupAudit::record((string) $user->id, $existing ? 'member_entered' : 'member_applied', ($existing ? 'Entered existing member ' : 'Recorded application of ') . $data['full_name'], 'member', $id);
-        if (!$existing) {
+        GroupAudit::record((string) $user->id, $existing ? 'member_entered' : ($active ? 'member_registered_approved' : 'member_applied'),
+            ($existing ? 'Entered existing member ' : ($active ? 'Registered and approved ' : 'Recorded application of ')) . $data['full_name'], 'member', $id);
+        if (!$active) {
             $mine = GroupAccess::member($user);
             GroupApprovals::requested($id, (string) $data['full_name'], GroupApprovals::nameOf($user), $mine === null ? null : (int) $mine['id']);
         }
@@ -268,12 +272,56 @@ class GroupMemberController extends Controller
         $data = $request->validate([
             'action' => ['required', Rule::in(array_keys(GroupMembers::MOVES))],
             'reason' => 'nullable|string|max:255',
+            'existing' => 'nullable|boolean',
         ]);
         $row = $this->find($id);
         if ($row === null) {
             return $this->fail('not_found', 'Mwanachama hayupo. / Member not found.', 404);
         }
-        $user = $request->user();
+        if (($problem = $this->moveOne($request->user(), $row, $id, $data['action'], trim((string) ($data['reason'] ?? '')), (bool) ($data['existing'] ?? false))) !== null) {
+            return $problem;
+        }
+
+        return $this->show($request, $id);
+    }
+
+    /**
+     * Approve many applications at once (the chair approving everyone entered today). Each one goes through the same checks as one by
+     * one; "existing" says they were members before the app (their joining payments were made back then), so those are not asked for.
+     * The answer says who was approved and who was not, and why.
+     */
+    public function approveMany(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1|max:200',
+            'ids.*' => 'integer|distinct',
+            'existing' => 'nullable|boolean',
+        ]);
+        $approved = [];
+        $skipped = [];
+        foreach ($data['ids'] as $id) {
+            $row = $this->find((int) $id);
+            if ($row === null) {
+                $skipped[] = ['id' => (int) $id, 'name' => null, 'code' => 'not_found'];
+
+                continue;
+            }
+            $problem = $this->moveOne($request->user(), $row, (int) $id, 'approve', '', (bool) ($data['existing'] ?? false));
+            if ($problem === null) {
+                $approved[] = ['id' => (int) $id, 'name' => $row->full_name];
+            } else {
+                $body = $problem->getData(true);
+                $skipped[] = ['id' => (int) $id, 'name' => $row->full_name, 'code' => $body['code'] ?? 'failed', 'blockers' => $body['blockers'] ?? []];
+            }
+        }
+
+        return response()->json(['success' => true, 'data' => ['approved' => $approved, 'skipped' => $skipped]]);
+    }
+
+    /** One move on one member, with every check; null when done, the refusal otherwise. */
+    private function moveOne(User $user, object $row, int $id, string $action, string $reason, bool $existing): ?JsonResponse
+    {
+        $data = ['action' => $action];
         [$from, $to] = GroupMembers::MOVES[$data['action']];
         if (!in_array($row->status, $from, true)) {
             // Approved once is approved: whoever comes second is told by whom.
@@ -283,7 +331,6 @@ class GroupMemberController extends Controller
 
             return $this->fail('wrong_status', 'Hatua hii haiwezekani kwa hali ya sasa ya mwanachama. / This step is not possible from the member\'s current status.', 409);
         }
-        $reason = trim((string) ($data['reason'] ?? ''));
         if (!in_array($data['action'], ['approve', 'reinstate'], true) && $reason === '') {
             return $this->fail('reason_required', 'Andika sababu. / Write the reason.', 422, ['errors' => ['reason' => ['required']]]);
         }
@@ -291,11 +338,12 @@ class GroupMemberController extends Controller
         if ($me !== null && (int) $me['id'] === $id) {
             return $this->fail('own_membership', 'Huwezi kubadilisha hali ya uanachama wako mwenyewe. / You cannot change your own membership status.', 403);
         }
-        if ($data['action'] === 'approve' && ($blockers = GroupMembers::approvalBlockers($id)) !== []) {
+        // Someone who was a member before the app paid to join back then: the approver says so, and the joining payments are not asked for.
+        if ($data['action'] === 'approve' && !$existing && ($blockers = GroupMembers::approvalBlockers($id)) !== []) {
             return $this->fail('approval_blocked', 'Malipo ya kujiunga bado hayajathibitishwa. / The joining payments are not verified yet.', 422, ['blockers' => $blockers]);
         }
 
-        DB::transaction(function () use ($row, $id, $to, $data, $reason, $user) {
+        DB::transaction(function () use ($row, $id, $to, $data, $reason, $user, $existing) {
             $set = ['status' => $to, 'status_reason' => $reason === '' ? null : $reason, 'updated_at' => now()];
             if ($data['action'] === 'approve') {
                 $set += ['approved_at' => now(), 'approved_by' => (string) $user->id, 'joined_on' => now()->toDateString()];
@@ -309,7 +357,7 @@ class GroupMemberController extends Controller
             if ($data['action'] === 'approve' && $row->member_number === null) {
                 GroupMembers::assignNumber($id);
             }
-            GroupMembers::event($id, 'status', $row->status, $to, $reason === '' ? null : $reason, (string) $user->id);
+            GroupMembers::event($id, 'status', $row->status, $to, $reason === '' ? ($existing && $data['action'] === 'approve' ? 'existing member' : null) : $reason, (string) $user->id);
 
             // Whoever left (or died) can no longer sign in; a suspended member still can, to see their own records.
             if ($row->user_id !== null && in_array($to, [GroupMembers::EXITED, GroupMembers::DECEASED, GroupMembers::REJECTED], true)) {
@@ -328,7 +376,7 @@ class GroupMemberController extends Controller
             GroupApprovals::decided($id, (string) $row->full_name, $data['action'] === 'approve', GroupApprovals::nameOf($user));
         }
 
-        return $this->show($request, $id);
+        return null;
     }
 
     /** Give a member an office, or take it away (office null). Nobody changes their own office. */
@@ -583,10 +631,15 @@ class GroupMemberController extends Controller
         }
 
         $password = TemporaryPassword::generate();
-        $id = DB::transaction(function () use ($data, $user, $registrar, $isMember, $signInEmail, $password, $head) {
+        // Whoever may approve members approves by registering (as in store()).
+        $active = GroupAccess::can($user, 'approve_members');
+        $id = DB::transaction(function () use ($data, $user, $registrar, $isMember, $signInEmail, $password, $head, $active) {
             $id = (int) DB::table('group_members')->insertGetId($this->columns($data) + [
                 'application_ref' => GroupMembers::newApplicationRef(),
-                'status' => GroupMembers::SUBMITTED,
+                'status' => $active ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED,
+                'joined_on' => $active ? now()->toDateString() : null,
+                'approved_at' => $active ? now() : null,
+                'approved_by' => $active ? (string) $user->id : null,
                 'founding' => false,
                 'referrer_id' => $isMember ? (int) $registrar['id'] : null,
                 'source' => 'member',
@@ -594,7 +647,10 @@ class GroupMemberController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            GroupMembers::event($id, 'status', null, GroupMembers::SUBMITTED, $isMember ? 'registered by member #' . $registrar['id'] : null, (string) $user->id);
+            if ($active) {
+                GroupMembers::assignNumber($id);
+            }
+            GroupMembers::event($id, 'status', null, $active ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED, $isMember ? 'registered by member #' . $registrar['id'] : ($active ? 'registered by an approver' : null), (string) $user->id);
 
             $account = new User([
                 'name' => $data['full_name'],
@@ -613,7 +669,9 @@ class GroupMemberController extends Controller
             return $id;
         });
 
-        GroupApprovals::requested($id, (string) $data['full_name'], $isMember ? (string) $registrar['full_name'] : GroupApprovals::nameOf($user), $isMember ? (int) $registrar['id'] : null);
+        if (!$active) {
+            GroupApprovals::requested($id, (string) $data['full_name'], $isMember ? (string) $registrar['full_name'] : GroupApprovals::nameOf($user), $isMember ? (int) $registrar['id'] : null);
+        }
         GroupAudit::record((string) $user->id, 'member_registered_by_member', 'Registered ' . $data['full_name'] . ($isMember ? ' (brought in by member #' . $registrar['id'] . ')' : ''), 'member', $id);
         $sent = $this->sendOtp($user, (string) $data['full_name'], (string) $data['phone'], $password, $isMember ? (string) $registrar['full_name'] : (string) $user->name);
 

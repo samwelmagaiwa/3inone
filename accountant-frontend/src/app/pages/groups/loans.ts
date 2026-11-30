@@ -127,6 +127,9 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
                   @if (l['status'] === 'approved' && can('record_payouts')) {
                     <button type="button" class="btn-primary is-warn ph-btn" (click)="payOut.set(l)" data-testid="g-l-disburse">{{ i18n.t('g.l.pay.out') }}</button>
                   }
+                  @if (l['state'] === 'repaid') {
+                    <button type="button" class="btn-primary is-success ph-btn" (click)="printLoanCleared(+l['id'])" data-testid="g-l-cleared">{{ i18n.t('g.r.cleared.print') }}</button>
+                  }
                 </div>
               </section>
             </div>

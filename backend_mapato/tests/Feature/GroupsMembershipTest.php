@@ -77,10 +77,11 @@ class GroupsMembershipTest extends TestCase
         $this->setFees($owner);
         [, $treasurer] = $this->leader($owner, 'Mweka Hazina', '0712000001', 'mweka_hazina');
 
-        $app = $this->api($owner, 'POST', '/members', ['full_name' => 'Asha Juma', 'phone' => '0713000001', 'nida' => '19900101-12345-00001-25'])
-            ->assertCreated()->assertJsonPath('data.member.status', 'submitted')->assertJsonPath('data.member.member_number', null)
-            ->assertJsonPath('data.approval_blockers', ['joining_fee_unpaid']);
-        $id = $app->json('data.member.id');
+        // An application from an ordinary member (the owner's own registration is an approval: see the test below).
+        [, $plain] = $this->leader($owner, 'Mjumbe', '0712000009', null);
+        $id = $this->api($plain, 'POST', '/members/register', ['full_name' => 'Asha Juma', 'phone' => '0713000001', 'nida' => '19900101-12345-00001-25'])
+            ->assertCreated()->assertJsonPath('data.member.status', 'submitted')->assertJsonPath('data.member.member_number', null)->json('data.member.id');
+        $this->api($owner, 'GET', "/members/{$id}")->assertJsonPath('data.approval_blockers', ['joining_fee_unpaid']);
 
         $this->api($owner, 'POST', "/members/{$id}/status", ['action' => 'approve'])->assertStatus(422)->assertJsonPath('code', 'approval_blocked');
 
@@ -101,15 +102,55 @@ class GroupsMembershipTest extends TestCase
             ->assertJsonPath('data.transaction.status', 'verified')->assertJsonPath('data.transaction.receipt_number', 'RC-000001');
 
         $this->api($owner, 'POST', "/members/{$id}/status", ['action' => 'approve'])->assertOk()
-            ->assertJsonPath('data.member.status', 'active')->assertJsonPath('data.member.member_number', 'MEG-0002');
+            ->assertJsonPath('data.member.status', 'active')->assertJsonPath('data.member.member_number', 'MEG-0003');
         $this->assertTrue(DB::table('group_audit_log')->where('action', 'member_approve')->exists());
+    }
+
+    public function test_the_chair_or_owner_approves_by_registering_and_what_they_owe_stays_owed(): void
+    {
+        $owner = $this->owner();
+        $this->setFees($owner);
+        $this->api($owner, 'POST', '/members', ['full_name' => 'Neema Chair Entered', 'phone' => '0713000011'])->assertCreated()
+            ->assertJsonPath('data.member.status', 'active')->assertJsonPath('data.member.member_number', 'MEG-0001');
+
+        // a chair (not the owner) the same
+        [, $chair] = $this->leader($owner, 'Mwenyekiti', '0712000010', 'mwenyekiti');
+        $id = $this->api($chair, 'POST', '/members', ['full_name' => 'Juma By Chair', 'phone' => '0713000012'])->assertCreated()
+            ->assertJsonPath('data.member.status', 'active')->json('data.member.id');
+        $this->assertSame('registered by an approver', DB::table('group_member_events')->where('member_id', $id)->value('reason'));
+        $this->assertSame((string) $chair->id, DB::table('group_members')->where('id', $id)->value('approved_by'));
+    }
+
+    public function test_many_applications_are_approved_at_once_and_members_from_before_the_app_skip_the_joining_fee(): void
+    {
+        $owner = $this->owner();
+        $this->setFees($owner);
+        [, $plain] = $this->leader($owner, 'Mjumbe', '0712000009', null);
+        $a = $this->api($plain, 'POST', '/members/register', ['full_name' => 'Old One', 'phone' => '0713000021'])->json('data.member.id');
+        $b = $this->api($plain, 'POST', '/members/register', ['full_name' => 'Old Two', 'phone' => '0713000022'])->json('data.member.id');
+
+        // without saying they were members before: the joining fee is still asked for, and nobody is approved
+        $this->api($owner, 'POST', '/members/approve', ['ids' => [$a, $b]])->assertOk()
+            ->assertJsonCount(0, 'data.approved')->assertJsonCount(2, 'data.skipped')->assertJsonPath('data.skipped.0.blockers', ['joining_fee_unpaid']);
+
+        // they were members before the app: both approved, numbered, and the events say why
+        $this->api($owner, 'POST', '/members/approve', ['ids' => [$a, $b], 'existing' => true])->assertOk()
+            ->assertJsonCount(2, 'data.approved')->assertJsonCount(0, 'data.skipped');
+        $this->assertSame(['active', 'active'], DB::table('group_members')->whereIn('id', [$a, $b])->orderBy('id')->pluck('status')->all());
+        $this->assertSame(2, DB::table('group_members')->whereIn('id', [$a, $b])->whereNotNull('member_number')->count());
+        $this->assertSame(2, DB::table('group_member_events')->whereIn('member_id', [$a, $b])->where('to_value', 'active')->where('reason', 'existing member')->count());
+
+        // a second time: already approved, said so; someone who may not approve is refused
+        $this->api($owner, 'POST', '/members/approve', ['ids' => [$a]])->assertOk()->assertJsonPath('data.skipped.0.code', 'already_approved');
+        $this->api($plain, 'POST', '/members/approve', ['ids' => [$a]])->assertForbidden();
     }
 
     public function test_the_shares_must_be_paid_before_membership_only_when_the_group_says_so(): void
     {
         $owner = $this->owner();
         $this->setFees($owner, 0, 200000);
-        $id = $this->api($owner, 'POST', '/members', ['full_name' => 'Juma Ali', 'phone' => '0713000002'])->json('data.member.id');
+        [, $plain] = $this->leader($owner, 'Mjumbe', '0712000009', null);
+        $id = $this->api($plain, 'POST', '/members/register', ['full_name' => 'Juma Ali', 'phone' => '0713000002'])->assertCreated()->json('data.member.id');
         $this->api($owner, 'GET', "/members/{$id}")->assertJsonPath('data.approval_blockers', []);
 
         $this->api($owner, 'PUT', '/settings', ['values' => ['shares_required_for' => 'membership'], 'reason' => 'Shares first'])->assertOk();

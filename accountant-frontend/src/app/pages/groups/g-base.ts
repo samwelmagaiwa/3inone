@@ -3,6 +3,7 @@ import { Directive, inject, signal } from '@angular/core';
 import { dayLabel, eatDateTime, serverMessage, today, tsh } from '../../core/format';
 import { GroupsApi, Row } from '../../core/groups/groups-api.service';
 import { GroupsContext } from '../../core/groups/groups-context.service';
+import { printSlip } from '../../core/groups/print';
 import { I18nService } from '../../core/i18n.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { MenuItem } from '../../shared/components/row-menu/row-menu';
@@ -106,6 +107,74 @@ export abstract class GBase {
 
   protected can(...rights: string[]): boolean {
     return this.ctx.can(...rights);
+  }
+
+  /** A leader without the right to record payments presses Record: who records, how to be given the right, and where old totals go. */
+  protected noRecordRight(): void {
+    this.stop(this.i18n.t('g.p.no.right'));
+  }
+
+  // ---------------------------------------------------------------- receipts on paper
+  /**
+   * Print the receipt of a verified payment: who paid, what for, how, when, who checked it, and for a loan repayment what was due in
+   * all, paid so far and the balance left (or "paid in full").
+   */
+  protected async printReceipt(txId: number): Promise<void> {
+    let r: Row = {};
+    if (!(await this.act(async () => (r = (await this.api.get(`/receipts/${txId}`))['receipt'] ?? {})))) return;
+    const t: Row = r['transaction'] ?? {};
+    const loan: Row | null = r['loan'] ?? null;
+    const lines: [string, string][] = [
+      [this.i18n.t('g.member'), [t['member_name'], t['member_number']].filter(Boolean).join(' · ') || t['payee'] || '—'],
+      [this.i18n.t('g.kind'), t['obligation_label'] || this.cat(t['category'])],
+      [this.i18n.t('g.amount'), this.tsh(this.n(t['amount']))],
+      [this.i18n.t('g.method'), this.method(t['method']) + (t['external_ref'] ? ` · ${t['external_ref']}` : '')],
+      [this.i18n.t('g.r.paid.on'), this.day(String(t['paid_on'] ?? '').slice(0, 10))],
+      [this.i18n.t('g.r.verified.by'), [t['verified_by_name'], t['verified_at'] ? this.day(String(t['verified_at']).slice(0, 10)) : ''].filter(Boolean).join(' · ') || '—'],
+    ];
+    if (loan) {
+      lines.push([this.i18n.t('g.r.loan'), `${loan['reference'] ?? '#' + loan['id']} · ${this.tsh(this.n(loan['amount']))}`]);
+      lines.push([this.i18n.t('g.r.loan.due'), this.tsh(this.n(loan['total_due']))]);
+      lines.push([this.i18n.t('g.r.loan.paid'), this.tsh(this.n(loan['paid']))]);
+    }
+    if (r['reversed']) lines.push([this.i18n.t('g.status'), this.i18n.t('g.r.reversed')]);
+    this.openSlip({
+      title: this.i18n.t('g.receipt'),
+      number: t['receipt_number'],
+      lines,
+      highlight: loan ? (loan['cleared'] ? { label: this.i18n.t('g.r.loan.balance'), value: this.i18n.t('g.r.cleared'), good: true } : { label: this.i18n.t('g.r.loan.balance'), value: this.tsh(this.n(loan['balance'])), good: false }) : null,
+      note: r['verify_url'] ? this.i18n.t('g.r.check', r['verify_url']) : null,
+    }, r['group']);
+  }
+
+  /** Print the receipt of a loan paid off in full: the loan, every repayment with its receipt number, and the day it was cleared. */
+  protected async printLoanCleared(loanId: number): Promise<void> {
+    let r: Row = {};
+    if (!(await this.act(async () => (r = (await this.api.get(`/loans/${loanId}/cleared-receipt`))['receipt'] ?? {})))) return;
+    const l: Row = r['loan'] ?? {};
+    this.openSlip({
+      title: this.i18n.t('g.r.cleared.title'),
+      number: l['reference'],
+      lines: [
+        [this.i18n.t('g.member'), [l['member_name'], l['member_number']].filter(Boolean).join(' · ')],
+        [this.i18n.t('g.r.loan'), this.tsh(this.n(l['amount']))],
+        [this.i18n.t('g.l.interest'), this.tsh(this.n(l['interest']))],
+        [this.i18n.t('g.r.loan.due'), this.tsh(this.n(l['total']))],
+        [this.i18n.t('g.r.loan.paid'), this.tsh(this.n(l['paid']))],
+        [this.i18n.t('g.l.paid.out'), l['disbursed_on'] ? this.day(String(l['disbursed_on']).slice(0, 10)) : '—'],
+        [this.i18n.t('g.r.cleared.on'), l['cleared_on'] ? this.day(String(l['cleared_on'])) : '—'],
+      ],
+      highlight: { label: this.i18n.t('g.r.loan.balance'), value: this.i18n.t('g.r.cleared'), good: true },
+      table: {
+        head: [this.i18n.t('g.receipt'), this.i18n.t('g.r.paid.on'), this.i18n.t('g.method'), this.i18n.t('g.amount')],
+        rows: ((r['payments'] as Row[] | undefined) ?? []).map((p) => [p['receipt_number'] ?? '—', this.day(String(p['paid_on'] ?? '')), this.method(p['method']), this.tsh(this.n(p['amount']))]),
+      },
+    }, r['group']);
+  }
+
+  private openSlip(s: { title: string; number?: string | null; lines: [string, string][]; highlight?: { label: string; value: string; good: boolean } | null; table?: { head: string[]; rows: string[][] } | null; note?: string | null }, group: unknown): void {
+    const ok = printSlip({ ...s, group: String(group ?? this.ctx.me()?.['group']?.['name'] ?? ''), logo: this.ctx.logoUrl(), printLabel: this.i18n.t('receipt.print') });
+    if (!ok) this.stop(this.i18n.t('g.r.popup'));
   }
 
   // ---------------------------------------------------------------- words for the server's values

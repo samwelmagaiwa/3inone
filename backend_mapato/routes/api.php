@@ -280,6 +280,7 @@ Route::middleware(['auth:sanctum', 'service:groups', \App\Http\Middleware\GroupV
         Route::post('members/{id}/sign-in', [GroupMemberController::class, 'signIn'])->whereNumber('id')->middleware('throttle:20,1');
     });
     Route::post('members/{id}/status', [GroupMemberController::class, 'move'])->whereNumber('id')->middleware('group_right:approve_members');
+    Route::post('members/approve', [GroupMemberController::class, 'approveMany'])->middleware(['group_right:approve_members', 'throttle:20,1']);
     Route::put('members/{id}/office', [GroupMemberController::class, 'office'])->whereNumber('id')->middleware('group_right:manage_offices');
     // A leader's own permissions on top of the office (whoever gives offices chooses them; see GroupMemberController::rights).
     Route::put('members/{id}/rights', [GroupMemberController::class, 'rights'])->whereNumber('id')->middleware('group_right:manage_offices');
@@ -357,6 +358,7 @@ Route::middleware(['auth:sanctum', 'service:groups', \App\Http\Middleware\GroupV
     // Expenses (matumizi): an official asks, the treasurer or chair approves, the treasurer pays, someone else verifies.
     // Receipts: the receipt of a verified payment (one's own, or any for whoever sees the finances).
     Route::get('receipts/{id}', [GroupReceiptController::class, 'show'])->whereNumber('id');
+    Route::get('loans/{id}/cleared-receipt', [GroupReceiptController::class, 'loanCleared'])->whereNumber('id');
     Route::get('expenses', [GroupExpenseController::class, 'index']);
     Route::post('expenses', [GroupExpenseController::class, 'store'])->middleware(['group_right:request_expenses', 'throttle:20,1']);
     Route::post('expenses/{id}/cancel', [GroupExpenseController::class, 'cancel'])->whereNumber('id');

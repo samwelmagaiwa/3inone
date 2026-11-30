@@ -2116,7 +2116,11 @@ body:has(.theme-phone) .swal-bs-pre { background: rgba(255,255,255,.08) !importa
 .g-toolbar .g-search { flex: 1 1 180px; min-width: 150px; }
 .g-toolbar .g-search::placeholder { color: rgba(255,255,255,.55); }
 .g-toolbar .g-select { min-width: 150px; max-width: 240px; }
-.g-toolbar .g-select option { color: #0f172a; }
+.shell-wrap:not(.theme-phone) .g-toolbar .g-select option { color: #0f172a; background: #fff; }
+/* The list a drop-down opens, on the dark look: light text on the dark panel (it was dark on dark), the chosen one highlighted */
+.theme-phone .g-toolbar .g-select option, .theme-phone select option { background: #0d3d4d; color: #fff; }
+.theme-phone .g-toolbar .g-select option:checked, .theme-phone select option:checked { background: #20b8ce; color: #04121a; }
+.theme-phone select option:disabled { color: rgba(255, 255, 255, 0.45); }
 .g-toolbar .ph-btn { height: 38px; padding: 0 14px; white-space: nowrap; display: inline-flex; align-items: center; }
 .g-toolbar .g-count { margin-left: auto; font-size: 12.5px; font-weight: 700; opacity: .75; white-space: nowrap; }
 .shell-wrap:not(.theme-phone) .g-toolbar :is(.g-search, .g-select) { background: #fff; color: #1e293b; border-color: #cfd9f3; }

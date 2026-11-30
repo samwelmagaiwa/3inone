@@ -1,5 +1,6 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 
 import { monthKey } from '../../core/format';
 import { Row } from '../../core/groups/groups-api.service';
@@ -39,13 +40,17 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
             @for (t of types(); track t['id']) { <option [ngValue]="t['id']">{{ t['name'] }}</option> }
           </select>
           <button type="button" class="btn-outline ph-btn" (click)="loadOwing(1)">{{ i18n.t('ad.apply') }}</button>
+          <button type="button" class="btn-primary is-success ph-btn" (click)="recordPayment()" data-testid="g-c-record">+ {{ i18n.t('g.p.record') }}</button>
+          @if (can('manage_contributions')) {
+            <button type="button" class="btn-primary ph-btn" (click)="go('types'); openType(null)" data-testid="g-c-type-new-owing">+ {{ i18n.t('g.c.type.new') }}</button>
+          }
           <span class="g-count">{{ i18n.t('g.count', total()) }}</span>
         }
         @if (tab() !== 'owing') {
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
         <button type="button" class="btn-outline ph-btn" (click)="reload()">{{ i18n.t('ad.apply') }}</button>
           @if (tab() === 'types' && can('manage_contributions')) {
-            <button type="button" class="btn-primary ph-btn" (click)="openType(null)" data-testid="g-c-type-new">{{ i18n.t('g.c.type.new') }}</button>
+            <button type="button" class="btn-primary ph-btn" (click)="openType(null)" data-testid="g-c-type-new">+ {{ i18n.t('g.c.type.new') }}</button>
           }
         <span class="g-count">{{ i18n.t('g.count', shownCount()) }}</span>
         }
@@ -234,6 +239,14 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
   styles: [`.g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }`],
 })
 export class GContributionsPage extends GBase implements OnInit {
+  private readonly router = inject(Router);
+
+  /** A member's payment (a contribution, savings, shares or a repayment) is recorded on Payments: the form opens there at once. */
+  protected recordPayment(): void {
+    if (!this.can('record_payments')) return this.noRecordRight();
+    void this.router.navigate(['/groups/payments'], { queryParams: { record: 'member' } });
+  }
+
   protected readonly states = STATES;
   protected readonly frequencies = FREQUENCIES;
   protected readonly tab = signal<Tab>('owing');
