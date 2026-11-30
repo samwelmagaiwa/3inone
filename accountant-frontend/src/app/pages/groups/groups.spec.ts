@@ -10,6 +10,7 @@ import { byTestId, configure, settle, text, toasts } from '../../testing';
 import { GDashboardPage, G_WAITING } from './dashboard';
 import { GLoansPage } from './loans';
 import { GMeetingsPage } from './meetings';
+import { GMePage } from './me';
 import { GMembersPage } from './members';
 import { GPaymentsPage } from './payments';
 import { GPreviousDialog } from './previous';
@@ -712,5 +713,35 @@ describe('Groups loan window: grid-line tables and a full schedule (each instalm
     expect(foot).toContain('330,000');
     expect(foot).toContain('0 of 5 paid');
     h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+  });
+});
+
+describe('Groups My account: what an ordinary member sees on the phone (dividends and the rest)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('has a My dividends tab with each share-out and the total, and the other member lists as tabs', async () => {
+    const h = asGroups([]);
+    const me = { is_owner: false, rights: [], waiting: {}, group: { name: 'UWM' }, member: { id: 1, full_name: 'Juma Hamisi Mrema', member_number: 'UWM-0001', status: 'active' }, balances: { savings: 1577591, shares: 200000 }, owing: [] };
+    TestBed.inject(GroupsContext).me.set(me);
+    const fixture = TestBed.createComponent(GMePage);
+    fixture.detectChanges();
+    h.http.match((r) => r.url === `${API}/me`).forEach((r) => r.flush({ data: me }));
+    await settle(fixture);
+    h.http.match((r) => r.url === `${API}/me/transactions`).forEach((r) => r.flush({ data: { transactions: [] } }));
+    h.http.match((r) => r.url === `${API}/me/loans`).forEach((r) => r.flush({ data: { loans: [] } }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    for (const t of ['dividends', 'welfare', 'hires', 'meetings', 'notices', 'votings', 'projects']) expect(byTestId(el, 'g-me-tab-' + t), t).not.toBeNull();
+
+    (byTestId(el, 'g-me-tab-dividends') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectOne(`${API}/me/dividends`).flush({ data: { dividends: [
+      { run_id: 3, period_from: '2026-01-01', period_to: '2026-09-30', base: 'closing', method: 'rate', rate: 2, my_base: 11379550, amount: 227591, posted_at: '2026-10-20 10:00:00' },
+    ] } });
+    await settle(fixture);
+    const table = byTestId(el, 'g-me-dividends')!;
+    expect(table.querySelector('table.grid-table')).not.toBeNull();
+    expect(text(table)).toContain('227,591');
+    expect(text(table.querySelector('tfoot') as HTMLElement)).toContain('227,591');
   });
 });
