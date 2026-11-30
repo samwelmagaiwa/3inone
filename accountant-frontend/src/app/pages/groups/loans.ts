@@ -86,65 +86,106 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
     <app-modal-dialog [show]="!!loan()" [eyebrow]="loan()?.['reference'] ?? ''" [title]="loan()?.['member_name'] ?? ''" size="xl" (close)="loan.set(null)">
       <div slot="body">
         @if (loan(); as l) {
-          <div class="ph-page" style="gap: 10px">
-            <div class="ph-tiles">
-              <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.status') }}</span><b [class]="tone(l['status'])">{{ status(l['status']) }}</b></div>
-              <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.l.asked') }}</span><b>{{ tsh(l['amount_requested']) }}</b></div>
-              @if (l['amount_approved'] !== null) { <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.l.approved') }}</span><b class="ph-good">{{ tsh(l['amount_approved']) }}</b></div> }
-              @if (l['ceiling'] !== null) { <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.l.ceiling') }}</span><b>{{ tsh(l['ceiling']) }}</b></div> }
-              @if (l['position']; as p) {
-                <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.l.owed') }}</span><b class="ph-accent">{{ tsh(p['outstanding']) }}</b></div>
-                <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.loans.arrears') }}</span><b [class.ph-bad]="p['arrears'] > 0">{{ tsh(p['arrears']) }}</b></div>
+          <div class="g-file" data-testid="g-l-file">
+            <!-- what may be done with this loan now: one row of buttons -->
+            <div class="g-acts" data-testid="g-l-actions">
+              @if (l['status'] === 'under_review' && can('recommend_loans')) {
+                <button type="button" class="btn-primary is-success ph-btn" (click)="recommend(l)" data-testid="g-l-recommend">{{ i18n.t('g.l.recommend') }}</button>
+              }
+              @if (l['status'] === 'recommended' && can('approve_loans')) {
+                <button type="button" class="btn-primary is-success ph-btn" (click)="approve(l)" data-testid="g-l-approve">{{ i18n.t('g.approve') }}</button>
+              }
+              @if ((l['status'] === 'under_review' || l['status'] === 'recommended') && can('approve_loans', 'recommend_loans')) {
+                <button type="button" class="btn-primary is-danger ph-btn" (click)="reject(l)" data-testid="g-l-reject">{{ i18n.t('g.turn.down') }}</button>
+              }
+              @if (l['status'] === 'approved' && can('record_payouts')) {
+                <button type="button" class="btn-primary is-warn ph-btn" (click)="payOut.set(l)" data-testid="g-l-disburse">{{ i18n.t('g.l.pay.out') }}</button>
+              }
+              @if (l['state'] === 'repaid') {
+                <button type="button" class="btn-primary is-success ph-btn" (click)="printLoanCleared(+l['id'])" data-testid="g-l-cleared">{{ i18n.t('g.r.cleared.print') }}</button>
               }
             </div>
-            <div class="ph-card ph-joined ph-cols">
-              <section class="ph-sec">
-                <h3>{{ i18n.t('g.details') }}</h3>
-                <div class="ph-line"><span>{{ i18n.t('g.l.purpose') }}</span><b>{{ l['purpose'] }}</b></div>
-                <div class="ph-line"><span>{{ i18n.t('g.l.months') }}</span><b>{{ l['term_months'] }}</b></div>
-                <div class="ph-line"><span>{{ i18n.t('g.l.rate') }}</span><b>{{ l['interest_rate'] }}% · {{ l['interest_method'] ? i18n.t('g.l.method.' + l['interest_method']) : '—' }}</b></div>
-                <div class="ph-line"><span>{{ i18n.t('g.l.repay') }}</span><b>{{ i18n.t('g.repay.' + (l['repayment_every'] || 'monthly')) }}</b></div>
-                @if (l['disbursed_on']) { <div class="ph-line"><span>{{ i18n.t('g.l.paid.out') }}</span><b>{{ day(l['disbursed_on']) }}</b></div> }
-                @if (recommendation(l); as r) { <div class="ph-line"><span>{{ i18n.t('g.l.recommendation') }}</span><b>{{ r }}</b></div> }
-                @if (l['reject_reason']) { <div class="ph-line"><span>{{ i18n.t('g.reason') }}</span><b class="ph-bad">{{ l['reject_reason'] }}</b></div> }
-              </section>
-              <section class="ph-sec">
-                <h3>{{ i18n.t('g.l.guarantors') }}</h3>
-                @for (g of l['guarantors'] ?? []; track g['id']) {
-                  <div class="ph-line"><span>{{ g['name'] }}@if (g['note']) { <span class="ph-muted"> · {{ g['note'] }}</span> }</span><span class="ph-badge" [class]="tone(g['status'] === 'accepted' ? 'approved' : g['status'])">{{ status(g['status']) }}</span></div>
-                } @empty { <p class="ph-muted">{{ i18n.t('g.none') }}</p> }
-                <h3 style="margin-top: 10px">{{ i18n.t('g.actions') }}</h3>
-                <div class="g-acts">
-                  @if (l['status'] === 'under_review' && can('recommend_loans')) {
-                    <button type="button" class="btn-primary is-success ph-btn" (click)="recommend(l)" data-testid="g-l-recommend">{{ i18n.t('g.l.recommend') }}</button>
+
+            <!-- the loan: two label / value pairs to a row -->
+            <div class="table-scroll-container fit-page" data-testid="g-l-details">
+              <table class="grid-table g-grid g-kv">
+                <thead><tr><th colspan="4">{{ i18n.t('g.details') }}</th></tr></thead>
+                <tbody>
+                  @for (row of loanRows(l); track $index) {
+                    <tr>
+                      @for (f of row; track $index) { <th>{{ f[0] }}</th><td class="font-bold" [class]="f[2] || ''">{{ f[1] }}</td> }
+                      @if (row.length === 1) { <th></th><td></td> }
+                    </tr>
                   }
-                  @if (l['status'] === 'recommended' && can('approve_loans')) {
-                    <button type="button" class="btn-primary is-success ph-btn" (click)="approve(l)" data-testid="g-l-approve">{{ i18n.t('g.approve') }}</button>
-                  }
-                  @if ((l['status'] === 'under_review' || l['status'] === 'recommended') && can('approve_loans', 'recommend_loans')) {
-                    <button type="button" class="btn-primary is-danger ph-btn" (click)="reject(l)" data-testid="g-l-reject">{{ i18n.t('g.turn.down') }}</button>
-                  }
-                  @if (l['status'] === 'approved' && can('record_payouts')) {
-                    <button type="button" class="btn-primary is-warn ph-btn" (click)="payOut.set(l)" data-testid="g-l-disburse">{{ i18n.t('g.l.pay.out') }}</button>
-                  }
-                  @if (l['state'] === 'repaid') {
-                    <button type="button" class="btn-primary is-success ph-btn" (click)="printLoanCleared(+l['id'])" data-testid="g-l-cleared">{{ i18n.t('g.r.cleared.print') }}</button>
-                  }
-                </div>
-              </section>
+                </tbody>
+              </table>
             </div>
+
+            <!-- the guarantors -->
+            <div class="table-scroll-container fit-page" data-testid="g-l-guarantors">
+              <table class="grid-table g-grid">
+                <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.l.guarantors') }}</th><th>{{ i18n.t('g.note') }}</th><th>{{ i18n.t('g.status') }}</th></tr></thead>
+                <tbody>
+                  @for (g of l['guarantors'] ?? []; track g['id']) {
+                    <tr>
+                      <td class="no-col">{{ $index + 1 }}</td>
+                      <td class="font-bold">{{ g['name'] }}</td>
+                      <td class="g-long" [title]="g['note'] || '—'">{{ g['note'] || '—' }}</td>
+                      <td><span class="ph-badge" [class]="tone(g['status'] === 'accepted' ? 'approved' : g['status'])">{{ status(g['status']) }}</span></td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="4" class="ph-muted">{{ i18n.t('g.none') }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <!-- the instalments: what each one is (principal, interest, its total), what was paid, what is left, and where it stands -->
             @let sched = l['position']?.['instalments'] ?? l['preview']?.['instalments'] ?? [];
             @if (sched.length) {
-              <div class="ph-card">
-                <h3>{{ l['position'] ? i18n.t('g.l.schedule') : i18n.t('g.l.preview') }}</h3>
-                <div class="g-table">
-                  <div class="g-tr g-th"><span>#</span><span>{{ i18n.t('g.l.due') }}</span><span>{{ i18n.t('g.l.principal') }}</span><span>{{ i18n.t('g.l.interest') }}</span><span>{{ i18n.t('g.paid') }}</span><span>{{ i18n.t('g.l.left') }}</span></div>
-                  @for (i of sched; track i['number']) {
-                    <div class="g-tr"><span>{{ i['number'] }}</span><span>{{ day(i['due_date']) }}</span><span>{{ tsh(i['principal_due']) }}</span><span>{{ tsh(i['interest_due']) }}</span>
-                      <span>{{ tsh(i['paid'] ?? 0) }}</span><span [class]="i['state'] === 'overdue' ? 'ph-bad' : i['state'] === 'paid' ? 'ph-good' : ''">{{ i['left'] !== undefined ? tsh(i['left']) : '—' }}</span></div>
-                  }
-                </div>
-                @if (l['preview']; as pv) { <p class="ph-muted">{{ i18n.t('g.l.total', tsh(pv['total']), tsh(pv['total_interest'])) }}</p> }
+              <div class="table-scroll-container fit-page" data-testid="g-l-schedule">
+                <table class="grid-table g-grid">
+                  <thead>
+                    <tr><th colspan="8">{{ l['position'] ? i18n.t('g.l.schedule') : i18n.t('g.l.preview') }}</th></tr>
+                    <tr>
+                      <th class="no-col">#</th>
+                      <th>{{ i18n.t('g.l.due') }}</th>
+                      <th class="text-right">{{ i18n.t('g.l.principal') }}</th>
+                      <th class="text-right">{{ i18n.t('g.l.interest') }}</th>
+                      <th class="text-right">{{ i18n.t('g.l.inst.total') }}</th>
+                      <th class="text-right">{{ i18n.t('g.paid') }}</th>
+                      <th class="text-right">{{ i18n.t('g.l.left') }}</th>
+                      <th>{{ i18n.t('g.status') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (i of sched; track i['number']) {
+                      @let due = n(i['principal_due']) + n(i['interest_due']);
+                      @let st = instState(i, !!l['position']);
+                      <tr [attr.data-testid]="'g-l-inst-' + i['number']">
+                        <td class="no-col"><span class="ph-badge">#{{ i['number'] }}</span></td>
+                        <td>{{ day(i['due_date']) }}</td>
+                        <td class="text-right">{{ tsh(n(i['principal_due'])) }}</td>
+                        <td class="text-right">{{ tsh(n(i['interest_due'])) }}</td>
+                        <td class="text-right font-bold">{{ tsh(due) }}</td>
+                        <td class="text-right">{{ tsh(n(i['paid'])) }}</td>
+                        <td class="text-right" [class.ph-bad]="st === 'overdue'">{{ tsh(i['left'] !== undefined ? n(i['left']) : due) }}</td>
+                        <td><span class="ph-badge" [class]="st === 'paid' ? 'ph-good' : st === 'overdue' ? 'ph-bad' : ''">{{ i18n.t('g.l.st.' + st) }}</span></td>
+                      </tr>
+                    }
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td></td><td>{{ i18n.t('g.total') }}</td>
+                      <td class="text-right">{{ tsh(sum(sched, 'principal_due')) }}</td>
+                      <td class="text-right">{{ tsh(sum(sched, 'interest_due')) }}</td>
+                      <td class="text-right">{{ tsh(sum(sched, 'principal_due') + sum(sched, 'interest_due')) }}</td>
+                      <td class="text-right">{{ tsh(sum(sched, 'paid')) }}</td>
+                      <td class="text-right">{{ tsh(sumLeft(sched)) }}</td>
+                      <td>{{ i18n.t('g.l.paid.of', paidCount(sched), sched.length) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
             }
           </div>
@@ -202,6 +243,11 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
   styles: [
     `
       .g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+      .g-file { display: grid; gap: 10px; }
+      .g-file .g-acts { margin-top: 0; }
+      table.g-kv th { width: 18%; text-align: left; font-weight: 600; white-space: nowrap; padding-left: 12px !important; }
+      table.g-kv thead th { width: auto; font-weight: 900; }
+      table.g-kv td { white-space: normal !important; }
       .g-table { display: grid; gap: 2px; margin-top: 6px; font-size: 13px; overflow-x: auto; }
       .g-tr { display: grid; grid-template-columns: 40px repeat(5, minmax(90px, 1fr)); gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
       .g-th { font-weight: 900; opacity: 0.8; }
@@ -272,6 +318,53 @@ export class GLoansPage extends GBase implements OnInit {
       case 'reject': void this.reject(l); break;
       case 'payout': this.payOut.set(l); break;
     }
+  }
+
+  /** The loan's facts as [label, value, class] pairs, two to a table row. */
+  protected loanRows(l: Row): [string, string, string?][][] {
+    const p: Row | null = l['position'] ?? null;
+    const f: [string, string, string?][] = [
+      [this.i18n.t('g.status'), this.status(l['state'] || l['status']), this.tone(l['state'] || l['status'])],
+      [this.i18n.t('g.member'), [l['member_name'], l['member_number']].filter(Boolean).join(' · ')],
+      [this.i18n.t('g.l.asked'), this.tsh(this.n(l['amount_requested']))],
+    ];
+    if (l['amount_approved'] !== null && l['amount_approved'] !== undefined) f.push([this.i18n.t('g.l.approved'), this.tsh(this.n(l['amount_approved'])), 'ph-good']);
+    if (l['ceiling'] !== null && l['ceiling'] !== undefined) f.push([this.i18n.t('g.l.ceiling'), this.tsh(this.n(l['ceiling']))]);
+    if (p) {
+      f.push([this.i18n.t('g.l.owed'), this.tsh(this.n(p['outstanding'])), 'ph-accent']);
+      f.push([this.i18n.t('g.loans.arrears'), this.tsh(this.n(p['arrears'])), this.n(p['arrears']) > 0 ? 'ph-bad' : '']);
+      if (p['next']) f.push([this.i18n.t('g.l.next'), `${this.day(p['next']['due_date'])} · ${this.tsh(this.n(p['next']['amount']))}`]);
+    }
+    f.push([this.i18n.t('g.l.purpose'), l['purpose'] || '—']);
+    f.push([this.i18n.t('g.l.months'), String(l['term_months'] ?? '—')]);
+    f.push([this.i18n.t('g.l.rate'), `${l['interest_rate']}% · ${l['interest_method'] ? this.i18n.t('g.l.method.' + l['interest_method']) : '—'}`]);
+    f.push([this.i18n.t('g.l.repay'), this.i18n.t('g.repay.' + (l['repayment_every'] || 'monthly'))]);
+    if (l['disbursed_on']) f.push([this.i18n.t('g.l.paid.out'), this.day(l['disbursed_on'])]);
+    const rec = this.recommendation(l);
+    if (rec) f.push([this.i18n.t('g.l.recommendation'), rec]);
+    if (l['reject_reason']) f.push([this.i18n.t('g.reason'), l['reject_reason'], 'ph-bad']);
+    const rows: [string, string, string?][][] = [];
+    for (let i = 0; i < f.length; i += 2) rows.push(f.slice(i, i + 2));
+    return rows;
+  }
+
+  /** Where an instalment stands: paid, overdue or due; before the payout every one is still to come. */
+  protected instState(i: Row, running: boolean): string {
+    if (!running) return 'upcoming';
+    return i['state'] === 'paid' ? 'paid' : i['state'] === 'overdue' ? 'overdue' : 'due';
+  }
+
+  protected sum(rows: Row[], key: string): number {
+    return rows.reduce((t, r) => t + this.n(r[key]), 0);
+  }
+
+  /** What is left over all instalments (before the payout, all of it). */
+  protected sumLeft(rows: Row[]): number {
+    return rows.reduce((t, r) => t + (r['left'] !== undefined ? this.n(r['left']) : this.n(r['principal_due']) + this.n(r['interest_due'])), 0);
+  }
+
+  protected paidCount(rows: Row[]): number {
+    return rows.filter((r) => r['state'] === 'paid').length;
   }
 
   protected recommendation(l: Row): string {

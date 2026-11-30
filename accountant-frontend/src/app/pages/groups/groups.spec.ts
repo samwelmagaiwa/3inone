@@ -8,6 +8,7 @@ import { allowedPages, homePath } from '../../core/nav';
 import { TRANSLATIONS } from '../../core/translations';
 import { byTestId, configure, settle, text, toasts } from '../../testing';
 import { GDashboardPage, G_WAITING } from './dashboard';
+import { GLoansPage } from './loans';
 import { GMeetingsPage } from './meetings';
 import { GMembersPage } from './members';
 import { GPaymentsPage } from './payments';
@@ -673,5 +674,39 @@ describe('Groups reports: figures pinned on top and grid-line tables (like My ac
     (byTestId(el, 'g-r-tab-statement') as HTMLButtonElement).click();
     await settle(fixture);
     expect(text(byTestId(el, 'g-r-statement')!)).toContain('Choose a member');
+  });
+});
+
+describe('Groups loan window: grid-line tables and a full schedule (each instalment total and status)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('shows the schedule if paid out today with each total, what is left, the status and a total row', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GLoansPage);
+    fixture.detectChanges();
+    h.http.match(() => true).forEach((r) => r.flush({ data: { loans: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const comp = fixture.componentInstance as unknown as { open(id: number): Promise<void> };
+    const opening = comp.open(7);
+    const instalments = ['2026-12-30', '2027-01-30', '2027-02-28', '2027-03-30', '2027-04-30'].map((d, i) => ({ number: i + 1, due_date: d, principal_due: 60000, interest_due: 6000 }));
+    h.http.expectOne(`${API}/loans/7`).flush({ data: { loan: {
+      id: 7, reference: 'LN-A15DXF', member_name: 'Upendo Isaya Mchome', status: 'approved', state: 'approved', amount_requested: 300000, amount_approved: 300000,
+      purpose: 'Vifaa vya ofisi', term_months: 5, interest_rate: 2, interest_method: 'flat', repayment_every: 'monthly', guarantors: [{ id: 1, name: 'Juma Hamisi Mrema', status: 'accepted', note: 'Namjua vizuri' }],
+      position: null, preview: { instalments, total: 330000, total_interest: 30000 },
+    } } });
+    await opening;
+    await settle(fixture);
+
+    for (const id of ['g-l-details', 'g-l-guarantors', 'g-l-schedule']) expect(byTestId(el, id)!.querySelector('table.grid-table'), id).not.toBeNull();
+    const first = text(byTestId(el, 'g-l-inst-1')!);
+    expect(first).toContain('66,000'); // 60,000 + 6,000
+    expect(first).toContain('To come');
+    const foot = text(byTestId(el, 'g-l-schedule')!.querySelector('tfoot') as HTMLElement);
+    expect(foot).toContain('300,000');
+    expect(foot).toContain('30,000');
+    expect(foot).toContain('330,000');
+    expect(foot).toContain('0 of 5 paid');
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
   });
 });
