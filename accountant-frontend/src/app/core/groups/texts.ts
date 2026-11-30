@@ -870,6 +870,8 @@ export const G_TEXTS: Record<string, [sw: string, en: string]> = {
   'g.s.tab.methods': ['Njia za malipo', 'Payment methods'],
   'g.s.tab.offices': ['Uongozi', 'Offices'],
   'g.s.tab.rights': ['Vyeo na ruhusa', 'Roles & permissions'],
+  'g.rel': ['Uhusiano', 'Relationship'],
+  'g.when': ['Lini', 'When'],
   'g.r2.give': ['Mpe mwanachama wadhifa', 'Give a member an office'],
   'g.r2.change': ['Badili wadhifa', 'Change office'],
   'g.r2.remove': ['Ondoa wadhifa', 'Remove office'],

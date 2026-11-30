@@ -167,86 +167,104 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
       <div slot="body">
         @if (file(); as fl) {
           @let m = fl['member'];
-          <div class="ph-page" style="gap: 10px">
-            <div class="ph-tiles">
-              <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.status') }}</span><b [class]="tone(m['status'])">{{ status(m['status']) }}</b></div>
-              <div class="ph-tile"><span class="ph-muted">{{ i18n.t('g.number') }}</span><b>{{ m['member_number'] || m['application_ref'] || '—' }}</b></div>
-              @for (b of balances(fl); track b[0]) {
-                <div class="ph-tile"><span class="ph-muted">{{ cat(b[0]) }}</span><b>{{ tsh(b[1]) }}</b></div>
+          <div class="g-file" data-testid="g-m-file">
+            <!-- what may be done with this member: one row of buttons -->
+            <div class="g-acts" data-testid="g-m-actions">
+              @if (can('manage_members')) {
+                <button type="button" class="btn-outline ph-btn" (click)="openEdit(m)" data-testid="g-m-edit">{{ i18n.t('g.m.edit') }}</button>
+              }
+              @if (can('approve_members')) {
+                @for (a of movesFor(m['status']); track a) {
+                  <button type="button" class="btn-primary ph-btn" [class.is-success]="a === 'approve' || a === 'reinstate'" [class.is-danger]="a !== 'approve' && a !== 'reinstate'"
+                    (click)="move(m, a)" [attr.data-testid]="'g-m-move-' + a">{{ i18n.t('g.move.' + a) }}</button>
+                }
+              }
+              @if (can('manage_members') && (m['status'] === 'active' || m['status'] === 'suspended')) {
+                <button type="button" class="btn-primary is-info ph-btn" (click)="signIn(m)" data-testid="g-m-signin">{{ m['has_sign_in'] ? i18n.t('g.signin.reset') : i18n.t('g.signin.give') }}</button>
+              }
+              @if (can('manage_members')) {
+                <button type="button" class="btn-outline ph-btn" (click)="addDependant(m)" data-testid="g-m-dep-add">+ {{ i18n.t('g.dependants') }}</button>
               }
             </div>
-            <div class="ph-card ph-joined ph-cols">
-              <section class="ph-sec">
-                <h3>{{ i18n.t('g.details') }}</h3>
-                <div class="ph-line"><span>{{ i18n.t('g.f.phone') }}</span><b>{{ m['phone'] }}</b></div>
-                @if (m['alt_phone']) { <div class="ph-line"><span>{{ i18n.t('g.f.alt_phone') }}</span><b>{{ m['alt_phone'] }}</b></div> }
-                @if (m['email']) { <div class="ph-line"><span>{{ i18n.t('g.f.email') }}</span><b>{{ m['email'] }}</b></div> }
-                @if (m['nida'] || m['nida_masked']) { <div class="ph-line"><span>{{ i18n.t('g.f.nida') }}</span><b>{{ m['nida'] || m['nida_masked'] }}</b></div> }
-                @if (m['date_of_birth']) { <div class="ph-line"><span>{{ i18n.t('g.f.date_of_birth') }}</span><b>{{ day(m['date_of_birth']) }}</b></div> }
-                @if (m['gender']) { <div class="ph-line"><span>{{ i18n.t('g.f.gender') }}</span><b>{{ i18n.t('g.' + m['gender']) }}</b></div> }
-                @if (m['occupation']) { <div class="ph-line"><span>{{ i18n.t('g.f.occupation') }}</span><b>{{ m['occupation'] }}</b></div> }
-                @if (place(m)) { <div class="ph-line"><span>{{ i18n.t('g.place') }}</span><b>{{ place(m) }}</b></div> }
-                @if (m['joined_on']) { <div class="ph-line"><span>{{ i18n.t('g.f.joined_on') }}</span><b>{{ day(m['joined_on']) }}</b></div> }
-                @if (m['referrer_name']) { <div class="ph-line"><span>{{ i18n.t('g.referrer') }}</span><b>{{ m['referrer_name'] }}</b></div> }
-                <div class="ph-line"><span>{{ i18n.t('g.office') }}</span><b>{{ office(m['office']) }}</b></div>
-                <div class="ph-line"><span>{{ i18n.t('g.signin') }}</span><b [class.ph-good]="m['has_sign_in']">{{ m['has_sign_in'] ? i18n.t('g.yes') : i18n.t('g.no') }}</b></div>
-                @if (m['status_reason']) { <div class="ph-line"><span>{{ i18n.t('g.reason') }}</span><b>{{ m['status_reason'] }}</b></div> }
-              </section>
-              <section class="ph-sec">
-                <h3>{{ i18n.t('g.actions') }}</h3>
-                @if ((fl['approval_blockers'] ?? []).length) {
-                  <p class="ph-warn" style="font-size: 13px">{{ i18n.t('g.m.blocked') }}</p>
-                  @for (x of fl['approval_blockers']; track $index) { <p class="ph-muted">• {{ x['message'] ?? x }}</p> }
-                }
-                <div class="g-acts">
-                  @if (can('manage_members')) {
-                    <button type="button" class="btn-outline ph-btn" (click)="openEdit(m)" data-testid="g-m-edit">{{ i18n.t('g.m.edit') }}</button>
+            @if ((fl['approval_blockers'] ?? []).length) {
+              <p class="ph-warn" style="font-size: 13px; margin: 0">{{ i18n.t('g.m.blocked') }} @for (x of fl['approval_blockers']; track $index) { <span class="ph-muted">· {{ x['message'] ?? x }}</span> }</p>
+            }
+            @if (password(); as pw) {
+              <div class="table-scroll-container fit-page" data-testid="g-m-password">
+                <table class="grid-table g-grid g-kv">
+                  <tbody>
+                    <tr><td colspan="2" class="ph-muted">{{ i18n.t('g.signin.once') }}</td></tr>
+                    <tr><th>{{ i18n.t('g.signin.login') }}</th><td class="font-bold">{{ pw['login'] }}</td></tr>
+                    <tr><th>{{ i18n.t('g.signin.password') }}</th><td class="font-bold ph-accent">{{ pw['temporary_password'] }}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            }
+
+            <!-- the member's details: two label / value pairs to a row -->
+            <div class="table-scroll-container fit-page" data-testid="g-m-details">
+              <table class="grid-table g-grid g-kv">
+                <thead><tr><th colspan="4">{{ i18n.t('g.details') }}</th></tr></thead>
+                <tbody>
+                  @for (row of factRows(fl); track $index) {
+                    <tr>
+                      @for (f of row; track $index) {
+                        <th>{{ f[0] }}</th><td class="font-bold" [class]="f[2] || ''">{{ f[1] }}</td>
+                      }
+                      @if (row.length === 1) { <th></th><td></td> }
+                    </tr>
                   }
-                  @if (can('approve_members')) {
-                    @for (a of movesFor(m['status']); track a) {
-                      <button type="button" class="btn-primary ph-btn" [class.is-success]="a === 'approve' || a === 'reinstate'" [class.is-danger]="a !== 'approve' && a !== 'reinstate'"
-                        (click)="move(m, a)" [attr.data-testid]="'g-m-move-' + a">{{ i18n.t('g.move.' + a) }}</button>
-                    }
+                </tbody>
+              </table>
+            </div>
+            @if (can('manage_offices') && m['status'] === 'active') {
+              <p class="ph-muted" style="margin: 0" data-testid="g-m-roles-where">{{ i18n.t('g.r2.where') }} <a routerLink="/groups/settings" [queryParams]="{ tab: 'rights' }" class="link-btn">{{ i18n.t('g.s.tab.rights') }}</a></p>
+            }
+
+            <!-- dependants -->
+            @if (depOpen()) {
+              <div class="g-acts">
+                <input class="modal-input" style="flex: 2; min-width: 180px" [(ngModel)]="dep['name']" name="dn" [placeholder]="i18n.t('g.f.full_name')" />
+                <select class="modal-input" style="flex: 1; min-width: 120px" [(ngModel)]="dep['relationship']" name="dr">
+                  @for (r of relationships; track r) { <option [value]="r">{{ i18n.t('g.rel.' + r) }}</option> }
+                </select>
+                <input class="modal-input" style="flex: 1; min-width: 130px" [(ngModel)]="dep['phone']" name="dp" [placeholder]="i18n.t('g.f.phone')" />
+                <button type="button" class="btn-primary is-success ph-btn" (click)="saveDependant(m)">{{ i18n.t('g.save') }}</button>
+              </div>
+            }
+            <div class="table-scroll-container fit-page" data-testid="g-m-deps">
+              <table class="grid-table g-grid">
+                <thead>
+                  <tr><th class="no-col">#</th><th>{{ i18n.t('g.dependants') }}</th><th>{{ i18n.t('g.rel') }}</th><th>{{ i18n.t('g.f.phone') }}</th><th class="text-right">{{ i18n.t('g.actions') }}</th></tr>
+                </thead>
+                <tbody>
+                  @for (x of fl['dependants'] ?? []; track x['id']) {
+                    <tr>
+                      <td class="no-col">{{ $index + 1 }}</td>
+                      <td class="font-bold">{{ x['name'] }}</td>
+                      <td>{{ i18n.t('g.rel.' + x['relationship']) }}</td>
+                      <td>{{ x['phone'] || '—' }}</td>
+                      <td class="text-right">@if (can('manage_members')) { <button type="button" class="link-btn danger" (click)="removeDependant(m, x)">{{ i18n.t('common.delete') }}</button> } @else { — }</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="5" class="ph-muted">{{ i18n.t('g.none') }}</td></tr>
                   }
-                  @if (can('manage_members') && (m['status'] === 'active' || m['status'] === 'suspended')) {
-                    <button type="button" class="btn-primary is-info ph-btn" (click)="signIn(m)" data-testid="g-m-signin">{{ m['has_sign_in'] ? i18n.t('g.signin.reset') : i18n.t('g.signin.give') }}</button>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- what happened to this membership -->
+            <div class="table-scroll-container fit-page" data-testid="g-m-history">
+              <table class="grid-table g-grid">
+                <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.history') }}</th><th>{{ i18n.t('g.when') }}</th></tr></thead>
+                <tbody>
+                  @for (e of (fl['events'] ?? []).slice(0, 12); track $index) {
+                    <tr><td class="no-col">{{ $index + 1 }}</td><td class="g-long" [title]="eventText(e)">{{ eventText(e) }}</td><td>{{ when(e['created_at']) }}</td></tr>
+                  } @empty {
+                    <tr><td colspan="3" class="ph-muted">{{ i18n.t('g.none') }}</td></tr>
                   }
-                </div>
-                @if (can('manage_offices') && m['status'] === 'active') {
-                  <p class="ph-muted" style="margin-top: 10px" data-testid="g-m-roles-where">{{ i18n.t('g.r2.where') }} <a routerLink="/groups/settings" [queryParams]="{ tab: 'rights' }" class="link-btn">{{ i18n.t('g.s.tab.rights') }}</a></p>
-                }
-                @if (password(); as pw) {
-                  <div class="ph-card" style="margin-top: 10px" data-testid="g-m-password">
-                    <p class="ph-muted">{{ i18n.t('g.signin.once') }}</p>
-                    <div class="ph-line"><span>{{ i18n.t('g.signin.login') }}</span><b>{{ pw['login'] }}</b></div>
-                    <div class="ph-line"><span>{{ i18n.t('g.signin.password') }}</span><b class="ph-accent">{{ pw['temporary_password'] }}</b></div>
-                  </div>
-                }
-              </section>
-              <section class="ph-sec">
-                <div class="ph-row"><h3>{{ i18n.t('g.dependants') }}</h3>
-                  @if (can('manage_members')) { <button type="button" class="btn-outline ph-btn" (click)="addDependant(m)" data-testid="g-m-dep-add">{{ i18n.t('g.add') }}</button> }</div>
-                @if (depOpen()) {
-                  <div class="ph-row" style="flex-wrap: wrap; gap: 6px; margin: 6px 0">
-                    <input class="modal-input" style="flex: 2" [(ngModel)]="dep['name']" name="dn" [placeholder]="i18n.t('g.f.full_name')" />
-                    <select class="modal-input" style="flex: 1" [(ngModel)]="dep['relationship']" name="dr">
-                      @for (r of relationships; track r) { <option [value]="r">{{ i18n.t('g.rel.' + r) }}</option> }
-                    </select>
-                    <input class="modal-input" style="flex: 1" [(ngModel)]="dep['phone']" name="dp" [placeholder]="i18n.t('g.f.phone')" />
-                    <button type="button" class="btn-primary is-success ph-btn" (click)="saveDependant(m)">{{ i18n.t('g.save') }}</button>
-                  </div>
-                }
-                @for (x of fl['dependants'] ?? []; track x['id']) {
-                  <div class="ph-line"><span>{{ x['name'] }} <span class="ph-muted">· {{ i18n.t('g.rel.' + x['relationship']) }}</span></span>
-                    @if (can('manage_members')) { <button type="button" class="link-btn danger" (click)="removeDependant(m, x)">{{ i18n.t('common.delete') }}</button> }</div>
-                } @empty { <p class="ph-muted">{{ i18n.t('g.none') }}</p> }
-              </section>
-              <section class="ph-sec">
-                <h3>{{ i18n.t('g.history') }}</h3>
-                @for (e of (fl['events'] ?? []).slice(0, 12); track $index) {
-                  <div class="ph-line"><span>{{ eventText(e) }}</span><b class="ph-muted">{{ when(e['created_at']) }}</b></div>
-                } @empty { <p class="ph-muted">{{ i18n.t('g.none') }}</p> }
-              </section>
+                </tbody>
+              </table>
             </div>
           </div>
         }
@@ -257,6 +275,11 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
     </app-modal-dialog>
   `,
   styles: [`.g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .g-file { display: grid; gap: 10px; }
+    .g-file .g-acts { margin-top: 0; }
+    table.g-kv th { width: 18%; text-align: left; font-weight: 600; white-space: nowrap; }
+    table.g-kv thead th { width: auto; font-weight: 900; }
+    table.g-kv td { white-space: normal !important; }
     tr.g-perm-area td { background: rgba(32, 184, 206, 0.22) !important; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; }
     .g-perm-box { width: 18px; height: 18px; accent-color: #20b8ce; }`],
 })
@@ -503,6 +526,35 @@ export class GMembersPage extends GBase implements OnInit {
       this.showFile(fl);
       await this.load(this.page());
     }
+  }
+
+  /** The file's facts as [label, value, class] pairs: status, number and money first, then the person; two to a table row. */
+  protected factRows(fl: Row): [string, string, string?][][] {
+    const m: Row = fl['member'] ?? {};
+    const f: [string, string, string?][] = [
+      [this.i18n.t('g.status'), this.status(m['status']), this.tone(m['status'])],
+      [this.i18n.t('g.number'), m['member_number'] || m['application_ref'] || '—'],
+      ...this.balances(fl).map(([k, v]) => [this.cat(k), this.tsh(v)] as [string, string]),
+      [this.i18n.t('g.f.phone'), m['phone'] || '—'],
+    ];
+    const add = (label: string, value: unknown, cls?: string) => {
+      if (value !== null && value !== undefined && value !== '') f.push([label, String(value), cls]);
+    };
+    add(this.i18n.t('g.f.alt_phone'), m['alt_phone']);
+    add(this.i18n.t('g.f.email'), m['email']);
+    add(this.i18n.t('g.f.nida'), m['nida'] || (m['nida_masked'] ? m['nida_masked'] : ''));
+    add(this.i18n.t('g.f.date_of_birth'), m['date_of_birth'] ? this.day(m['date_of_birth']) : '');
+    add(this.i18n.t('g.f.gender'), m['gender'] ? this.i18n.t('g.' + m['gender']) : '');
+    add(this.i18n.t('g.f.occupation'), m['occupation']);
+    add(this.i18n.t('g.place'), this.place(m));
+    add(this.i18n.t('g.f.joined_on'), m['joined_on'] ? this.day(m['joined_on']) : '');
+    add(this.i18n.t('g.referrer'), m['referrer_name']);
+    add(this.i18n.t('g.office'), this.office(m['office']));
+    add(this.i18n.t('g.signin'), m['has_sign_in'] ? this.i18n.t('g.yes') : this.i18n.t('g.no'), m['has_sign_in'] ? 'ph-good' : '');
+    add(this.i18n.t('g.reason'), m['status_reason']);
+    const rows: [string, string, string?][][] = [];
+    for (let i = 0; i < f.length; i += 2) rows.push(f.slice(i, i + 2));
+    return rows;
   }
 
   protected async signIn(m: Row): Promise<void> {

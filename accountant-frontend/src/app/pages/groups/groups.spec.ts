@@ -530,6 +530,10 @@ describe('Groups: roles and permissions live in Settings (one table, yes/no befo
     expect(byTestId(el, 'g-m-office')).toBeNull();
     expect(byTestId(el, 'g-m-perms')).toBeNull();
     expect(text(byTestId(el, 'g-m-roles-where')!)).toContain('Roles & permissions');
+    // the file is grid-line tables: details (two pairs to a row), dependants and history
+    for (const id of ['g-m-details', 'g-m-deps', 'g-m-history']) expect(byTestId(el, id)!.querySelector('table.grid-table'), id).not.toBeNull();
+    expect(text(byTestId(el, 'g-m-details')!)).toContain('UWM-0005');
+    expect(text(byTestId(el, 'g-m-details')!)).toContain('Secretary');
     h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
   });
 });
