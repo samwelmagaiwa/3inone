@@ -113,7 +113,7 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
                 <tbody>
                   @for (row of loanRows(l); track $index) {
                     <tr>
-                      @for (f of row; track $index) { <th>{{ f[0] }}</th><td class="font-bold" [class]="f[2] || ''">{{ f[1] }}</td> }
+                      @for (f of row; track $index) { <th>{{ f[0] }}</th><td class="font-bold">@if (f[2]) { <span [class]="f[2]">{{ f[1] }}</span> } @else { {{ f[1] }} }</td> }
                       @if (row.length === 1) { <th></th><td></td> }
                     </tr>
                   }
@@ -324,7 +324,7 @@ export class GLoansPage extends GBase implements OnInit {
   protected loanRows(l: Row): [string, string, string?][][] {
     const p: Row | null = l['position'] ?? null;
     const f: [string, string, string?][] = [
-      [this.i18n.t('g.status'), this.status(l['state'] || l['status']), this.tone(l['state'] || l['status'])],
+      [this.i18n.t('g.status'), this.status(l['state'] || l['status']), 'ph-badge ' + this.tone(l['state'] || l['status'])],
       [this.i18n.t('g.member'), [l['member_name'], l['member_number']].filter(Boolean).join(' · ')],
       [this.i18n.t('g.l.asked'), this.tsh(this.n(l['amount_requested']))],
     ];

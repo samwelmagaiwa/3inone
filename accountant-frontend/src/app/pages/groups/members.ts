@@ -150,7 +150,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
                   @for (row of factRows(fl); track $index) {
                     <tr>
                       @for (f of row; track $index) {
-                        <th>{{ f[0] }}</th><td class="font-bold" [class]="f[2] || ''">{{ f[1] }}</td>
+                        <th>{{ f[0] }}</th><td class="font-bold">@if (f[2]) { <span [class]="f[2]">{{ f[1] }}</span> } @else { {{ f[1] }} }</td>
                       }
                       @if (row.length === 1) { <th></th><td></td> }
                     </tr>
@@ -534,7 +534,7 @@ export class GMembersPage extends GBase implements OnInit {
   protected factRows(fl: Row): [string, string, string?][][] {
     const m: Row = fl['member'] ?? {};
     const f: [string, string, string?][] = [
-      [this.i18n.t('g.status'), this.status(m['status']), this.tone(m['status'])],
+      [this.i18n.t('g.status'), this.status(m['status']), 'ph-badge ' + this.tone(m['status'])],
       [this.i18n.t('g.number'), m['member_number'] || m['application_ref'] || '—'],
       ...this.balances(fl).map(([k, v]) => [this.cat(k), this.tsh(v)] as [string, string]),
       [this.i18n.t('g.f.phone'), m['phone'] || '—'],

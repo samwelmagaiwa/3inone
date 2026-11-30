@@ -699,6 +699,10 @@ describe('Groups loan window: grid-line tables and a full schedule (each instalm
     await settle(fixture);
 
     for (const id of ['g-l-details', 'g-l-guarantors', 'g-l-schedule']) expect(byTestId(el, id)!.querySelector('table.grid-table'), id).not.toBeNull();
+    // the status is a coloured badge (approved = green) and the approved amount is green too, inside the cell where the table cannot whiten it
+    const approved = byTestId(el, 'g-l-details')!.querySelector('span.ph-badge.ph-good') as HTMLElement;
+    expect(text(approved)).toBe('Approved');
+    expect(byTestId(el, 'g-l-details')!.querySelectorAll('td > span.ph-good').length).toBeGreaterThanOrEqual(2);
     const first = text(byTestId(el, 'g-l-inst-1')!);
     expect(first).toContain('66,000'); // 60,000 + 6,000
     expect(first).toContain('To come');
