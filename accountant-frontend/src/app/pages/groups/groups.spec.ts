@@ -837,3 +837,42 @@ describe('Groups My account: a member pays, applies for a loan and votes on the 
   });
 });
 
+describe('Groups settings: the payment methods are chosen in Values (M-Koba among them)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('ticks M-Koba, asks for its number and name, and saves the methods with the reason after a yes', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GSettingsPage);
+    fixture.detectChanges();
+    h.http.expectOne(`${API}/settings`).flush({ data: { settings: { payment_instructions: 'Lipa kwa M-Pesa' }, keys: { payment_instructions: { type: 'text' } }, history: [] } });
+    h.http.expectOne(`${API}/payment-methods`).flush({ data: { configured: true, can_manage: true, methods: [{ method: 'cash' }] } });
+    await settle(fixture);
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(byTestId(el, 'g-s-tab-methods')).toBeNull(); // no separate tab any more
+    expect(byTestId(el, 'g-s-methods')).not.toBeNull();
+    expect((byTestId(el, 'g-pm-on-cash') as HTMLInputElement).checked).toBe(true);
+    expect(byTestId(el, 'g-pm-mkoba')).not.toBeNull();
+
+    (byTestId(el, 'g-pm-on-mkoba') as HTMLInputElement).click();
+    await settle(fixture);
+    type(el, '[data-testid=g-s-reason]', 'Uamuzi wa kikao');
+    await settle(fixture);
+    (byTestId(el, 'g-s-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone((r) => r.url === `${API}/payment-methods` && r.method === 'PUT'); // M-Koba needs its number and name
+
+    type(el, '[data-testid=g-pm-no-mkoba]', '0754100200');
+    type(el, '[data-testid=g-pm-name-mkoba]', 'UWM M-Koba');
+    await settle(fixture);
+    (byTestId(el, 'g-s-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    const put = h.http.expectOne((r) => r.url === `${API}/payment-methods` && r.method === 'PUT');
+    expect(put.request.body).toEqual({ methods: [{ method: 'mkoba', number: '0754100200', account_name: 'UWM M-Koba' }, { method: 'cash' }], reason: 'Uamuzi wa kikao' });
+    put.flush({ data: {} });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { settings: {}, keys: {}, methods: [] } }));
+  });
+});
+

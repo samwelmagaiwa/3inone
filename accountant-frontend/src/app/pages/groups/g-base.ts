@@ -10,7 +10,7 @@ import { MenuItem } from '../../shared/components/row-menu/row-menu';
 import { ToastService } from '../../core/services/toast.service';
 
 /** The ways money moves, as the server knows them. */
-export const G_METHODS = ['cash', 'mpesa', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'other'];
+export const G_METHODS = ['cash', 'mpesa', 'mkoba', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'other'];
 
 /**
  * What every Groups (Vikundi) page shares: the calls, who the person is in the group, the two languages, the yes/no and reason popups,
@@ -107,6 +107,12 @@ export abstract class GBase {
 
   protected can(...rights: string[]): boolean {
     return this.ctx.can(...rights);
+  }
+
+  /** The methods the group takes money by (chosen in Settings); every method until the group has chosen. */
+  protected chosenMethods(): string[] {
+    const chosen = ((this.ctx.me()?.['payment_methods'] as Row[] | undefined) ?? []).map((m) => String(m['method']));
+    return chosen.length ? chosen : this.methods.filter((m) => m !== 'other');
   }
 
   /** A leader without the right to record payments presses Record: who records, how to be given the right, and where old totals go. */

@@ -12,10 +12,10 @@ String tsh(final num amount) => salon.tsh(amount);
 
 /// How a payment was made: "M-Pesa", "Taslimu" / "Cash".
 String methodLabel({required final bool sw, required final String method}) =>
-    method == 'other' ? (sw ? 'Njia nyingine' : 'Other') : salon.channelLabel(sw: sw, channel: method);
+    method == 'other' ? (sw ? 'Njia nyingine' : 'Other') : method == 'mkoba' ? 'M-Koba' : salon.channelLabel(sw: sw, channel: method);
 
 /// The ways a payment can be made, in the order they are offered.
-const List<String> paymentMethods = <String>['cash', 'mpesa', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'other'];
+const List<String> paymentMethods = <String>['cash', 'mpesa', 'mkoba', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'other'];
 
 /// "2026-11-22" (or a full time) -> "22/11/2026".
 String dateLabel(final String? iso) {

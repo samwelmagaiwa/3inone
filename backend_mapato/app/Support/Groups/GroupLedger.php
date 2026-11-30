@@ -49,7 +49,7 @@ final class GroupLedger
     public const OUT_CATEGORIES = ['expense', 'loan_disbursement', 'welfare'];
 
     /** How a payment can be made (the same words the rest of the app uses). */
-    public const METHODS = ['cash', 'mpesa', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'other'];
+    public const METHODS = ['cash', 'mpesa', 'mkoba', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'other'];
 
     /**
      * The group's cash as the verified books say it: everything in minus everything out, leaving out what brings no cash (a dividend, and

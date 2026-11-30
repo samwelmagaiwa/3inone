@@ -181,4 +181,16 @@ class GroupsPaymentMethodsTest extends TestCase
         $this->assertArrayNotHasKey('month', $this->api($this->people['asha'], 'GET', '/payment-methods')->json('data.methods.0'));
         $this->assertNotNull($pending->json('data.transaction.id'));
     }
+
+    public function test_m_koba_is_a_method_a_group_can_choose_and_then_members_pay_by_it(): void
+    {
+        $this->assertContains('mkoba', $this->api($this->people['chair'], 'GET', '/payment-methods')->json('data.choices'));
+        $this->api($this->people['chair'], 'PUT', '/payment-methods', ['methods' => [
+            ['method' => 'mkoba', 'number' => '0754100200', 'account_name' => 'UWM M-Koba'], ['method' => 'cash'],
+        ], 'reason' => 'Uamuzi wa kikao'])->assertOk()->assertJsonPath('data.methods.0.method', 'mkoba');
+
+        $this->api($this->people['treasurer'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'savings', 'amount' => 5000, 'method' => 'mkoba', 'external_ref' => 'MK1'])->assertCreated();
+        // a method the group did not choose is refused
+        $this->api($this->people['treasurer'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'savings', 'amount' => 5000, 'method' => 'mpesa', 'external_ref' => 'MP1'])->assertStatus(422);
+    }
 }

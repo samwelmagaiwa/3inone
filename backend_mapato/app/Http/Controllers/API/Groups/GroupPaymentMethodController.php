@@ -52,7 +52,7 @@ class GroupPaymentMethodController extends Controller
     {
         $data = $request->validate([
             'reason' => 'required|string|min:3|max:255',
-            'methods' => 'required|array|min:1|max:6',
+            'methods' => 'required|array|min:1|max:' . count(GroupPaymentMethods::CHOICES),
             'methods.*.method' => ['required', 'distinct', Rule::in(GroupPaymentMethods::CHOICES)],
             'methods.*.number' => ['nullable', 'string', 'max:40', 'regex:/^[0-9A-Za-z+\- ]{3,40}$/'],
             'methods.*.account_name' => 'nullable|string|min:2|max:100',

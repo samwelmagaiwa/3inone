@@ -94,7 +94,7 @@ const CATEGORIES = ['project', 'office', 'meeting', 'transport', 'event', 'other
     <app-modal-dialog [show]="!!paying()" [eyebrow]="paying()?.['payee'] ?? ''" [title]="i18n.t('g.pay')" size="sm" variant="danger" (close)="paying.set(null)">
       <div slot="body" class="ph-page" style="gap: 10px">
         <p><b>{{ tsh(paying()?.['amount_approved'] ?? 0) }}</b> · {{ paying()?.['purpose'] }}</p>
-        <label class="ph-field">{{ i18n.t('g.method') }}<select class="modal-input" [(ngModel)]="payMethod" name="pm">@for (m of methods; track m) { <option [value]="m">{{ method(m) }}</option> }</select></label>
+        <label class="ph-field">{{ i18n.t('g.method') }}<select class="modal-input" [(ngModel)]="payMethod" name="pm">@for (m of chosenMethods(); track m) { <option [value]="m">{{ method(m) }}</option> }</select></label>
         @if (payMethod !== 'cash') { <label class="ph-field">{{ i18n.t('g.ref') }}<input class="modal-input" [(ngModel)]="payRef" name="pr" /></label> }
         <p class="ph-muted">{{ i18n.t('g.p.waits') }}</p>
       </div>

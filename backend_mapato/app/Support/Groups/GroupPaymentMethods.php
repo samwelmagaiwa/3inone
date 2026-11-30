@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\DB;
 final class GroupPaymentMethods
 {
     /** What can be authorised, in the order they are offered. Cash needs no number; the rest do. */
-    public const CHOICES = ['bank_transfer', 'mpesa', 'mixx', 'halopesa', 'airtel_money', 'cash'];
+    // M-Koba: M-Pesa's savings-group account (members pay the group's M-Koba straight from M-Pesa).
+    public const CHOICES = ['bank_transfer', 'mpesa', 'mkoba', 'mixx', 'halopesa', 'airtel_money', 'cash'];
 
     /** @return array<int, object> the authorised methods, in order */
     public static function active(): array

@@ -10,10 +10,11 @@ import { GBase } from './g-base';
 import { MemberPick, PickedMember } from './member-pick';
 import { G_OFFICES } from './members';
 
-type Tab = 'values' | 'methods' | 'offices' | 'rights' | 'codes' | 'logo' | 'log';
+type Tab = 'values' | 'offices' | 'rights' | 'codes' | 'logo' | 'log';
 /** Offices more than one member may hold at a time (the projects committee); every other office has one holder. */
 const SHARED_OFFICES = ['kamati_miradi'];
-const PAY_CHOICES = ['mpesa', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'cash'];
+/** The ways a group can take money, in the order they are offered (M-Koba: M-Pesa's account for savings groups). */
+const PAY_CHOICES = ['mpesa', 'mkoba', 'mixx', 'airtel_money', 'halopesa', 'bank_transfer', 'cash'];
 /** The settings in the order the page shows them. */
 const KEYS = [
   'joining_fee', 'share_amount', 'shares_required_for', 'member_prefix', 'payment_instructions',
@@ -79,9 +80,30 @@ const KEYS = [
                       </label>
                     }
                   }
+                  @if (n === 0) {
+                    <!-- the payment methods the group takes: only those ticked are offered wherever money is recorded -->
+                    <div class="g-cell g-wide" data-testid="g-s-methods">
+                      <span class="g-cell-label">{{ i18n.t('g.s.tab.methods') }} <span class="g-req">*</span></span>
+                      <table class="grid-table g-grid g-pm">
+                        <tbody>
+                          @for (c of payChoices; track c) {
+                            @let r = pm[c];
+                            <tr [attr.data-testid]="'g-pm-' + c">
+                              <td class="no-col"><input type="checkbox" class="g-pm-box" [(ngModel)]="r.on" [name]="'pmo' + c" [disabled]="!canMethods()" [attr.data-testid]="'g-pm-on-' + c" /></td>
+                              <td class="font-bold">{{ method(c) }}</td>
+                              <td>@if (r.on && c !== 'cash') { <input class="modal-input" [(ngModel)]="r.number" [name]="'pmn' + c" [placeholder]="c === 'bank_transfer' ? i18n.t('g.s.account.no') : i18n.t('g.s.number')" [disabled]="!canMethods()" [attr.data-testid]="'g-pm-no-' + c" /> }</td>
+                              <td>@if (r.on && c !== 'cash') { <input class="modal-input" [(ngModel)]="r.account_name" [name]="'pma' + c" [placeholder]="i18n.t('g.s.account.name')" [disabled]="!canMethods()" [attr.data-testid]="'g-pm-name-' + c" /> }</td>
+                              <td>@if (r.on && c === 'bank_transfer') { <input class="modal-input" [(ngModel)]="r.bank_name" [name]="'pmb' + c" [placeholder]="i18n.t('g.s.bank')" [disabled]="!canMethods()" /> }</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                      <span class="g-cell-hint">@if (!methodsConfigured()) { {{ i18n.t('g.s.methods.none') }} } @else { {{ i18n.t('g.s.methods.hint') }} }</span>
+                    </div>
+                  }
                 </div>
               }
-              @if (can('manage_settings')) {
+              @if (can('manage_settings') || canMethods()) {
                 <div class="g-form">
                   <div class="g-form-sub">{{ i18n.t('g.s.save.part') }}</div>
                   <label class="g-cell g-wide"><span class="g-cell-label">{{ i18n.t('g.reason') }} <span class="g-req">*</span></span>
@@ -89,7 +111,7 @@ const KEYS = [
                   <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.s.from') }}</span>
                     <input class="modal-input" type="date" [min]="today()" [(ngModel)]="effective" name="se" /></label>
                   <div class="g-cell g-cell-end">
-                    <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy() || !changed().length" (click)="saveValues()" data-testid="g-s-save">{{ i18n.t('g.s.save', changed().length) }}</button>
+                    <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy() || !changeCount()" (click)="saveValues()" data-testid="g-s-save">{{ i18n.t('g.s.save', changeCount()) }}</button>
                   </div>
                 </div>
               }
@@ -127,31 +149,6 @@ const KEYS = [
               </table>
             </div>
           } @else { <section class="ph-card"><p class="ph-muted">{{ i18n.t('pl.loading') }}</p></section> }
-        }
-        @case ('methods') {
-          <div class="ph-card ph-joined" data-testid="g-s-methods">
-            @if (!methodsConfigured()) { <section class="ph-sec"><p class="ph-warn" style="font-size: 13px">{{ i18n.t('g.s.methods.none') }}</p></section> }
-            @for (m of methods_; track $index) {
-              <section class="ph-sec">
-                <div class="ph-row" style="gap: 6px; flex-wrap: wrap">
-                  <select class="modal-input" style="flex: 1" [(ngModel)]="m['method']" [name]="'mm' + $index" [disabled]="!canMethods()">@for (c of payChoices; track c) { <option [value]="c">{{ method(c) }}</option> }</select>
-                  @if (m['method'] !== 'cash') {
-                    <input class="modal-input" style="flex: 1" [(ngModel)]="m['number']" [name]="'mn' + $index" [placeholder]="m['method'] === 'bank_transfer' ? i18n.t('g.s.account.no') : i18n.t('g.s.number')" [disabled]="!canMethods()" />
-                    <input class="modal-input" style="flex: 1" [(ngModel)]="m['account_name']" [name]="'ma' + $index" [placeholder]="i18n.t('g.s.account.name')" [disabled]="!canMethods()" />
-                  }
-                  @if (m['method'] === 'bank_transfer') { <input class="modal-input" style="flex: 1" [(ngModel)]="m['bank_name']" [name]="'mb' + $index" [placeholder]="i18n.t('g.s.bank')" [disabled]="!canMethods()" /> }
-                  @if (canMethods()) { <button type="button" class="link-btn danger" (click)="methods_.splice($index, 1)">{{ i18n.t('g.remove') }}</button> }
-                </div>
-              </section>
-            }
-          </div>
-          @if (canMethods()) {
-            <div class="ph-card ph-row" style="flex-wrap: wrap; align-items: end">
-              <button type="button" class="btn-outline ph-btn" (click)="methods_.push({ method: 'mpesa', number: '', account_name: '' })" [disabled]="methods_.length >= 6">{{ i18n.t('g.add') }}</button>
-              <label class="ph-field" style="flex: 1; min-width: 220px">{{ i18n.t('g.reason') }} *<input class="modal-input" [(ngModel)]="methodsReason" name="mr" /></label>
-              <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="saveMethods()" data-testid="g-s-methods-save">{{ i18n.t('g.save') }}</button>
-            </div>
-          }
         }
         @case ('offices') {
           <div class="table-scroll-container fit-page" data-testid="g-s-offices">
@@ -349,6 +346,10 @@ const KEYS = [
   styles: [
     `
       .g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+      table.g-pm { width: 100%; }
+      table.g-pm td { padding: 4px 6px !important; vertical-align: middle; }
+      table.g-pm .modal-input { height: 32px; padding: 4px 8px; font-size: 13px; min-width: 110px; }
+      .g-pm-box { width: 18px; height: 18px; accent-color: #20b8ce; }
       .g-logo { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; color: #0d6f8f; font-size: 40px; font-weight: 900; border: 2px solid rgba(255, 255, 255, 0.3); }
       .g-logo img { width: 100%; height: 100%; object-fit: cover; }
     `,
@@ -382,10 +383,11 @@ export class GSettingsPage extends GBase implements OnInit {
   protected reasonText = '';
   protected effective = '';
 
-  protected methods_: Row[] = [];
+  /** Each payment method: ticked or not, and where members pay by it. */
+  protected pm: Record<string, { on: boolean; number: string; account_name: string; bank_name: string }> = {};
+  private pmWas = '';
   protected readonly methodsConfigured = signal(true);
   protected readonly canMethods = signal(false);
-  protected methodsReason = '';
   protected readonly leaders = signal<Row[]>([]);
   protected readonly codes = signal<Row[]>([]);
   protected readonly log = signal<Row[]>([]);
@@ -393,7 +395,7 @@ export class GSettingsPage extends GBase implements OnInit {
 
   /** The tabs this person may open. */
   protected readonly tabs = computed<Tab[]>(() => {
-    const t: Tab[] = ['values', 'methods'];
+    const t: Tab[] = ['values'];
     if (this.can('view_members')) t.push('offices');
     if (this.can('manage_offices')) t.push('rights');
     if (this.can('manage_members')) t.push('codes');
@@ -426,13 +428,6 @@ export class GSettingsPage extends GBase implements OnInit {
     try {
       switch (t) {
         case 'values': return await this.loadValues();
-        case 'methods': {
-          const d = await this.api.get('/payment-methods');
-          this.methods_ = ((d['methods'] as Row[]) ?? []).map((m) => ({ ...m }));
-          this.methodsConfigured.set(d['configured'] === true);
-          this.canMethods.set(d['can_manage'] === true);
-          return;
-        }
         case 'offices':
         case 'rights':
           return await this.loadLeaders();
@@ -446,11 +441,30 @@ export class GSettingsPage extends GBase implements OnInit {
   }
 
   private async loadValues(): Promise<void> {
-    const d = await this.api.get('/settings');
+    const [d, m] = await Promise.all([this.api.get('/settings'), this.api.get('/payment-methods')]);
     this.s.set(d);
     this.edit = { ...(d['settings'] ?? {}) };
     this.reasonText = '';
     this.effective = this.today();
+    const chosen = ((m['methods'] as Row[]) ?? []);
+    this.pm = {};
+    for (const c of PAY_CHOICES) {
+      const r = chosen.find((x) => x['method'] === c);
+      this.pm[c] = { on: !!r, number: String(r?.['number'] ?? ''), account_name: String(r?.['account_name'] ?? ''), bank_name: String(r?.['bank_name'] ?? '') };
+    }
+    this.pmWas = JSON.stringify(this.pm);
+    this.methodsConfigured.set(m['configured'] === true);
+    this.canMethods.set(m['can_manage'] === true);
+  }
+
+  /** Have the payment methods been changed in the form? */
+  protected methodsChanged(): boolean {
+    return !!this.pmWas && JSON.stringify(this.pm) !== this.pmWas;
+  }
+
+  /** How many changes Save would make: each value, and the payment methods as one. */
+  protected changeCount(): number {
+    return this.changed().length + (this.methodsChanged() ? 1 : 0);
   }
 
   /** A setting's value as people read it (a choice by its name). */
@@ -463,13 +477,37 @@ export class GSettingsPage extends GBase implements OnInit {
 
   protected async saveValues(): Promise<void> {
     const keys = this.changed();
-    if (!keys.length) return;
+    const methodsToo = this.methodsChanged();
+    if (!keys.length && !methodsToo) return;
     if (this.reasonText.trim().length < 3) return this.stop(this.i18n.t('g.need.reason'));
+    const methods = PAY_CHOICES.filter((c) => this.pm[c]?.on).map((c) => {
+      const r = this.pm[c];
+      const out: Row = { method: c };
+      if (c !== 'cash') {
+        out['number'] = r.number.trim();
+        out['account_name'] = r.account_name.trim();
+      }
+      if (c === 'bank_transfer') out['bank_name'] = r.bank_name.trim();
+      return out;
+    });
+    if (methodsToo) {
+      if (!methods.length) return this.stop(this.i18n.t('g.need.method'));
+      const missing = methods.find((m) => m['method'] !== 'cash' && (!m['number'] || !m['account_name'] || (m['method'] === 'bank_transfer' && !m['bank_name'])));
+      if (missing) return this.stop(this.i18n.t('g.s.method.details', this.method(missing['method'])));
+    }
     const values: Row = {};
     for (const k of keys) values[k] = this.edit[k];
-    const list = keys.map((k) => `${this.i18n.t('g.set.' + k)}: ${this.shown(k, String(this.edit[k] ?? ''))}`).join('\n');
-    if (!(await this.sure(this.i18n.t('g.s.save', keys.length), list, this.i18n.t('g.save')))) return;
-    if (await this.act(() => this.api.put('/settings', { values, reason: this.reasonText.trim(), ...(this.effective && this.effective !== this.today() ? { effective_from: this.effective } : {}) }), this.i18n.t('g.saved'))) {
+    const list = [
+      ...keys.map((k) => `${this.i18n.t('g.set.' + k)}: ${this.shown(k, String(this.edit[k] ?? ''))}`),
+      ...(methodsToo ? [`${this.i18n.t('g.s.tab.methods')}: ${methods.map((m) => this.method(m['method'])).join(', ')}`] : []),
+    ].join('\n');
+    if (!(await this.sure(this.i18n.t('g.s.save', this.changeCount()), list, this.i18n.t('g.save')))) return;
+    const reason = this.reasonText.trim();
+    const ok = await this.act(async () => {
+      if (keys.length) await this.api.put('/settings', { values, reason, ...(this.effective && this.effective !== this.today() ? { effective_from: this.effective } : {}) });
+      if (methodsToo) await this.api.put('/payment-methods', { methods, reason });
+    }, this.i18n.t('g.saved'));
+    if (ok) {
       await this.loadValues();
       await this.ctx.reload();
     }
@@ -598,24 +636,6 @@ export class GSettingsPage extends GBase implements OnInit {
 
   protected holders(o: string): string {
     return this.leaders().filter((m) => m['office'] === o).map((m) => m['full_name']).join(', ');
-  }
-
-  protected async saveMethods(): Promise<void> {
-    if (!this.methods_.length) return this.stop(this.i18n.t('g.need.method'));
-    if (this.methodsReason.trim().length < 3) return this.stop(this.i18n.t('g.need.reason'));
-    const methods = this.methods_.map((m) => {
-      const out: Row = { method: m['method'] };
-      if (m['method'] !== 'cash') {
-        if (String(m['number'] ?? '').trim()) out['number'] = String(m['number']).trim();
-        if (String(m['account_name'] ?? '').trim()) out['account_name'] = String(m['account_name']).trim();
-      }
-      if (m['method'] === 'bank_transfer' && String(m['bank_name'] ?? '').trim()) out['bank_name'] = String(m['bank_name']).trim();
-      return out;
-    });
-    if (await this.act(() => this.api.put('/payment-methods', { methods, reason: this.methodsReason.trim() }), this.i18n.t('g.saved'))) {
-      this.methodsReason = '';
-      await this.go('methods');
-    }
   }
 
   protected async newCode(): Promise<void> {

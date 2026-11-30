@@ -198,7 +198,7 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
     <app-modal-dialog [show]="!!payOut()" [eyebrow]="payOut()?.['member_name'] ?? ''" [title]="i18n.t('g.l.pay.out')" size="sm" variant="danger" (close)="payOut.set(null)">
       <div slot="body" class="ph-page" style="gap: 10px">
         <p><b>{{ tsh(payOut()?.['amount_approved'] ?? 0) }}</b></p>
-        <label class="ph-field">{{ i18n.t('g.method') }}<select class="modal-input" [(ngModel)]="payMethod" name="pm">@for (m of methods; track m) { <option [value]="m">{{ method(m) }}</option> }</select></label>
+        <label class="ph-field">{{ i18n.t('g.method') }}<select class="modal-input" [(ngModel)]="payMethod" name="pm">@for (m of chosenMethods(); track m) { <option [value]="m">{{ method(m) }}</option> }</select></label>
         @if (payMethod !== 'cash') { <label class="ph-field">{{ i18n.t('g.ref') }}<input class="modal-input" [(ngModel)]="payRef" name="pr" /></label> }
         <p class="ph-muted">{{ i18n.t('g.p.waits') }}</p>
       </div>

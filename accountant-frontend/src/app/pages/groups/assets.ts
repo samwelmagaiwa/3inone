@@ -234,7 +234,7 @@ type HireAct = 'pay' | 'issue' | 'return' | 'charge';
         @switch (acting()?.['kind']) {
           @case ('pay') {
             <label class="ph-field">{{ i18n.t('g.amount') }}<input class="modal-input" inputmode="numeric" [(ngModel)]="x['amount']" name="xa" /></label>
-            <label class="ph-field">{{ i18n.t('g.method') }}<select class="modal-input" [(ngModel)]="x['method']" name="xm">@for (m of methods; track m) { <option [value]="m">{{ method(m) }}</option> }</select></label>
+            <label class="ph-field">{{ i18n.t('g.method') }}<select class="modal-input" [(ngModel)]="x['method']" name="xm">@for (m of chosenMethods(); track m) { <option [value]="m">{{ method(m) }}</option> }</select></label>
             @if (x['method'] !== 'cash') { <label class="ph-field">{{ i18n.t('g.ref') }}<input class="modal-input" [(ngModel)]="x['ref']" name="xr" /></label> }
             <p class="ph-muted">{{ i18n.t('g.p.waits') }}</p>
           }

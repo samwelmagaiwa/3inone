@@ -12,11 +12,12 @@ import 'groups_text.dart';
 import 'widgets/groups_ui.dart';
 
 /// The methods a group can authorise, in the order they are offered.
-const List<String> payMethodChoices = <String>['bank_transfer', 'mpesa', 'mixx', 'halopesa', 'airtel_money', 'cash'];
+// M-Koba: M-Pesa's account for savings groups.
+const List<String> payMethodChoices = <String>['bank_transfer', 'mpesa', 'mkoba', 'mixx', 'halopesa', 'airtel_money', 'cash'];
 
 /// Each method keeps its own colour wherever it shows, so a member knows at a glance which one they are paying by.
 Color payMethodColor(final String method) => switch (method) {
-      'mpesa' => ThemeConstants.successGreen,
+      'mpesa' || 'mkoba' => ThemeConstants.successGreen,
       'mixx' => ThemeConstants.invAccent,
       'halopesa' => ThemeConstants.primaryOrange,
       'airtel_money' => ThemeConstants.errorRed,
