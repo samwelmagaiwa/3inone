@@ -8,6 +8,7 @@ import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row
 import { GBase } from './g-base';
 import { G_RIGHT_AREAS } from '../../core/groups/rights';
 import { GPreviousDialog } from './previous';
+import { GPlaceFields } from './place-fields';
 
 const STATUSES = ['', 'submitted', 'active', 'suspended', 'exited', 'rejected', 'deceased'];
 export const G_OFFICES = ['mwenyekiti', 'makamu_mwenyekiti', 'mweka_hazina', 'mweka_hazina_msaidizi', 'katibu', 'katibu_msaidizi', 'mwenyekiti_miradi', 'kamati_miradi'];
@@ -29,7 +30,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
  */
 @Component({
   selector: 'app-g-members',
-  imports: [FormsModule, ModalDialogComponent, RowMenuComponent, GPreviousDialog],
+  imports: [FormsModule, ModalDialogComponent, RowMenuComponent, GPreviousDialog, GPlaceFields],
   template: `
     <div class="ad ph-page" data-testid="g-members">
       <div class="g-toolbar">
@@ -139,10 +140,8 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
         <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.gender') }}
           <select class="modal-input" [(ngModel)]="f['gender']" name="fg"><option value="">—</option><option value="male">{{ i18n.t('g.male') }}</option><option value="female">{{ i18n.t('g.female') }}</option></select></label>
         <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.occupation') }}<input class="modal-input" [(ngModel)]="f['occupation']" name="fo" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.region') }}<input class="modal-input" [(ngModel)]="f['region']" name="fr" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.district') }}<input class="modal-input" [(ngModel)]="f['district']" name="fd" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.ward') }}<input class="modal-input" [(ngModel)]="f['ward']" name="fw" /></label>
-        <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.street') }}<input class="modal-input" [(ngModel)]="f['street']" name="fs" /></label>
+        <!-- region, district, ward and street from the Tanzania locations, as on the phone (typed when a place is not in the list) -->
+        <app-g-place-fields [target]="f" />
         @if (!editId()) {
           <label class="ph-field" style="grid-column: 1 / -1">{{ i18n.t('g.f.notes') }}<textarea class="modal-input" rows="2" [(ngModel)]="f['notes']" name="fnotes"></textarea></label>
           @if (can('approve_members')) {
