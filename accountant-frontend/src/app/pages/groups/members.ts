@@ -164,7 +164,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
 
             <!-- dependants -->
             @if (depOpen()) {
-              <div class="g-acts">
+              <div class="g-acts" data-testid="g-m-dep-row">
                 <input class="modal-input" style="flex: 2; min-width: 180px" [(ngModel)]="dep['name']" name="dn" [placeholder]="i18n.t('g.f.full_name')" />
                 <select class="modal-input" style="flex: 1; min-width: 120px" [(ngModel)]="dep['relationship']" name="dr">
                   @for (r of relationships; track r) { <option [value]="r">{{ i18n.t('g.rel.' + r) }}</option> }
@@ -279,7 +279,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
   styles: [`.g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .g-file { display: grid; gap: 10px; }
     .g-file .g-acts { margin-top: 0; }
-    table.g-kv th { width: 18%; text-align: left; font-weight: 600; white-space: nowrap; }
+    table.g-kv th { width: 18%; text-align: left; font-weight: 600; white-space: nowrap; padding-left: 12px !important; }
     table.g-kv thead th { width: auto; font-weight: 900; }
     table.g-kv td { white-space: normal !important; }
     tr.g-perm-area td { background: rgba(32, 184, 206, 0.22) !important; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; }
@@ -579,10 +579,16 @@ export class GMembersPage extends GBase implements OnInit {
     }
   }
 
+  /** + Dependants opens the add row and brings the dependants table into view (the file is long), the name box ready to type in. */
   protected addDependant(m: Row): void {
     this.dep = { name: '', relationship: 'child', phone: '' };
-    this.depOpen.set(!this.depOpen());
+    this.depOpen.set(true);
     void m;
+    setTimeout(() => {
+      const box = document.querySelector('[data-testid="g-m-dep-row"]') as HTMLElement | null;
+      box?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      (box?.querySelector('input') as HTMLInputElement | null)?.focus({ preventScroll: true });
+    }, 60);
   }
 
   protected async saveDependant(m: Row): Promise<void> {

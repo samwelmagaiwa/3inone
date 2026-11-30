@@ -12,6 +12,7 @@ import { GMeetingsPage } from './meetings';
 import { GMembersPage } from './members';
 import { GPaymentsPage } from './payments';
 import { GPreviousDialog } from './previous';
+import { GReportsPage } from './reports';
 import { GSettingsPage } from './settings';
 
 const API = `${environment.apiUrl}/groups`;
@@ -643,5 +644,34 @@ describe('Groups: the Record button is always in sight (a chair without the righ
     (byTestId(el, 'g-p-record-none') as HTMLButtonElement).click();
     await settle(fixture);
     expect(toasts().join(' ')).toContain('Previous data');
+  });
+});
+
+describe('Groups reports: figures pinned on top and grid-line tables (like My account)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('shows money by kind with in, out and the net, a total row, members by status and loans now', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GReportsPage);
+    fixture.detectChanges();
+    h.http.expectOne((r) => r.url === `${API}/reports/summary`).flush({ data: {
+      members: { joined: 3, by_status: { active: 20, submitted: 2 } }, meetings_held: 4,
+      contributions: { expected: 500000, collected: 420000, overdue_now: 80000 },
+      money: { savings: { in: 300000, out: 0 }, expense: { in: 0, out: 50000 } },
+      loans_now: { running: 2, outstanding: 340000 },
+    } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(byTestId(el, 'g-r-tiles')).not.toBeNull();
+    const money = byTestId(el, 'g-r-money')!;
+    expect(money.querySelector('table.grid-table')).not.toBeNull();
+    expect(text(money)).toContain('300,000');
+    expect(text(money.querySelector('tfoot') as HTMLElement)).toContain('250,000'); // 300,000 in less 50,000 out
+    expect(byTestId(el, 'g-r-members')!.querySelector('table.grid-table')).not.toBeNull();
+    expect(byTestId(el, 'g-r-loans')!.querySelector('table.grid-table')).not.toBeNull();
+
+    (byTestId(el, 'g-r-tab-statement') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-r-statement')!)).toContain('Choose a member');
   });
 });
