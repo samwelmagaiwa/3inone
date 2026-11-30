@@ -56,6 +56,8 @@ export class MemberPick {
   @Input() label = '';
   /** Which member statuses can be chosen ('' = any). */
   @Input() status = 'active';
+  /** Where members are looked up: the register (leaders) or the member directory (any member, name and number only). */
+  @Input() source = '/members';
   @Input() set value(v: PickedMember | null) {
     this.picked.set(v);
   }
@@ -76,7 +78,7 @@ export class MemberPick {
     }
     this.searching.set(true);
     try {
-      const page = await this.api.page('/members', 'members', { q: text, status: this.status || null });
+      const page = await this.api.page(this.source, 'members', this.source === '/members' ? { q: text, status: this.status || null } : { q: text });
       if (ask === this.ticket) this.hits.set(page.items.slice(0, 8));
     } catch {
       if (ask === this.ticket) this.hits.set([]);

@@ -206,4 +206,16 @@ class GroupsApprovalsTest extends TestCase
         $this->assertNotContains('manage_offices', $this->api($this->people['chair'], 'GET', '/me')->json('data.rights'));
         $this->assertContains('record_payments', $this->api($this->people['vice'], 'GET', '/me')->json('data.rights'));
     }
+
+    public function test_any_member_finds_a_fellow_member_by_name_for_a_guarantee_but_sees_only_name_and_number(): void
+    {
+        $this->assertNotContains('view_members', $this->api($this->people['asha'], 'GET', '/me')->json('data.rights'));
+        $this->api($this->people['asha'], 'GET', '/members?q=Chair')->assertForbidden();
+        $hits = $this->api($this->people['asha'], 'GET', '/members/directory?q=Chair')->assertOk()->json('data.members');
+        $this->assertCount(1, $hits);
+        $this->assertSame(['id', 'full_name', 'member_number'], array_keys($hits[0]));
+        $this->assertSame('Chair Member', $hits[0]['full_name']);
+        // one letter finds nobody (no listing of everyone)
+        $this->api($this->people['asha'], 'GET', '/members/directory?q=C')->assertOk()->assertJsonCount(0, 'data.members');
+    }
 }

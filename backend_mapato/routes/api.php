@@ -266,6 +266,8 @@ Route::middleware(['auth:sanctum', 'service:groups', \App\Http\Middleware\GroupV
 
     // A member registers another member (tied to them as the one who brought them in); the one-time password goes to the new member's phone.
     Route::post('members/register', [GroupMemberController::class, 'registerFor'])->middleware('throttle:20,1');
+    // Any member finds a fellow member by name or number (to choose loan guarantors): name and number only.
+    Route::get('members/directory', [GroupMemberController::class, 'directory'])->middleware('throttle:60,1');
     Route::post('members/{id}/resend-otp', [GroupMemberController::class, 'resendOtp'])->whereNumber('id')->middleware('throttle:6,1');
     Route::middleware('group_right:view_members')->group(function () {
         Route::get('members', [GroupMemberController::class, 'index']);

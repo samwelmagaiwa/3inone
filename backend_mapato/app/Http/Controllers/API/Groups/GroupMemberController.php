@@ -41,6 +41,26 @@ class GroupMemberController extends Controller
         return DB::table('group_members')->where('id', $id)->first();
     }
 
+    /**
+     * Find a fellow member by name or number (to ask them to guarantee a loan): any member of the group may, but only active members
+     * are found and only their name and number are given. At most 8, and only once two letters are typed.
+     */
+    public function directory(Request $request): JsonResponse
+    {
+        $data = $request->validate(['q' => 'nullable|string|max:100']);
+        $user = $request->user();
+        if (GroupAccess::member($user) === null && !GroupAccess::can($user, 'view_members')) {
+            return $this->fail('not_a_member', 'Ni wanachama tu wanaoweza kutafuta wanachama. / Only members can look members up.', 403);
+        }
+        $q = trim((string) ($data['q'] ?? ''));
+        $rows = mb_strlen($q) < 2 ? collect() : DB::table('group_members')->where('status', GroupMembers::ACTIVE)
+            ->where(fn ($w) => $w->where('full_name', 'like', '%' . $q . '%')->orWhere('member_number', 'like', '%' . $q . '%'))
+            ->orderBy('full_name')->limit(8)->get(['id', 'full_name', 'member_number']);
+
+        return response()->json(['success' => true, 'data' => ['members' => $rows->map(fn ($m) => ['id' => (int) $m->id, 'full_name' => $m->full_name, 'member_number' => $m->member_number])->values()],
+            'meta' => ['pagination' => ['page' => 1, 'per_page' => 8, 'total' => $rows->count(), 'has_more' => false]]]);
+    }
+
     /** The register, a page at a time, with the number of members in each status (counted over the whole group). */
     public function index(Request $request): JsonResponse
     {
