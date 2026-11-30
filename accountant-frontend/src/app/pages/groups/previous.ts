@@ -19,47 +19,60 @@ import { GBase } from './g-base';
       <div slot="body" data-testid="g-previous">
         <p class="ph-muted" style="margin: 0 0 10px">{{ i18n.t('g.prev.intro') }}</p>
 
-        <section class="ph-card">
-          <h3>{{ i18n.t('g.prev.totals') }}</h3>
-          <div class="g-prev-grid">
-            <label class="ph-field">{{ i18n.t('g.prev.as_of') }} *<input class="modal-input" type="date" [max]="today()" [(ngModel)]="f['as_of']" name="pa" data-testid="g-prev-as-of" /></label>
-            <label class="ph-field">{{ i18n.t('g.cat.savings') }}<input class="modal-input" inputmode="numeric" [(ngModel)]="f['savings']" name="ps" placeholder="0" data-testid="g-prev-savings" /></label>
-            <label class="ph-field">{{ i18n.t('g.cat.shares') }}<input class="modal-input" inputmode="numeric" [(ngModel)]="f['shares']" name="psh" placeholder="0" /></label>
-            <label class="ph-field">{{ i18n.t('g.cat.joining_fee') }}<input class="modal-input" inputmode="numeric" [(ngModel)]="f['joining_fee']" name="pj" placeholder="0" /></label>
+        <div class="g-form-wrap">
+          <!-- part 1: the totals a member had paid before the app -->
+          <div class="g-form-bar">{{ i18n.t('g.s.part', 1) }}: {{ i18n.t('g.prev.totals') }}</div>
+          <div class="g-form">
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.prev.as_of') }} <span class="g-req">*</span></span>
+              <input class="modal-input" type="date" [max]="today()" [(ngModel)]="f['as_of']" name="pa" data-testid="g-prev-as-of" /></label>
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.cat.savings') }}</span>
+              <input class="modal-input" inputmode="numeric" [(ngModel)]="f['savings']" name="ps" placeholder="0" data-testid="g-prev-savings" /></label>
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.cat.shares') }}</span>
+              <input class="modal-input" inputmode="numeric" [(ngModel)]="f['shares']" name="psh" placeholder="0" /></label>
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.cat.joining_fee') }}</span>
+              <input class="modal-input" inputmode="numeric" [(ngModel)]="f['joining_fee']" name="pj" placeholder="0" /></label>
             @for (t of types(); track t['id']) {
-              <label class="ph-field">
-                <span>{{ t['name'] }} @if (t['refundable']) { <span class="ph-badge ph-good">{{ i18n.t('g.c.refundable') }}</span> }</span>
+              <label class="g-cell">
+                <span class="g-cell-label">{{ t['name'] }} @if (t['refundable']) { <span class="ph-badge ph-good">{{ i18n.t('g.c.refundable') }}</span> }</span>
                 <input class="modal-input" inputmode="numeric" [(ngModel)]="c[t['id']]" [name]="'pc' + t['id']" placeholder="0" [attr.data-testid]="'g-prev-c-' + t['id']" />
               </label>
             }
-            <label class="ph-field" style="grid-column: 1 / -1">{{ i18n.t('g.note') }}<input class="modal-input" [(ngModel)]="f['note']" name="pn" [placeholder]="i18n.t('g.prev.note.ph')" /></label>
+            <label class="g-cell g-full"><span class="g-cell-label">{{ i18n.t('g.note') }}</span>
+              <input class="modal-input" [(ngModel)]="f['note']" name="pn" [placeholder]="i18n.t('g.prev.note.ph')" /></label>
+            @if (!types().length) { <div class="g-cell g-full g-cell-hint">{{ i18n.t('g.prev.no.types') }}</div> }
+            <div class="g-form-sub">
+              <span>{{ i18n.t('g.prev.total') }}: {{ tsh(totalTyped()) }}</span>
+              <button type="button" class="btn-primary ph-btn" [disabled]="busy()" (click)="saveTotals()" data-testid="g-prev-save">{{ i18n.t('g.prev.save') }}</button>
+            </div>
           </div>
-          @if (!types().length) { <p class="ph-muted">{{ i18n.t('g.prev.no.types') }}</p> }
-          <div class="g-prev-foot">
-            <span class="ph-muted">{{ i18n.t('g.prev.total') }}: <b>{{ tsh(totalTyped()) }}</b></span>
-            <button type="button" class="btn-primary ph-btn" [disabled]="busy()" (click)="saveTotals()" data-testid="g-prev-save">{{ i18n.t('g.prev.save') }}</button>
-          </div>
-        </section>
 
-        <section class="ph-card">
-          <h3>{{ i18n.t('g.prev.loan') }}</h3>
-          <div class="g-prev-grid">
-            <label class="ph-field">{{ i18n.t('g.prev.loan.amount') }} *<input class="modal-input" inputmode="numeric" [(ngModel)]="l['amount']" name="la" data-testid="g-prev-l-amount" /></label>
-            <label class="ph-field">{{ i18n.t('g.prev.loan.left') }} *<input class="modal-input" inputmode="numeric" [(ngModel)]="l['remaining']" name="lr" data-testid="g-prev-l-left" /></label>
-            <label class="ph-field">{{ i18n.t('g.prev.loan.instalment') }} *<input class="modal-input" inputmode="numeric" [(ngModel)]="l['instalment']" name="li" data-testid="g-prev-l-inst" /></label>
-            <label class="ph-field">{{ i18n.t('g.prev.loan.next') }} *<input class="modal-input" type="date" [(ngModel)]="l['next_due']" name="ln" data-testid="g-prev-l-next" /></label>
-            <label class="ph-field">{{ i18n.t('g.prev.loan.given') }}<input class="modal-input" type="date" [max]="today()" [(ngModel)]="l['issued_on']" name="lg" /></label>
-            <label class="ph-field">{{ i18n.t('g.l.purpose') }}<input class="modal-input" [(ngModel)]="l['purpose']" name="lp" /></label>
+          <!-- part 2: a loan the member was still repaying when the group started using the app -->
+          <div class="g-form-bar">{{ i18n.t('g.s.part', 2) }}: {{ i18n.t('g.prev.loan') }}</div>
+          <div class="g-form">
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.prev.loan.amount') }} <span class="g-req">*</span></span>
+              <input class="modal-input" inputmode="numeric" [(ngModel)]="l['amount']" name="la" data-testid="g-prev-l-amount" /></label>
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.prev.loan.left') }} <span class="g-req">*</span></span>
+              <input class="modal-input" inputmode="numeric" [(ngModel)]="l['remaining']" name="lr" data-testid="g-prev-l-left" /></label>
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.prev.loan.instalment') }} <span class="g-req">*</span></span>
+              <input class="modal-input" inputmode="numeric" [(ngModel)]="l['instalment']" name="li" data-testid="g-prev-l-inst" /></label>
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.prev.loan.next') }} <span class="g-req">*</span></span>
+              <input class="modal-input" type="date" [(ngModel)]="l['next_due']" name="ln" data-testid="g-prev-l-next" /></label>
+            <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.prev.loan.given') }}</span>
+              <input class="modal-input" type="date" [max]="today()" [(ngModel)]="l['issued_on']" name="lg" /></label>
+            <label class="g-cell g-wide"><span class="g-cell-label">{{ i18n.t('g.l.purpose') }}</span>
+              <input class="modal-input" [(ngModel)]="l['purpose']" name="lp" /></label>
+            <div class="g-cell"></div>
+            <div class="g-form-sub">
+              <span class="g-form-sub-note">{{ i18n.t('g.prev.loan.hint') }}</span>
+              <button type="button" class="btn-primary ph-btn" [disabled]="busy()" (click)="saveLoan()" data-testid="g-prev-l-save">{{ i18n.t('g.prev.loan.save') }}</button>
+            </div>
           </div>
-          <div class="g-prev-foot">
-            <span class="ph-muted">{{ i18n.t('g.prev.loan.hint') }}</span>
-            <button type="button" class="btn-primary ph-btn" [disabled]="busy()" (click)="saveLoan()" data-testid="g-prev-l-save">{{ i18n.t('g.prev.loan.save') }}</button>
-          </div>
-        </section>
 
-        <section class="ph-card">
-          <h3>{{ i18n.t('g.prev.entered') }}</h3>
-          <div class="table-scroll-container fit-page">
+          <!-- part 3: what has been entered so far -->
+          <div class="g-form-bar">{{ i18n.t('g.s.part', 3) }}: {{ i18n.t('g.prev.entered') }}</div>
+        </div>
+        <section>
+          <div class="table-scroll-container fit-page" style="margin-top: -14px; border-top-left-radius: 0; border-top-right-radius: 0">
             <table class="grid-table g-grid" data-testid="g-prev-list">
               <thead><tr>
                 <th class="no-col">#</th><th>{{ i18n.t('g.prev.as_of') }}</th><th>{{ i18n.t('g.kind') }}</th><th class="text-right">{{ i18n.t('g.amount') }}</th>

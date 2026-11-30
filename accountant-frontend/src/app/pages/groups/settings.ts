@@ -349,24 +349,6 @@ const KEYS = [
   styles: [
     `
       .g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-      .g-form-wrap { display: grid; gap: 0; margin-bottom: 14px; }
-      .g-form-bar { margin-top: 14px; padding: 12px 18px; border-radius: 10px 10px 0 0; background: #13405a; color: #fff; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; font-size: 13px; }
-      .g-form-wrap > .g-form-bar:first-child { margin-top: 0; }
-      .g-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-left: 1px solid rgba(255, 255, 255, 0.16); border-top: 1px solid rgba(255, 255, 255, 0.16); }
-      .g-cell { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-right: 1px solid rgba(255, 255, 255, 0.16); border-bottom: 1px solid rgba(255, 255, 255, 0.16); min-width: 0; }
-      .g-cell.g-wide { grid-column: span 2; }
-      .g-cell-end { justify-content: flex-end; }
-      .g-cell-label { font-size: 13px; font-weight: 800; }
-      .g-cell-hint { font-size: 11.5px; opacity: 0.65; line-height: 1.3; }
-      .g-req { color: #f87171; }
-      .g-cell .modal-input { height: 38px; padding: 6px 10px; font-size: 14px; }
-      .g-cell textarea.modal-input { height: auto; min-height: 38px; }
-      .g-form-sub { grid-column: 1 / -1; padding: 10px 12px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12.5px; background: rgba(255, 255, 255, 0.08); border-right: 1px solid rgba(255, 255, 255, 0.16); border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
-      :host-context(.shell-wrap:not(.theme-phone)) .g-form-bar { background: #1a3a5c; }
-      :host-context(.shell-wrap:not(.theme-phone)) .g-form, :host-context(.shell-wrap:not(.theme-phone)) .g-cell, :host-context(.shell-wrap:not(.theme-phone)) .g-form-sub { border-color: #dbe2ef; }
-      :host-context(.shell-wrap:not(.theme-phone)) .g-form-sub { background: #eef1f6; color: #475569; }
-      @media (max-width: 1100px) { .g-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-      @media (max-width: 640px) { .g-form { grid-template-columns: minmax(0, 1fr); } .g-cell.g-wide { grid-column: auto; } }
       .g-logo { width: 96px; height: 96px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #fff; color: #0d6f8f; font-size: 40px; font-weight: 900; border: 2px solid rgba(255, 255, 255, 0.3); }
       .g-logo img { width: 100%; height: 100%; object-fit: cover; }
     `,
