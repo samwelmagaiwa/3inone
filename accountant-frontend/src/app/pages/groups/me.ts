@@ -5,6 +5,7 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { GBase } from './g-base';
 import { PickedMember } from './member-pick';
+import { printSlip } from '../../core/groups/print';
 
 /**
  * My account: the signed-in person's own membership, as the phone's Home shows it to a member: who they are in the group, what they
@@ -12,7 +13,7 @@ import { PickedMember } from './member-pick';
  * Everyone with a member record has it; with ME on it is the whole menu, exactly what an ordinary member sees.
  */
 type More = 'dividends' | 'welfare' | 'hires' | 'meetings' | 'notices' | 'votings' | 'projects';
-type Tab = 'payments' | 'owing' | 'loans' | 'guarantees' | More;
+type Tab = 'payments' | 'receipts' | 'statement' | 'owing' | 'loans' | 'guarantees' | More;
 
 /** Where each of the member's lists comes from, and under which key the answer holds it. */
 const SOURCES: Record<More, [path: string, key: string]> = {
@@ -35,6 +36,8 @@ const SOURCES: Record<More, [path: string, key: string]> = {
       <div class="g-toolbar">
         <div class="ph-chips g-seg">
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'payments'" (click)="tab.set('payments')" data-testid="g-me-tab-payments">{{ i18n.t('g.me.payments') }}</button>
+          <button type="button" class="pill-tab" [class.is-active]="tab() === 'receipts'" (click)="tab.set('receipts')" data-testid="g-me-tab-receipts">{{ i18n.t('g.me5.receipts') }}</button>
+          <button type="button" class="pill-tab" [class.is-active]="tab() === 'statement'" (click)="openStatement()" data-testid="g-me-tab-statement">{{ i18n.t('g.me5.statement') }}</button>
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'owing'" (click)="tab.set('owing')" data-testid="g-me-tab-owing">{{ i18n.t('g.me.owing') }}</button>
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'loans'" (click)="tab.set('loans')" data-testid="g-me-tab-loans">{{ i18n.t('g.me.loans') }}</button>
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'guarantees'" (click)="tab.set('guarantees')" data-testid="g-me-tab-guarantees">{{ i18n.t('g.me4.tab') }}@if (asked()) { <span class="ph-badge ph-warn" style="margin-left: 6px">{{ asked() }}</span> }</button>
@@ -148,6 +151,71 @@ const SOURCES: Record<More, [path: string, key: string]> = {
                 } @empty {
                   <tr><td colspan="8" class="ph-muted">{{ i18n.t('g.l.none') }}</td></tr>
                 }
+              </tbody>
+            </table>
+          </div>
+        }
+        @case ('receipts') {
+          <!-- every receipt the member has: each verified payment, and each loan paid off -->
+          <div class="table-scroll-container fit-page" data-testid="g-me-receipts">
+            <table class="grid-table g-grid">
+              <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.receipt') }}</th><th>{{ i18n.t('g.date') }}</th><th>{{ i18n.t('g.r.kind') }}</th><th>{{ i18n.t('g.r.for') }}</th><th class="text-right">{{ i18n.t('g.amount') }}</th><th class="text-right">{{ i18n.t('g.actions') }}</th></tr></thead>
+              <tbody>
+                @for (l of clearedLoans(); track l['id']) {
+                  <tr [attr.data-testid]="'g-me-rc-loan-' + l['id']">
+                    <td class="no-col">★</td>
+                    <td class="font-bold">{{ l['reference'] }}</td>
+                    <td>—</td>
+                    <td><span class="ph-badge ph-good">{{ i18n.t('g.r.cleared.title') }}</span></td>
+                    <td class="g-long" [title]="l['purpose']">{{ l['purpose'] }}</td>
+                    <td class="text-right">{{ tsh(n(l['amount_approved'], n(l['amount_requested']))) }}</td>
+                    <td class="text-right"><button type="button" class="btn-primary is-success ph-btn" (click)="printLoanCleared(+l['id'])" [attr.data-testid]="'g-me-rc-loan-print-' + l['id']">{{ i18n.t('g.r.print.short') }}</button></td>
+                  </tr>
+                }
+                @for (t of filtered(receipts(), paymentKeys); track t['id']) {
+                  <tr>
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="font-bold">{{ t['receipt_number'] }}</td>
+                    <td>{{ day(String(t['verified_at'] || t['paid_on']).slice(0, 10)) }}</td>
+                    <td>{{ cat(t['category']) }}</td>
+                    <td class="g-long" [title]="t['obligation_label'] || '—'">{{ t['obligation_label'] || '—' }}</td>
+                    <td class="text-right"><b [class.ph-good]="t['direction'] === 'in'" [class.ph-bad]="t['direction'] === 'out'">{{ tsh(n(t['amount'])) }}</b></td>
+                    <td class="text-right"><button type="button" class="btn-outline ph-btn" (click)="printReceipt(+t['id'])" [attr.data-testid]="'g-me-rc-print-' + t['id']">{{ i18n.t('g.r.print.short') }}</button></td>
+                  </tr>
+                } @empty {
+                  @if (!clearedLoans().length) { <tr><td colspan="7" class="ph-muted">{{ i18n.t('g.me5.no.receipts') }}</td></tr> }
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @case ('statement') {
+          <!-- the member's statement: every verified payment in and out, with what the group holds for them after each -->
+          @if (statement(); as st) {
+            <div class="g-acts" style="margin: 0">
+              <span class="ph-badge">{{ i18n.t('g.me5.in') }}: {{ tsh(n(st['period']?.['in'])) }}</span>
+              <span class="ph-badge">{{ i18n.t('g.me5.out') }}: {{ tsh(n(st['period']?.['out'])) }}</span>
+              <span class="ph-badge ph-good">{{ i18n.t('g.me.account') }}: {{ tsh(n(st['account'])) }}</span>
+              <span style="flex: 1"></span>
+              <button type="button" class="btn-primary is-info ph-btn" (click)="printStatement()" data-testid="g-me-st-print">{{ i18n.t('g.me5.print') }}</button>
+            </div>
+          }
+          <div class="table-scroll-container fit-page" data-testid="g-me-statement">
+            <table class="grid-table g-grid">
+              <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.date') }}</th><th>{{ i18n.t('g.r.kind') }}</th><th>{{ i18n.t('g.r.for') }}</th><th>{{ i18n.t('g.receipt') }}</th><th class="text-right">{{ i18n.t('g.in') }}</th><th class="text-right">{{ i18n.t('g.out') }}</th><th class="text-right">{{ i18n.t('g.me5.balance') }}</th></tr></thead>
+              <tbody>
+                @for (l of statementLines(); track $index) {
+                  <tr>
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td>{{ day(l['date'] || l['paid_on']) }}</td>
+                    <td>{{ cat(l['category']) }}</td>
+                    <td class="g-long" [title]="l['obligation_label'] || '—'">{{ l['obligation_label'] || '—' }}</td>
+                    <td>@if (l['receipt_number']) { <button type="button" class="link-btn" (click)="printReceipt(+l['id'])">{{ l['receipt_number'] }}</button> } @else { — }</td>
+                    <td class="text-right"><span class="ph-good">{{ l['direction'] === 'in' ? tsh(n(l['amount'])) : '' }}</span></td>
+                    <td class="text-right"><span class="ph-bad">{{ l['direction'] === 'out' ? tsh(n(l['amount'])) : '' }}</span></td>
+                    <td class="text-right font-bold">{{ l['account_after'] !== null && l['account_after'] !== undefined ? tsh(n(l['account_after'])) : '—' }}</td>
+                  </tr>
+                } @empty { <tr><td colspan="8" class="ph-muted">{{ i18n.t('g.r.no.lines') }}</td></tr> }
               </tbody>
             </table>
           </div>
@@ -488,6 +556,8 @@ export class GMePage extends GBase implements OnInit {
   protected readonly fellows = signal<Row[]>([]);
   /** The loans I was asked to guarantee, and how each one is being repaid. */
   protected readonly guarantees = signal<Row[]>([]);
+  /** The member's statement (read when its tab is first opened). */
+  protected readonly statement = signal<Row | null>(null);
   /** How many of them wait for my answer. */
   protected readonly asked = computed(() => this.guarantees().filter((g) => g['can_answer']).length);
   protected readonly benefitTypes = signal<Row[]>([]);
@@ -519,6 +589,8 @@ export class GMePage extends GBase implements OnInit {
       case 'loans': return this.filtered(this.loans(), this.loanKeys).length;
       case 'payments': return this.filtered(this.payments(), this.paymentKeys).length;
       case 'guarantees': return this.filtered(this.guarantees(), ['borrower', 'reference', 'purpose']).length;
+      case 'receipts': return this.filtered(this.receipts(), this.paymentKeys).length + this.clearedLoans().length;
+      case 'statement': return this.statementLines().length;
       default: return this.list(this.tab()).length;
     }
   }
@@ -564,6 +636,56 @@ export class GMePage extends GBase implements OnInit {
     const mine = Number(this.member()?.['id'] ?? 0);
     if (!g || g.id === mine || this.guarantors().some((x) => x.id === g.id)) return;
     this.guarantors.set([...this.guarantors(), g]);
+  }
+
+  /** Every verified payment of mine that has a receipt (newest first, as the list comes). */
+  protected receipts(): Row[] {
+    return this.payments().filter((t) => t['status'] === 'verified' && !!t['receipt_number']);
+  }
+
+  /** My loans paid off in full: each has its own paid-off receipt. */
+  protected clearedLoans(): Row[] {
+    return this.loans().filter((l) => l['state'] === 'repaid');
+  }
+
+  protected statementLines(): Row[] {
+    return this.filtered((this.statement()?.['lines'] as Row[] | undefined) ?? [], ['category', 'obligation_label', 'receipt_number']);
+  }
+
+  protected async openStatement(): Promise<void> {
+    this.tab.set('statement');
+    if (this.statement()) return;
+    try {
+      this.statement.set(await this.api.get('/me/statement'));
+    } catch (e) {
+      this.error.set(this.failed(e));
+    }
+  }
+
+  /** My statement on paper: who I am, the totals, and every line with the balance after it. */
+  protected printStatement(): void {
+    const st = this.statement();
+    const m: Row = st?.['member'] ?? this.member() ?? {};
+    if (!st) return;
+    printSlip({
+      group: String(this.ctx.me()?.['group']?.['name'] ?? ''), logo: this.ctx.logoUrl(), printLabel: this.i18n.t('receipt.print'),
+      title: this.i18n.t('g.me5.statement'), number: m['member_number'] ?? null,
+      lines: [
+        [this.i18n.t('g.member'), [m['full_name'], m['member_number']].filter(Boolean).join(' · ')],
+        [this.i18n.t('g.me5.in'), this.tsh(this.n(st['period']?.['in']))],
+        [this.i18n.t('g.me5.out'), this.tsh(this.n(st['period']?.['out']))],
+        [this.i18n.t('g.me.account'), this.tsh(this.n(st['account']))],
+        [this.i18n.t('g.me.owe'), this.tsh(this.n(st['owing_total']))],
+      ],
+      table: {
+        head: [this.i18n.t('g.date'), this.i18n.t('g.r.kind'), this.i18n.t('g.receipt'), this.i18n.t('g.in'), this.i18n.t('g.out'), this.i18n.t('g.me5.balance')],
+        rows: ((st['lines'] as Row[] | undefined) ?? []).map((l) => [
+          this.day(l['date'] || l['paid_on']), this.cat(l['category']) + (l['obligation_label'] ? ` · ${l['obligation_label']}` : ''), l['receipt_number'] || '—',
+          l['direction'] === 'in' ? this.tsh(this.n(l['amount'])) : '', l['direction'] === 'out' ? this.tsh(this.n(l['amount'])) : '',
+          l['account_after'] !== null && l['account_after'] !== undefined ? this.tsh(this.n(l['account_after'])) : '—',
+        ]),
+      },
+    });
   }
 
   /** Members who can still be chosen: not me, not one already chosen. */
@@ -732,6 +854,8 @@ export class GMePage extends GBase implements OnInit {
       this.payments.set((t['transactions'] as Row[]) ?? []);
       this.loans.set((l['loans'] as Row[]) ?? []);
       this.guarantees.set((l['guarantees'] as Row[]) ?? []);
+      if (this.tab() === 'statement') this.statement.set(await this.api.get('/me/statement'));
+      else this.statement.set(null);
       // Show reloads the open one of the other lists too
       const open = this.tab();
       if ((this.moreTabs as string[]).includes(open)) await this.loadList(open as More);

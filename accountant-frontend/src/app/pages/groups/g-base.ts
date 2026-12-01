@@ -130,14 +130,24 @@ export abstract class GBase {
     if (!(await this.act(async () => (r = (await this.api.get(`/receipts/${txId}`))['receipt'] ?? {})))) return;
     const t: Row = r['transaction'] ?? {};
     const loan: Row | null = r['loan'] ?? null;
+    const after: Row | null = r['after'] ?? null;
     const lines: [string, string][] = [
       [this.i18n.t('g.member'), [t['member_name'], t['member_number']].filter(Boolean).join(' · ') || t['payee'] || '—'],
-      [this.i18n.t('g.kind'), t['obligation_label'] || this.cat(t['category'])],
+      [this.i18n.t('g.r.kind'), this.cat(t['category'])],
+      [this.i18n.t('g.r.for'), t['obligation_label'] || (loan ? `${this.i18n.t('g.r.loan')} ${loan['reference'] ?? ''}` : this.i18n.t('g.r.for.' + t['category']))],
       [this.i18n.t('g.amount'), this.tsh(this.n(t['amount']))],
       [this.i18n.t('g.method'), this.method(t['method']) + (t['external_ref'] ? ` · ${t['external_ref']}` : '')],
       [this.i18n.t('g.r.paid.on'), this.day(String(t['paid_on'] ?? '').slice(0, 10))],
       [this.i18n.t('g.r.verified.by'), [t['verified_by_name'], t['verified_at'] ? this.day(String(t['verified_at']).slice(0, 10)) : ''].filter(Boolean).join(' · ') || '—'],
     ];
+    if (t['note']) lines.push([this.i18n.t('g.note'), String(t['note'])]);
+    if (after?.['obligation']) {
+      const o: Row = after['obligation'];
+      lines.push([this.i18n.t('g.r.ob.due'), this.tsh(this.n(o['amount_due']))]);
+      lines.push([this.i18n.t('g.r.ob.paid'), this.tsh(this.n(o['paid']))]);
+      lines.push([this.i18n.t('g.r.ob.left'), this.n(o['left']) > 0 ? this.tsh(this.n(o['left'])) : this.i18n.t('g.r.cleared')]);
+    }
+    if (after && after['total_of_kind'] !== undefined) lines.push([this.i18n.t('g.r.after.' + after['category']), this.tsh(this.n(after['total_of_kind']))]);
     if (loan) {
       lines.push([this.i18n.t('g.r.loan'), `${loan['reference'] ?? '#' + loan['id']} · ${this.tsh(this.n(loan['amount']))}`]);
       lines.push([this.i18n.t('g.r.loan.due'), this.tsh(this.n(loan['total_due']))]);

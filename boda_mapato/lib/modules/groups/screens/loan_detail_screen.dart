@@ -195,6 +195,16 @@ class _LoanDetailScreenState extends State<LoanDetailScreen> {
                       if (l.recommendation != null) GroupDetailRow(sw ? 'Pendekezo la kamati' : "Committee's note", l.recommendation!),
                       if (l.rejectReason != null) GroupDetailRow(sw ? 'Sababu ya kukataliwa' : 'Why turned down', l.rejectReason!, valueColor: ThemeConstants.errorText),
                     ]),
+                    if (l.state == 'repaid')
+                      GlowCard(children: <Widget>[
+                        FilledButton.icon(
+                          key: const Key('grp_loan_cleared_receipt'),
+                          onPressed: () => GroupDocuments.shareClearedReceipt(context, widget.api, l.id, sw: sw),
+                          style: FilledButton.styleFrom(backgroundColor: ThemeConstants.successGreen, padding: const EdgeInsets.symmetric(vertical: 13)),
+                          icon: const Icon(Icons.verified_rounded),
+                          label: Text(sw ? 'Risiti ya kumaliza mkopo' : 'Paid-off receipt'),
+                        ),
+                      ]),
                     if (l.status == 'active')
                       GlowCard(title: sw ? 'Hali ya mkopo' : 'Where it stands', children: <Widget>[
                         GroupDetailRow(sw ? 'Deni lililobaki' : 'Still owed', tsh(l.outstanding ?? 0), valueColor: (l.outstanding ?? 0) > 0 ? ThemeConstants.warningAmber : ThemeConstants.successGreen),

@@ -219,6 +219,8 @@ class GroupsLoanRepaymentTest extends TestCase
         // the first receipt still shows the balance of its own day
         $this->api($this->people['chair'], 'GET', "/receipts/{$first}")->assertJsonPath('data.receipt.loan.balance', 42000);
 
+        // paid off: the borrower is told once, and the paid-off receipt is theirs to open
+        $this->assertSame(1, DB::table('group_notifications')->where('member_id', $this->ids['asha'])->where('kind', 'loan_cleared')->where('link_id', $id)->count());
         $cleared = $this->api($this->people['asha'], 'GET', "/loans/{$id}/cleared-receipt")->assertOk()->json('data.receipt');
         $this->assertSame('MEG', $cleared['group']);
         $this->assertEquals(102000, $cleared['loan']['total']);
@@ -271,5 +273,16 @@ class GroupsLoanRepaymentTest extends TestCase
         $this->assertEquals(51000, $g['paid']);
         $this->assertEquals(51000, $g['outstanding']);
         $this->assertSame(50, $g['paid_percent']);
+    }
+
+    public function test_a_receipt_says_what_it_was_for_and_where_the_member_stood_after_it(): void
+    {
+        $this->paidIn('asha', 'savings', 30000); // ready() is not used: a plain savings payment, then another
+        $tx = $this->api($this->people['treasurer'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'savings', 'amount' => 20000, 'method' => 'cash', 'note' => 'Akiba ya mwezi'])->json('data.transaction.id');
+        $this->api($this->people['assistant'], 'POST', "/transactions/{$tx}/verify")->assertOk();
+        $r = $this->api($this->people['asha'], 'GET', "/receipts/{$tx}")->assertOk()->json('data.receipt');
+        $this->assertSame('savings', $r['after']['category']);
+        $this->assertEquals(50000, $r['after']['total_of_kind']); // her savings right after this payment
+        $this->assertSame('Akiba ya mwezi', $r['transaction']['note']);
     }
 }

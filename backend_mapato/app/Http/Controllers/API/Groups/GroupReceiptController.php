@@ -44,7 +44,34 @@ class GroupReceiptController extends Controller
             'member_phone' => $row->member_id === null ? null : DB::table('group_members')->where('id', $row->member_id)->value('phone'),
             // A loan repayment says where the loan stood once it was paid: what was due in all, paid so far, and the balance left.
             'loan' => $row->loan_id !== null && $row->category === 'loan_repayment' ? $this->loanAfter((int) $row->loan_id, (int) $row->id) : null,
+            // What the payment was for, and where the member stood right after it.
+            'after' => $this->after($row),
         ]]]);
+    }
+
+    /**
+     * Right after payment [row]: the member's total of that kind (savings, shares, joining fee, all contributions), and for a contribution
+     * what was due on it, paid so far and still left. Counted from the verified rows up to this one, so an old receipt keeps its own day.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function after(object $row): ?array
+    {
+        if ($row->member_id === null || !in_array($row->category, ['savings', 'shares', 'joining_fee', 'contribution'], true)) {
+            return null;
+        }
+        $sum = fn ($q) => round((float) $q->where('status', GroupLedger::VERIFIED)->where('id', '<=', $row->id)
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) as t")->value('t'), 2);
+        $out = ['category' => $row->category, 'total_of_kind' => $sum(DB::table('group_transactions')->where('member_id', $row->member_id)->where('category', $row->category))];
+        if ($row->category === 'contribution' && ($row->obligation_id ?? null) !== null) {
+            $o = DB::table('group_obligations')->where('id', $row->obligation_id)->first(['label', 'amount_due']);
+            if ($o !== null) {
+                $paid = $sum(DB::table('group_transactions')->where('obligation_id', $row->obligation_id));
+                $out['obligation'] = ['label' => $o->label, 'amount_due' => (float) $o->amount_due, 'paid' => $paid, 'left' => max(0, round((float) $o->amount_due - $paid, 2))];
+            }
+        }
+
+        return $out;
     }
 
     /**

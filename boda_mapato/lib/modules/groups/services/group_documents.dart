@@ -90,6 +90,21 @@ class GroupDocuments {
           if (t.externalRef != null) DocRow(sw ? 'Namba ya muamala' : 'Transaction reference', t.externalRef!),
           DocRow(sw ? 'Hali' : 'Status', r.reversed ? (sw ? 'IMEREKEBISHWA' : 'REVERSED') : (sw ? 'Imethibitishwa' : 'Verified')),
           if (t.verifiedByName != null) DocRow(sw ? 'Aliyethibitisha' : 'Verified by', t.verifiedByName!),
+          if ((t.note ?? '').isNotEmpty) DocRow(sw ? 'Maelezo' : 'Note', t.note!),
+          // where the member stood right after this payment
+          if (r.after?['obligation'] is Map) ...<DocRow>[
+            DocRow(sw ? 'Kiasi cha mchango huu' : 'This contribution', tsh(_num((r.after!['obligation'] as Map)['amount_due']))),
+            DocRow(sw ? 'Kilicholipwa hadi sasa' : 'Paid so far', tsh(_num((r.after!['obligation'] as Map)['paid']))),
+            DocRow(sw ? 'Kilichobaki' : 'Left', _num((r.after!['obligation'] as Map)['left']) > 0 ? tsh(_num((r.after!['obligation'] as Map)['left'])) : (sw ? 'IMELIPWA YOTE' : 'PAID IN FULL'), bold: true),
+          ],
+          if (r.after != null && r.after!['total_of_kind'] != null)
+            DocRow(_afterLabel(sw: sw, category: '${r.after!['category']}'), tsh(_num(r.after!['total_of_kind'])), bold: true),
+          if (r.loan != null) ...<DocRow>[
+            DocRow(sw ? 'Mkopo' : 'Loan', '${r.loan!['reference'] ?? ''} · ${tsh(_num(r.loan!['amount']))}'),
+            DocRow(sw ? 'Jumla ya kulipa (pamoja na riba)' : 'Total to repay (with interest)', tsh(_num(r.loan!['total_due']))),
+            DocRow(sw ? 'Kilicholipwa hadi sasa' : 'Paid so far', tsh(_num(r.loan!['paid']))),
+            DocRow(sw ? 'Salio la deni' : 'Balance owed', r.loan!['cleared'] == true ? (sw ? 'IMELIPWA YOTE' : 'PAID IN FULL') : tsh(_num(r.loan!['balance'])), bold: true),
+          ],
         ]),
         DocQr(r.verifyUrl, sw ? 'Changanua kuthibitisha risiti hii' : 'Scan to check this receipt'),
         DocNote(sw ? 'Risiti hii imetolewa na mfumo baada ya malipo kuthibitishwa.' : 'Issued by the system once the payment was verified.'),
@@ -688,6 +703,56 @@ class GroupDocuments {
       if (context.mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));
     }
   }
+
+  /// The receipt of a loan paid off in full: the loan, its interest and total, the day it was cleared, and every repayment.
+  static GroupDoc clearedReceiptDoc(final Map<String, dynamic> r, {required final bool sw}) {
+    final Map<String, dynamic> l = Map<String, dynamic>.from(r['loan'] as Map? ?? const <String, dynamic>{});
+    final List<dynamic> pays = r['payments'] as List? ?? const <dynamic>[];
+    return GroupDoc(
+      group: '${r['group'] ?? ''}',
+      title: sw ? 'RISITI YA KUMALIZA MKOPO' : 'LOAN PAID-OFF RECEIPT',
+      small: true,
+      fileName: 'paid-off-${l['reference'] ?? 'loan'}',
+      blocks: <DocBlock>[
+        DocRows(<DocRow>[
+          DocRow(sw ? 'Mkopo' : 'Loan', '${l['reference'] ?? ''}', bold: true),
+          DocRow(sw ? 'Mwanachama' : 'Member', '${l['member_name'] ?? ''}${l['member_number'] == null ? '' : ' (${l['member_number']})'}'),
+          DocRow(sw ? 'Kiasi cha mkopo' : 'Loan amount', tsh(_num(l['amount']))),
+          DocRow(sw ? 'Riba' : 'Interest', tsh(_num(l['interest']))),
+          DocRow(sw ? 'Jumla ya kulipa' : 'Total to repay', tsh(_num(l['total']))),
+          DocRow(sw ? 'Kilicholipwa' : 'Paid', tsh(_num(l['paid'])), bold: true),
+          if (l['disbursed_on'] != null) DocRow(sw ? 'Ulitolewa' : 'Paid out on', _date('${l['disbursed_on']}')),
+          DocRow(sw ? 'Ulimalizwa' : 'Paid off on', _date('${l['cleared_on'] ?? ''}')),
+          DocRow(sw ? 'Salio la deni' : 'Balance owed', sw ? 'IMELIPWA YOTE' : 'PAID IN FULL', bold: true),
+        ]),
+        DocTable(<String>[sw ? 'Risiti' : 'Receipt', sw ? 'Tarehe' : 'Date', sw ? 'Njia' : 'Method', sw ? 'Kiasi' : 'Amount'], <List<String>>[
+          for (final dynamic p in pays)
+            if (p is Map) <String>['${p['receipt_number'] ?? '-'}', _date('${p['paid_on'] ?? ''}'), methodLabel(sw: sw, method: '${p['method'] ?? ''}'), tsh(_num(p['amount']))],
+        ]),
+        DocNote(sw ? 'Risiti hii imetolewa na mfumo baada ya deni kulipwa lote.' : 'Issued by the system once the loan was paid in full.'),
+      ],
+    );
+  }
+
+  /// Fetches the paid-off receipt of loan [loanId] and offers to share it; says why when it cannot (the loan is not paid off yet).
+  static Future<void> shareClearedReceipt(final BuildContext context, final GroupsApi api, final int loanId, {required final bool sw}) async {
+    try {
+      final Map<String, dynamic> r = await api.clearedReceipt(loanId);
+      if (!context.mounted) return;
+      await shareDoc(context, clearedReceiptDoc(r, sw: sw), sw: sw);
+    } on Exception catch (e) {
+      if (context.mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));
+    }
+  }
+
+  static double _num(final dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+
+  static String _afterLabel({required final bool sw, required final String category}) => switch (category) {
+        'savings' => sw ? 'Jumla ya akiba yako baada ya malipo haya' : 'Your savings after this payment',
+        'shares' => sw ? 'Jumla ya hisa zako baada ya malipo haya' : 'Your shares after this payment',
+        'joining_fee' => sw ? 'Ada ya kujiunga iliyolipwa hadi sasa' : 'Joining fee paid so far',
+        _ => sw ? 'Jumla ya michango yako hadi sasa' : 'All your contributions so far',
+      };
 
   /// Fetches the receipt of payment [id] and offers to send or share it; says why when it cannot.
   static Future<void> shareReceipt(final BuildContext context, final GroupsApi api, final int id, {required final bool sw}) async {

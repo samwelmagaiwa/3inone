@@ -537,6 +537,10 @@ class GroupsApi {
   /// The receipt of a verified payment (one's own, or any for whoever sees the finances).
   Future<GroupReceipt> receipt(final int id) async => GroupReceipt.fromJson(Map<String, dynamic>.from(_data(await _api.get('$_base/receipts/$id'))['receipt'] as Map));
 
+  /// The receipt of a loan paid off in full: the loan, every repayment and the day it was cleared (only once nothing is owed).
+  Future<Map<String, dynamic>> clearedReceipt(final int loanId) async =>
+      Map<String, dynamic>.from(_data(await _api.get('$_base/loans/$loanId/cleared-receipt'))['receipt'] as Map);
+
   // ---------------------------------------------------------------- expenses (matumizi)
 
   Future<List<GroupExpense>> expenses({final String? status}) async => <GroupExpense>[

@@ -923,3 +923,57 @@ describe('Groups My account: my guarantees (asked, answered, and how the loans a
   });
 });
 
+describe('Groups My account: my receipts and my statement', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('lists every receipt and the paid-off loan receipt, prints one with what it was for and the balance after, and shows the statement', async () => {
+    const h = asGroups([]);
+    const written: string[] = [];
+    const open = vi.spyOn(window, 'open').mockReturnValue({ document: { write: (x: string) => written.push(x), close: () => undefined } } as unknown as Window);
+    const me = { is_owner: false, rights: [], waiting: {}, group: { name: 'UWM' }, member: { id: 1, full_name: 'Juma Hamisi Mrema', member_number: 'UWM-0001', status: 'active' }, balances: {}, owing: [] };
+    TestBed.inject(GroupsContext).me.set(me);
+    const fixture = TestBed.createComponent(GMePage);
+    fixture.detectChanges();
+    h.http.match((r) => r.url === `${API}/me`).forEach((r) => r.flush({ data: me }));
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+    h.http.match((r) => r.url === `${API}/me/transactions`).forEach((r) => r.flush({ data: { transactions: [
+      { id: 463, receipt_number: 'RC-000463', status: 'verified', category: 'savings', direction: 'in', amount: 90000, paid_on: '2026-11-11', verified_at: '2026-11-11 10:00:00' },
+      { id: 470, receipt_number: null, status: 'pending', category: 'savings', direction: 'in', amount: 5000, paid_on: '2026-11-30' },
+    ] } }));
+    h.http.match((r) => r.url === `${API}/me/loans`).forEach((r) => r.flush({ data: { loans: [{ id: 3, reference: 'LN-3', purpose: 'Mtaji', status: 'active', state: 'repaid', amount_approved: 100000 }], guarantees: [] } }));
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+
+    (byTestId(el, 'g-me-tab-receipts') as HTMLButtonElement).click();
+    await settle(fixture);
+    const list = byTestId(el, 'g-me-receipts')!;
+    expect(text(list)).toContain('RC-000463');
+    expect(text(list)).not.toContain('5,000'); // a payment still waiting has no receipt
+    expect(byTestId(el, 'g-me-rc-loan-3')).not.toBeNull(); // the paid-off loan has its receipt here
+
+    (byTestId(el, 'g-me-rc-print-463') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectOne(`${API}/receipts/463`).flush({ data: { receipt: { group: 'UWM', verify_url: 'https://x.test/r/1',
+      transaction: { member_name: 'Juma Hamisi Mrema', category: 'savings', amount: 90000, method: 'mixx', external_ref: 'JMBV9', paid_on: '2026-11-11', receipt_number: 'RC-000463', note: 'Akiba ya mwezi' },
+      after: { category: 'savings', total_of_kind: 1577591 } } } });
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+    const html = written.join('');
+    expect(html).toContain('Your savings'); // what it was for
+    expect(html).toContain('Akiba ya mwezi'); // the note
+    expect(html).toContain('1,577,591'); // savings right after this payment
+
+    (byTestId(el, 'g-me-tab-statement') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectOne(`${API}/me/statement`).flush({ data: { account: 1777591, owing_total: 0, period: { in: 1777591, out: 0 }, member: me.member,
+      lines: [{ id: 463, date: '2026-11-11', category: 'savings', direction: 'in', amount: 90000, receipt_number: 'RC-000463', account_after: 1777591 }] } });
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-me-statement')!)).toContain('1,777,591');
+    open.mockRestore();
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+  });
+});
+

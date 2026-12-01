@@ -192,6 +192,24 @@ class GroupTransactionController extends Controller
         return DB::table('group_transactions')->where('id', $id)->first();
     }
 
+    /** The repayment just verified cleared the loan: the borrower is told once, and the paid-off receipt waits on their page. */
+    private static function whenLoanCleared(int $loanId): void
+    {
+        $loan = DB::table('group_loans')->where('id', $loanId)->first();
+        if ($loan === null || $loan->status !== 'active' || \App\Support\Groups\GroupLoans::state($loan) !== 'repaid') {
+            return;
+        }
+        if (DB::table('group_notifications')->where('kind', 'loan_cleared')->where('link_type', 'loan')->where('link_id', $loanId)->exists()) {
+            return;
+        }
+        DB::table('group_notifications')->insert([
+            'member_id' => (int) $loan->member_id, 'kind' => 'loan_cleared',
+            'title' => mb_substr("Hongera! Mkopo {$loan->reference} umelipwa wote", 0, 150), 'title_en' => mb_substr("Well done! Loan {$loan->reference} is paid in full", 0, 150),
+            'body' => 'Risiti ya kumaliza mkopo iko kwenye Akaunti yangu > Risiti zangu.', 'body_en' => 'The paid-off receipt is in My account > My receipts.',
+            'link_type' => 'loan', 'link_id' => $loanId, 'created_at' => now(),
+        ]);
+    }
+
     public function verify(Request $request, int $id): JsonResponse
     {
         $tx = $this->transaction($id);
@@ -209,6 +227,9 @@ class GroupTransactionController extends Controller
             return $this->fail($e->getMessage(), 409);
         }
         GroupAudit::record((string) $user->id, 'payment_verified', 'Verified ' . $tx->reference . ' (' . number_format((float) $tx->amount) . ', ' . $tx->category . '), receipt ' . $receipt, 'transaction', $id);
+        if ($tx->category === 'loan_repayment' && ($tx->loan_id ?? null) !== null) {
+            self::whenLoanCleared((int) $tx->loan_id);
+        }
 
         return response()->json(['success' => true, 'data' => ['transaction' => GroupLedger::payload(GroupLedger::listQuery()->where('t.id', $id)->first())]]);
     }
