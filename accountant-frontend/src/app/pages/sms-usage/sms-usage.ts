@@ -100,11 +100,10 @@ export function smsBadge(u: SmsUsage): string {
   template: `
     @for (k of [motion.tick()]; track k) {
     <div class="space-y-5 animate-fade-in-up">
-      <div class="g-toolbar">
-        <span class="g-count">{{ usage()?.business || i18n.t('sms.title') }}</span>
-        <span class="g-grow"></span>
-        <button type="button" class="btn-outline ph-btn" (click)="load()" [disabled]="loading()" data-testid="sms-refresh">{{ i18n.t('sms.refresh') }}</button>
-      </div>
+      <!-- no row of its own at the top (the business is named in the breadcrumb): Refresh sits in the table's last cell, or alone while loading -->
+      @if (!usage()) {
+        <div class="flex justify-end"><button type="button" class="btn-outline ph-btn" (click)="load()" [disabled]="loading()" data-testid="sms-refresh">{{ i18n.t('sms.refresh') }}</button></div>
+      }
 
       @if (loading() && !usage()) {
         <div class="skeleton-box" style="height: 120px; border-radius: 10px;"></div>
@@ -147,7 +146,8 @@ export function smsBadge(u: SmsUsage): string {
               </tr>
               <tr>
                 <td class="no-col">{{ i18n.t('sms.last') }}</td><td class="text-right" [attr.data-label]="i18n.t('sms.last')" data-testid="sms-last">{{ u.lastSentAt ? when(u.lastSentAt) : '—' }}</td>
-                <td class="no-col"></td><td class="sms-blank"></td>
+                <td class="no-col"></td>
+                <td class="text-right" data-label=""><button type="button" class="btn-outline ph-btn sms-refresh" (click)="load()" [disabled]="loading()" data-testid="sms-refresh">{{ i18n.t('sms.refresh') }}</button></td>
               </tr>
             </tbody>
           </table>
@@ -184,7 +184,7 @@ export function smsBadge(u: SmsUsage): string {
     /* the second pair starts after a firmer line, so the two pairs read apart */
     .sms-four th:nth-child(3), .sms-four td:nth-child(3) { border-left: 2px solid rgba(32, 184, 206, .55) !important; }
     .sms-four th, .sms-four td { width: 25%; }
-    @media (max-width: 767px) { .sms-four td.sms-blank { display: none !important; } }`],
+    .sms-refresh { padding: 4px 12px; font-size: 12px; }`],
 })
 export class SmsUsagePage implements OnInit {
   private readonly http = inject(HttpClient);
