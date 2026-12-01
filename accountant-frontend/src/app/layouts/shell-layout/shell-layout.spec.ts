@@ -163,10 +163,83 @@ describe('the frame', () => {
     (el.querySelector('.pm-item') as HTMLButtonElement).click();
     await settle(fixture);
 
-    const modal = text(el.querySelector('app-modal-dialog') as HTMLElement);
+    const modal = Array.from(el.querySelectorAll('app-modal-dialog')).map((m) => text(m as HTMLElement)).join(' ');
     expect(modal).toContain('See reports and the monthly figures');
     expect(modal).toContain('See and write down debts');
     expect(modal).not.toContain('inv_view_reports');
+  });
+
+  describe('changing my own password, from the profile menu, whenever I want', () => {
+    async function openForm(who = { role: 'admin', services: ['salon'] }) {
+      const opened = await open(who);
+      (opened.el.querySelector('.profile-btn') as HTMLButtonElement).click();
+      await settle(opened.fixture);
+      (opened.el.querySelector('[data-testid="pm-password"]') as HTMLButtonElement).click();
+      await settle(opened.fixture);
+      return opened;
+    }
+    const fill = (el: HTMLElement, id: string, v: string) => {
+      const i = el.querySelector(`[data-testid="${id}"]`) as HTMLInputElement;
+      i.value = v;
+      i.dispatchEvent(new Event('input'));
+    };
+    const save = (el: HTMLElement) => (el.querySelector('[data-testid="pw-save"]') as HTMLButtonElement).click();
+    const problem = (el: HTMLElement) => text(el.querySelector('[data-testid="pw-problem"]') as HTMLElement);
+
+    it('checks before asking the server: the current one, 8 or more, the same twice, not the old one', async () => {
+      const { h, fixture, el } = await openForm();
+      expect(el.querySelector('[data-testid="pw-form"]')).not.toBeNull();
+      save(el);
+      await settle(fixture);
+      expect(problem(el)).toBe('Write the password you use now.');
+      fill(el, 'pw-current', 'OLDPASS1');
+      fill(el, 'pw-new', 'short');
+      save(el);
+      await settle(fixture);
+      expect(problem(el)).toBe('The new password needs 8 or more characters.');
+      fill(el, 'pw-new', 'NewSecret9');
+      fill(el, 'pw-again', 'NewSecret8');
+      save(el);
+      await settle(fixture);
+      expect(problem(el)).toBe('The two new passwords are not the same.');
+      fill(el, 'pw-new', 'OLDPASS1');
+      fill(el, 'pw-again', 'OLDPASS1');
+      save(el);
+      await settle(fixture);
+      expect(problem(el)).toBe('Choose a password different from the one you use now.');
+      h.http.expectNone((r) => r.url.endsWith('/auth/change-password'));
+    });
+
+    it('sends the current and the new one, closes and says it is saved', async () => {
+      const { h, fixture, el } = await openForm();
+      fill(el, 'pw-current', 'OLDPASS1');
+      fill(el, 'pw-new', 'NewSecret9');
+      fill(el, 'pw-again', 'NewSecret9');
+      save(el);
+      const req = h.http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/auth/change-password'));
+      expect(req.request.body).toEqual({ current_password: 'OLDPASS1', new_password: 'NewSecret9', new_password_confirmation: 'NewSecret9' });
+      req.flush({ success: true });
+      await settle(fixture);
+      expect(el.querySelector('[data-testid="pw-form"]')).toBeNull();
+    });
+
+    it('a wrong current password is said plainly, and the form stays open', async () => {
+      const { h, fixture, el } = await openForm();
+      fill(el, 'pw-current', 'WRONGPAS');
+      fill(el, 'pw-new', 'NewSecret9');
+      fill(el, 'pw-again', 'NewSecret9');
+      save(el);
+      h.http.expectOne((r) => r.url.endsWith('/auth/change-password')).flush(
+        { message: 'Current password is incorrect.', errors: { current_password: ['wrong'] } }, { status: 422, statusText: 'Unprocessable' });
+      await settle(fixture);
+      expect(problem(el)).toBe('The current password is not correct.');
+      expect(el.querySelector('[data-testid="pw-form"]')).not.toBeNull();
+    });
+
+    it('is offered to everyone signed in, a shop worker too', async () => {
+      const { el } = await openForm({ role: 'sales_officer', services: ['inventory'] } as never);
+      expect(el.querySelector('[data-testid="pw-form"]')).not.toBeNull();
+    });
   });
 
   it('there is a help window written for someone new to computers', async () => {

@@ -11,7 +11,7 @@ import { AccountantApi } from '../../core/accountant-api.service';
 import { AuthService } from '../../core/auth.service';
 import { GroupsContext } from '../../core/groups/groups-context.service';
 import { BranchesService } from '../../core/branches.service';
-import { serverDate } from '../../core/format';
+import { serverDate, serverMessage } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { IdleService } from '../../core/idle.service';
@@ -100,6 +100,13 @@ export class ShellLayout implements OnDestroy {
   protected readonly currentUrl = signal(this.router.url);
   protected readonly showProfile = signal(false);
   protected readonly showHelp = signal(false);
+  // change my password (from the profile menu)
+  protected readonly showPassword = signal(false);
+  protected readonly pwBusy = signal(false);
+  protected readonly pwProblem = signal('');
+  protected pwCurrent = '';
+  protected pwNew = '';
+  protected pwAgain = '';
 
   // the bell
   protected readonly notifications = signal<AppNotification[]>([]);
@@ -368,6 +375,39 @@ export class ShellLayout implements OnDestroy {
   protected openProfile(): void {
     this.profileOpen.set(false);
     this.showProfile.set(true);
+  }
+
+  protected openPassword(): void {
+    this.profileOpen.set(false);
+    this.pwCurrent = '';
+    this.pwNew = '';
+    this.pwAgain = '';
+    this.pwProblem.set('');
+    this.showPassword.set(true);
+  }
+
+  /** The same checks as the server (8 or more, typed twice, not the old one); the server checks the current password and keeps this device signed in. */
+  protected async savePassword(): Promise<void> {
+    if (this.pwBusy()) return;
+    const t = (k: string) => this.i18n.t(k);
+    this.pwProblem.set('');
+    if (!this.pwCurrent) return this.pwProblem.set(t('pw.err.current'));
+    if (this.pwNew.length < 8) return this.pwProblem.set(t('cp.err.short'));
+    if (this.pwNew !== this.pwAgain) return this.pwProblem.set(t('cp.err.match'));
+    if (this.pwNew === this.pwCurrent) return this.pwProblem.set(t('pw.err.same'));
+    this.pwBusy.set(true);
+    try {
+      await firstValueFrom(this.http.post(`${environment.apiUrl}/auth/change-password`, { current_password: this.pwCurrent, new_password: this.pwNew, new_password_confirmation: this.pwAgain }));
+      this.showPassword.set(false);
+      this.pwCurrent = this.pwNew = this.pwAgain = '';
+      this.toastService.success(t('cp.done'), t('common.done'));
+    } catch (e) {
+      const err = e as { status?: number; error?: { errors?: Record<string, string[]> } };
+      // a wrong current password is said in the person's own language
+      this.pwProblem.set(err?.error?.errors?.['current_password'] ? t('pw.err.wrong') : (serverMessage(e) ?? t('error.generic')));
+    } finally {
+      this.pwBusy.set(false);
+    }
   }
 
   protected openHelp(): void {
