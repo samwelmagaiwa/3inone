@@ -277,7 +277,19 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
         _padded(
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
             _section(sw ? 'Bidhaa zilizoleta faida zaidi' : 'Products that earned the most'),
-            for (final Map<String, dynamic> p in _list(_r['top_products'])) _line('${p['name']}  ×${p['qty']}', tsh(_n(p[owner ? 'profit' : 'sales'])), key: 'top_${p['name']}'),
+            ReportGridTable(
+              key: const Key('top_table'),
+              columns: <ReportGridColumn>[
+                ReportGridColumn(sw ? 'Bidhaa' : 'Product'),
+                ReportGridColumn(sw ? 'Idadi' : 'Qty', number: true, width: 56),
+                ReportGridColumn(sw ? 'Mauzo' : 'Sold', number: true),
+                if (owner) ReportGridColumn(sw ? 'Faida' : 'Profit', number: true),
+              ],
+              rows: <ReportGridRow>[
+                for (final Map<String, dynamic> p in _list(_r['top_products']))
+                  ReportGridRow(key: 'top_${p['name']}', cells: <String>['${p['name']}', '${p['qty'] ?? ''}', tsh(_n(p['sales'])), if (owner) tsh(_n(p['profit']))]),
+              ],
+            ),
           ]),
         ),
       // What each category earned: its products (or services) together under it, the biggest earner first.
@@ -306,7 +318,18 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
         _padded(
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
             _section(sw ? 'Wateja watano bora' : 'Top five best customers', key: 'best_title'),
-            for (int i = 0; i < best.length && i < 5; i++) _line('${i + 1}.  ${best[i]['name']}  (${best[i]['purchases']})', tsh(_n(best[i]['spent'])), key: 'cust_${best[i]['name']}'),
+            ReportGridTable(
+              key: const Key('best_table'),
+              columns: <ReportGridColumn>[
+                ReportGridColumn(sw ? 'Mteja' : 'Customer'),
+                ReportGridColumn(sw ? 'Manunuzi' : 'Buys', number: true, width: 72),
+                ReportGridColumn(sw ? 'Ametumia' : 'Spent', number: true, width: 112),
+              ],
+              rows: <ReportGridRow>[
+                for (int i = 0; i < best.length && i < 5; i++)
+                  ReportGridRow(key: 'cust_${best[i]['name']}', cells: <String>['${best[i]['name']}', '${best[i]['purchases'] ?? ''}', tsh(_n(best[i]['spent']))]),
+              ],
+            ),
           ]),
         ),
       if (sleeping.isNotEmpty && current)
@@ -333,7 +356,20 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
         _padded(
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
             _section(sw ? 'Wanaonidai zaidi' : 'Who owes me most'),
-            for (final Map<String, dynamic> d in owing) _line('${d['name']}  (${sw ? 'siku' : 'days'} ${d['days']})', tsh(_n(d['owed'])), key: 'debtor_${d['name']}', tap: () => _openDebts(0)),
+            // a tap on a row still opens Debts; "More" below still opens everyone
+            ReportGridTable(
+              key: const Key('debtors_table'),
+              columns: <ReportGridColumn>[
+                ReportGridColumn(sw ? 'Mteja' : 'Customer'),
+                ReportGridColumn(sw ? 'Siku' : 'Days', number: true, width: 56),
+                ReportGridColumn(sw ? 'Anadaiwa' : 'Owes', number: true, width: 124),
+              ],
+              rows: <ReportGridRow>[
+                for (final Map<String, dynamic> d in owing)
+                  ReportGridRow(key: 'debtor_${d['name']}', cells: <String>['${d['name']}', '${d['days'] ?? ''}', tsh(_n(d['owed']))], onTap: () => _openDebts(0)),
+              ],
+              total: owingCount > owing.length ? null : <String>[sw ? 'Jumla' : 'Total', '', tsh(owing.fold<num>(0, (final num s, final Map<String, dynamic> d) => s + _n(d['owed'])))],
+            ),
             if (owingCount > owing.length) _more('debtors_more', sw ? 'Zaidi ($owingCount)' : 'More ($owingCount)', _openDebtors),
           ]),
         ),

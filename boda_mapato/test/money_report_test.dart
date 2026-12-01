@@ -558,6 +558,28 @@ void main() {
       expect(find.descendant(of: _k('slow_table'), matching: find.text('TSH 210,000')), findsOneWidget);
     });
 
+    testWidgets('top products, best customers and who owes me are grid tables too, and the "More" buttons are still there', (t) async {
+      await _open(t, _FakeMoney(extra: <String, dynamic>{'slow_stock': sleepers(6), 'slow_stock_count': 9, 'debtors': owers(10), 'debtors_count': 14}));
+
+      expect(_k('top_table'), findsOneWidget);
+      for (final String h in <String>['PRODUCT', 'QTY', 'SOLD', 'PROFIT']) {
+        expect(find.descendant(of: _k('top_table'), matching: find.text(h)), findsOneWidget);
+      }
+      expect(_k('best_table'), findsOneWidget);
+      for (final String h in <String>['CUSTOMER', 'BUYS', 'SPENT']) {
+        expect(find.descendant(of: _k('best_table'), matching: find.text(h)), findsOneWidget);
+      }
+      expect(_k('debtors_table'), findsOneWidget);
+      for (final String h in <String>['CUSTOMER', 'DAYS', 'OWES']) {
+        expect(find.descendant(of: _k('debtors_table'), matching: find.text(h)), findsOneWidget);
+      }
+      // a debtor's row can still be tapped (it opens Debts), and both "More" buttons stay under their tables
+      expect(find.descendant(of: _k('debtor_Ower 1'), matching: find.byType(InkWell)), findsOneWidget);
+      expect(_k('slow_more'), findsOneWidget);
+      expect(_k('debtors_more'), findsOneWidget);
+      expect(t.getTopLeft(_k('debtors_more')).dy, greaterThan(t.getTopLeft(_k('debtors_table')).dy));
+    });
+
     testWidgets('a cut-short sleeping list has no total (it would not be the whole)', (t) async {
       await _open(t, _FakeMoney(extra: <String, dynamic>{'slow_stock': sleepers(6), 'slow_stock_count': 9}));
 

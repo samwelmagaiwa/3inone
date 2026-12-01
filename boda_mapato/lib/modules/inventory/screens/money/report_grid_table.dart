@@ -110,7 +110,12 @@ class ReportGridTable extends StatelessWidget {
     final ReportGridColumn col = columns[c];
     final String text = c < row.cells.length ? row.cells[c] : '';
     if (col.number) {
-      return _cell(Text(text, textAlign: TextAlign.right, style: TextStyle(color: Colors.white, fontWeight: c == columns.length - 1 ? FontWeight.w800 : FontWeight.w600, fontSize: 12.5)), right: true);
+      final Widget value = Text(text, textAlign: TextAlign.right, style: TextStyle(color: Colors.white, fontWeight: c == columns.length - 1 ? FontWeight.w800 : FontWeight.w600, fontSize: 12.5));
+      // a row that opens something shows the arrow at its end, as the lists did before
+      if (row.onTap != null && c == columns.length - 1) {
+        return _cell(Row(mainAxisSize: MainAxisSize.min, children: <Widget>[Flexible(child: value), const Icon(Icons.chevron_right, size: 16, color: Colors.white38)]), right: true);
+      }
+      return _cell(value, right: true);
     }
     return _cell(Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
       Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
