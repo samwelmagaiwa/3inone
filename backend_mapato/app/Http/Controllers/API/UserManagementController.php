@@ -576,9 +576,26 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             return $blocked;
         }
 
-        $before = ['is_active' => $user->is_active, 'role' => $user->role, 'name' => $user->name, 'permissions' => $user->permissions];
-
         $touchesServices = array_key_exists('service_types', $data) || array_key_exists('service_type', $data);
+
+        // The same rules as creating: an owner gives only the services they hold themselves, ...
+        if ($touchesServices && !$auth->isSuperAdmin()) {
+            $outOfScope = array_diff($this->resolveServiceTypes($data), $auth->services()->pluck('service_type')->all());
+            if (!empty($outOfScope)) {
+                return response()->json(['success' => false, 'message' => 'You can only give your own service(s) to your staff.'], 403);
+            }
+        }
+
+        // ... and a salon work role (hair, nails, lashes, makeup, spa) only goes with the salon.
+        $finalRole = strtolower((string) ($data['role'] ?? $user->role));
+        // (an older account with no saved services has the ones its role implies)
+        $finalServices = $touchesServices ? $this->resolveServiceTypes($data) : $user->allowedServiceTypes();
+        if (in_array($finalRole, User::STYLIST_ROLES, true) && !in_array('salon', $finalServices, true)
+            && (array_key_exists('role', $data) || $touchesServices)) {
+            return response()->json(['success' => false, 'message' => 'This role works in the salon: give the person the salon service.'], 422);
+        }
+
+        $before = ['is_active' => $user->is_active, 'role' => $user->role, 'name' => $user->name, 'permissions' => $user->permissions];
         $validated = $validator->validated();
         unset($validated['service_types']);
 

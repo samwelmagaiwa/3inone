@@ -149,6 +149,24 @@ class SalonRolesTest extends TestCase
         $old = $this->person($mary, 'Furaha', 'lash_makeup_artist');
         $this->api($mary, 'PUT', "/api/admin/users/{$old->id}", ['role' => 'makeup_artist'])->assertOk();
         $this->assertSame('makeup_artist', $old->fresh()->role);
+
+        // Changing a person follows the same rules as creating one.
+        $shop = $this->givenServices(User::factory()->create(['name' => 'Shop hand', 'role' => 'sales_officer', 'is_active' => true, 'created_by' => $mary->id]), 'inventory');
+        $mary->services()->where('service_type', 'inventory')->delete();
+        $this->api($mary, 'PUT', "/api/admin/users/{$shop->id}", ['role' => 'spa_therapist'])->assertStatus(422);
+        $this->assertSame('sales_officer', $shop->fresh()->role);
+        // a salon owner cannot hand out a service she does not have
+        $this->api($mary, 'PUT', "/api/admin/users/{$old->id}", ['service_types' => ['salon', 'transport']])->assertStatus(403);
+        $this->assertSame(['salon'], $old->fresh()->allowedServiceTypes());
+        // nor take the salon away from someone whose role works there
+        $this->api($mary, 'PUT', "/api/admin/users/{$old->id}", ['role' => 'makeup_artist', 'service_types' => []])->assertStatus(422);
+        // an older account with no saved services gets the salon from its role, and can still be moved
+        $bare = User::factory()->create(['name' => 'Bare', 'role' => 'hair_stylist', 'is_active' => true, 'created_by' => $mary->id]);
+        $this->api($mary, 'PUT', "/api/admin/users/{$bare->id}", ['role' => 'spa_therapist'])->assertOk();
+        $this->assertSame('spa_therapist', $bare->fresh()->role);
+        // with the salon given, the spa role is fine
+        $this->api($mary, 'PUT', "/api/admin/users/{$shop->id}", ['role' => 'spa_therapist', 'service_types' => ['salon']])->assertOk();
+        $this->assertSame('spa_therapist', $shop->fresh()->role);
     }
 
     public function test_a_new_accountant_is_texted_how_to_sign_in_and_must_choose_her_own_password(): void
