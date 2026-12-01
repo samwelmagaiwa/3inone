@@ -178,7 +178,27 @@
                         }
                       </div>
                     </div>
-                    <span class="used-goods" [attr.data-testid]="'used-' + l.productId"><b>{{ i18n.t('till.goods') }}:</b> {{ materialsText(l) }}</span>
+                    <!-- the goods this service used: each with its own − and + (like the service's how many) and a way to take it off -->
+                    <div class="used-goods" [attr.data-testid]="'used-' + l.productId">
+                      <b>{{ i18n.t('till.goods') }}:</b>
+                      @if (usedGoods(l).length) {
+                        <div class="used-list">
+                          @for (m of usedGoods(l); track m.productId) {
+                            <div class="used-item" [attr.data-testid]="'used-' + l.productId + '-' + m.productId">
+                              <span class="used-name">{{ m.name }}</span>
+                              <div class="qty-box sm">
+                                <button type="button" (click)="bumpUsed(l.key, m.i, -1)" [attr.aria-label]="i18n.t('till.less')" [disabled]="m.qty <= 1" [attr.data-testid]="'used-less-' + l.productId + '-' + m.productId">−</button>
+                                <span class="used-qty" [attr.data-testid]="'used-qty-' + l.productId + '-' + m.productId">{{ m.qty }}</span>
+                                <button type="button" (click)="bumpUsed(l.key, m.i, 1)" [attr.aria-label]="i18n.t('till.more')" [attr.data-testid]="'used-more-' + l.productId + '-' + m.productId">+</button>
+                              </div>
+                              <button type="button" class="used-drop" (click)="dropUsed(l.key, m.i)" [attr.aria-label]="i18n.t('till.remove') + ' ' + m.name" [title]="i18n.t('till.remove')" [attr.data-testid]="'used-drop-' + l.productId + '-' + m.productId">✕</button>
+                            </div>
+                          }
+                        </div>
+                      } @else {
+                        {{ materialsText(l) }}
+                      }
+                    </div>
                     <button type="button" class="link-btn" (click)="openGoods(l.key)" [attr.data-testid]="'goods-' + l.productId">{{ i18n.t('till.goods.change') }}</button>
                     @if (packagesFor(l.productId).length) {
                       <select class="modal-input unit-pick" [ngModel]="l.packageId ?? ''" (ngModelChange)="usePackage(l.key, $event)" [attr.aria-label]="i18n.t('till.package')">
@@ -523,7 +543,11 @@
     @for (g of goodsDraft(); track g.productId; let i = $index) {
       <div class="flex items-center gap-3">
         <span class="grow font-bold text-slate-800">{{ g.name }}</span>
-        <input class="modal-input" style="width: 90px;" type="number" min="0" [ngModel]="g.qty" (change)="draftQty(i, $any($event.target).value)" [attr.aria-label]="i18n.t('till.qty')">
+        <div class="qty-box">
+          <button type="button" (click)="draftBump(i, -1)" [attr.aria-label]="i18n.t('till.less')" [disabled]="g.qty <= 1" [attr.data-testid]="'draft-less-' + g.productId">−</button>
+          <input type="number" min="1" [ngModel]="g.qty" (change)="draftQty(i, $any($event.target).value)" [attr.aria-label]="i18n.t('till.qty')" [attr.data-testid]="'draft-qty-' + g.productId">
+          <button type="button" (click)="draftBump(i, 1)" [attr.aria-label]="i18n.t('till.more')" [attr.data-testid]="'draft-more-' + g.productId">+</button>
+        </div>
         <button type="button" class="link-btn danger" (click)="draftRemove(i)">{{ i18n.t('till.remove') }}</button>
       </div>
     } @empty {
@@ -722,6 +746,16 @@
   .qty-box.is-bad { border-color: #f87171; background: #fff7f7; }
   .used-goods { display: block; width: 100%; font-size: 12px; font-weight: 600; color: #475a8f; }
   .used-goods b { font-weight: 900; color: #1a2f6e; }
+  .used-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .used-item { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid #dbe4ff; border-radius: 12px; background: #f7f9ff; }
+  .used-name { font-size: 13px; font-weight: 700; color: #1e293b; }
+  .qty-box.sm button { width: 28px; height: 28px; font-size: 16px; }
+  .used-qty { min-width: 28px; text-align: center; font-weight: 900; font-size: 14px; color: #1a2f6e; }
+  .used-drop { width: 26px; height: 26px; border-radius: 8px; font-size: 13px; font-weight: 900; color: #dc2626; cursor: pointer; }
+  .used-drop:hover { background: rgba(220, 38, 38, .12); }
+  :host-context(.theme-phone) .used-item { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.2); }
+  :host-context(.theme-phone) .used-name, :host-context(.theme-phone) .used-qty { color: #fff; }
+  :host-context(.theme-phone) .used-drop { color: #fca5a5; }
   .kind-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
   .kind-tabs .pill-tab { padding: 6px 14px; font-size: 13px; font-weight: 800; }
   .search-row .filter-toggle { white-space: nowrap; padding: 0 4px; }

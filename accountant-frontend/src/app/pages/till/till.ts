@@ -731,6 +731,30 @@ export class TillPage implements OnInit, OnDestroy {
     return used.length ? used.join(', ') : this.i18n.t('till.goods.none');
   }
 
+  /** The goods a service line uses, each with its place in the list (for its own − and + on the line). */
+  protected usedGoods(l: CartLine): { name: string; qty: number; productId: number; i: number }[] {
+    return (l.materials ?? []).map((m, i) => ({ ...m, i })).filter((m) => m.qty > 0);
+  }
+
+  /** One less or one more of a good the service used, right on the line (never below one: Remove takes it off). */
+  protected bumpUsed(key: string, i: number, delta: number): void {
+    const l = this.till.lines().find((x) => x.key === key);
+    if (!l?.materials) return;
+    this.till.setMaterials(key, l.materials.map((m, x) => (x === i ? { ...m, qty: Math.max(1, m.qty + delta) } : m)));
+  }
+
+  /** Take a good off the service line. */
+  protected dropUsed(key: string, i: number): void {
+    const l = this.till.lines().find((x) => x.key === key);
+    if (!l?.materials) return;
+    this.till.setMaterials(key, l.materials.filter((_, x) => x !== i));
+  }
+
+  /** One less or one more in the "goods used" window (never below one: Remove takes it off). */
+  protected draftBump(i: number, delta: number): void {
+    this.goodsDraft.update((d) => d.map((g, x) => (x === i ? { ...g, qty: Math.max(1, g.qty + delta) } : g)));
+  }
+
   /** The service whose goods are being chosen, for the card's title. */
   protected readonly goodsFor_name = computed(() => this.till.lines().find((l) => l.key === this.goodsFor())?.name ?? '');
 

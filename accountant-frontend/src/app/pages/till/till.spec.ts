@@ -534,8 +534,33 @@ describe('the till in a salon', () => {
 
     (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement).click();
     await settle(fixture);
-    expect(text(byTestId(el, 'used-9')!)).toContain('Gel ×2');
-    expect(text(byTestId(el, 'used-9')!)).toContain('Oil ×1');
+    expect(text(byTestId(el, 'used-9-2')!)).toContain('Gel');
+    expect(text(byTestId(el, 'used-qty-9-2')!)).toBe('2');
+    expect(text(byTestId(el, 'used-qty-9-3')!)).toBe('1');
+
+    // each good used has its own − and + on the line, like the service's how many, and can be taken off
+    byTestId(el, 'used-more-9-3')!.click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'used-qty-9-3')!)).toBe('2');
+    byTestId(el, 'used-less-9-2')!.click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'used-qty-9-2')!)).toBe('1');
+    expect((byTestId(el, 'used-less-9-2') as HTMLButtonElement).disabled).toBe(true); // never below one
+    byTestId(el, 'used-drop-9-3')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'used-9-3')).toBeNull();
+    expect(byTestId(el, 'used-9-2')).not.toBeNull();
+
+    // the window has the same − and +
+    byTestId(el, 'goods-9')!.click();
+    await settle(fixture);
+    byTestId(el, 'draft-more-2')!.click();
+    byTestId(el, 'draft-more-2')!.click();
+    await settle(fixture);
+    expect((byTestId(el, 'draft-qty-2') as HTMLInputElement).value).toBe('3');
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'used-qty-9-2')!)).toBe('3');
   });
 
   it('Enter in the goods search adds the first match', async () => {
@@ -552,7 +577,8 @@ describe('the till in a salon', () => {
     await settle(fixture);
     (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement).click();
     await settle(fixture);
-    expect(text(byTestId(el, 'used-9')!)).toContain('Hair Oil ×1');
+    expect(text(byTestId(el, 'used-9-3')!)).toContain('Hair Oil');
+    expect(text(byTestId(el, 'used-qty-9-3')!)).toBe('1');
   });
 });
 
