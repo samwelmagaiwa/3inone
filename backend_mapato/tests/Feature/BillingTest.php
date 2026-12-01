@@ -62,21 +62,21 @@ class BillingTest extends TestCase
     {
         $business = fn (string $validUntil) => (new Business())->forceFill(['plan' => 'basic', 'valid_until' => $validUntil]);
 
-        $future = $business('2026-10-20 23:59:59')->billingSummary();
+        $future = $business('2026-10-20 20:59:59')->billingSummary();
         $this->assertSame(5, $future['days_left']);
         $this->assertFalse($future['is_expired']);
         $this->assertFalse($future['in_grace']);
 
-        $today = $business('2026-10-15 23:59:59')->billingSummary();
+        $today = $business('2026-10-15 20:59:59')->billingSummary();
         $this->assertSame(0, $today['days_left'], 'works through the end of the last day');
         $this->assertFalse($today['is_expired']);
 
-        $late = $business('2026-10-10 23:59:59')->billingSummary();
+        $late = $business('2026-10-10 20:59:59')->billingSummary();
         $this->assertSame(-5, $late['days_left']);
         $this->assertTrue($late['is_expired']);
         $this->assertTrue($late['in_grace'], 'five days over, seven allowed');
 
-        $over = $business('2026-10-01 23:59:59')->billingSummary();
+        $over = $business('2026-10-01 20:59:59')->billingSummary();
         $this->assertTrue($over['is_expired']);
         $this->assertFalse($over['in_grace']);
 
@@ -88,7 +88,7 @@ class BillingTest extends TestCase
 
     public function test_the_api_tells_the_owner_where_they_stand(): void
     {
-        $owner = $this->owner('Alpha', '0722000001', '2026-10-18 23:59:59', 'standard');
+        $owner = $this->owner('Alpha', '0722000001', '2026-10-18 20:59:59', 'standard');
 
         $this->as($owner, 'GET', '/api/business')->assertOk()
             ->assertJsonPath('data.billing.plan', 'standard')
@@ -101,7 +101,7 @@ class BillingTest extends TestCase
 
     public function test_nothing_is_locked_while_enforcement_is_off(): void
     {
-        $owner = $this->owner('Alpha', '0722000001', '2026-01-01 23:59:59'); // expired months ago
+        $owner = $this->owner('Alpha', '0722000001', '2026-01-01 20:59:59'); // expired months ago
 
         $this->login($owner)->assertOk();
         $this->as($owner, 'GET', '/api/admin/vehicles')->assertOk();
@@ -113,7 +113,7 @@ class BillingTest extends TestCase
     public function test_a_business_past_its_grace_period_is_held_back_but_not_signed_out(): void
     {
         config(['billing.enforce' => true]);
-        $owner = $this->owner('Alpha', '0722000001', '2026-10-10 23:59:59'); // five days over, seven allowed
+        $owner = $this->owner('Alpha', '0722000001', '2026-10-10 20:59:59'); // five days over, seven allowed
         $token = $owner->createToken('device')->plainTextToken;
 
         $get = fn (string $uri) => $this->withHeader('Authorization', "Bearer {$token}")->getJson($uri);
@@ -148,7 +148,7 @@ class BillingTest extends TestCase
     public function test_renewing_opens_everything_again_at_once_on_the_same_devices(): void
     {
         config(['billing.enforce' => true]);
-        $owner = $this->owner('Alpha', '0722000001', '2026-09-01 23:59:59');
+        $owner = $this->owner('Alpha', '0722000001', '2026-09-01 20:59:59');
         $business = Business::forOwnerId($owner->id);
         $token = $owner->createToken('device')->plainTextToken;
         $get = fn (string $uri) => $this->withHeader('Authorization', "Bearer {$token}")->getJson($uri);
@@ -167,7 +167,7 @@ class BillingTest extends TestCase
     public function test_staff_are_held_back_with_their_business_but_customers_are_not(): void
     {
         config(['billing.enforce' => true]);
-        $owner = $this->owner('Alpha', '0722000001', '2026-09-01 23:59:59');
+        $owner = $this->owner('Alpha', '0722000001', '2026-09-01 20:59:59');
         $staff = $this->givenServices(User::factory()->create([
             'role' => 'manager', 'is_active' => true, 'created_by' => $owner->id,
             'permissions' => ['manage_vehicles_transport'], 'phone_number' => '0722000002', 'password' => 'owner-pass-1',
@@ -189,9 +189,9 @@ class BillingTest extends TestCase
     public function test_a_super_admin_a_business_without_an_end_date_and_other_businesses_are_never_held_back(): void
     {
         config(['billing.enforce' => true]);
-        $expired = $this->owner('Expired', '0722000001', '2026-01-01 23:59:59');
+        $expired = $this->owner('Expired', '0722000001', '2026-01-01 20:59:59');
         $forever = $this->owner('Forever', '0722000002', null, 'free');
-        $paid = $this->owner('Paid', '0722000003', '2027-12-31 23:59:59', 'premium');
+        $paid = $this->owner('Paid', '0722000003', '2027-12-31 20:59:59', 'premium');
         $super = $this->superAdmin();
 
         $this->as($expired, 'GET', '/api/admin/vehicles')->assertStatus(402);
@@ -204,7 +204,7 @@ class BillingTest extends TestCase
     public function test_an_unauthenticated_call_is_untouched_by_billing(): void
     {
         config(['billing.enforce' => true]);
-        $this->owner('Expired', '0722000001', '2026-01-01 23:59:59');
+        $this->owner('Expired', '0722000001', '2026-01-01 20:59:59');
 
         $this->getJson('/api/admin/vehicles')->assertUnauthorized(); // 401, not 402
         $this->getJson('/api/health')->assertOk();

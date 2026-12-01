@@ -262,7 +262,7 @@ class AuthController extends Controller
                     'Usajili wa biashara yako umeisha. Wasiliana na msimamizi ili kuuhuisha. / '
                     . 'Your business subscription has expired. Contact your administrator to renew it.',
                     402,
-                    ['code' => 'subscription_expired', 'plan' => $business->plan, 'valid_until' => $business->valid_until?->toIso8601String()]
+                    ['code' => 'subscription_expired', 'plan' => $business->plan, 'valid_until' => $business->endsOn()?->toIso8601String()]
                 );
             }
         }

@@ -111,10 +111,10 @@ class BusinessSubscriptionController extends Controller
             );
         }
 
-        $before = ['plan' => $business->plan, 'valid_until' => $business->valid_until?->toDateString()];
+        $before = ['plan' => $business->plan, 'valid_until' => $business->endsOn()?->toDateString()];
         $payment = $business->recordPayment($data, $request->user());
         $business->refresh();
-        $after = ['plan' => $business->plan, 'valid_until' => $business->valid_until?->toDateString()];
+        $after = ['plan' => $business->plan, 'valid_until' => $business->endsOn()?->toDateString()];
 
         $this->audit->record(
             $request, 'business', null, 'payment_recorded', $before, $after + ['amount' => $payment->amount, 'currency' => $payment->currency],
@@ -139,7 +139,7 @@ class BusinessSubscriptionController extends Controller
                 return;
             }
 
-            $until = $business->valid_until?->format('d/m/Y');
+            $until = $business->endsOn()?->format('d/m/Y');
             $amount = $payment->currency . ' ' . number_format($payment->amount);
             $message = '3 in One: Malipo ya ' . $amount . ' ya "' . $business->name . '" yamepokelewa. Usajili wako (' . $payment->plan . ') ni hadi ' . $until . '. Asante.'
                 . ' / Payment of ' . $amount . ' for "' . $business->name . '" received. Your subscription (' . $payment->plan . ') runs until ' . $until . '. Thank you.';

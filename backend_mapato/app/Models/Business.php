@@ -431,6 +431,30 @@ class Business extends Model
 
     // ------------------------------------------------------------------ billing
 
+    /** The time zone the business's days are counted in: a plan "until 30 Dec" ends at midnight in Tanzania, not in UTC. */
+    public static function billingTimezone(): string
+    {
+        return (string) config('billing.timezone', 'Africa/Dar_es_Salaam');
+    }
+
+    /**
+     * The moment a plan chosen "until [day]" ends: the last second of that day in Tanzania, stored in UTC. A plain date ("2026-12-30") is
+     * that day in Tanzania; a date with a time or an offset is first moved into Tanzania and its day is taken.
+     */
+    public static function endOfBillingDay(Carbon|string $day): Carbon
+    {
+        $tz = self::billingTimezone();
+        $local = $day instanceof Carbon ? $day->copy()->setTimezone($tz) : Carbon::parse($day, $tz)->setTimezone($tz);
+
+        return $local->endOfDay()->utc();
+    }
+
+    /** The day the plan ends, as a day in Tanzania (what every screen and text shows); null when it never expires. */
+    public function endsOn(): ?Carbon
+    {
+        return $this->valid_until?->copy()->setTimezone(self::billingTimezone());
+    }
+
     public function isExpired(): bool
     {
         return $this->valid_until !== null && $this->valid_until->isPast();
@@ -462,7 +486,9 @@ class Business extends Model
             return null;
         }
 
-        return (int) now()->startOfDay()->diffInDays($this->valid_until->copy()->startOfDay(), false);
+        $tz = self::billingTimezone();
+
+        return (int) now($tz)->startOfDay()->diffInDays($this->endsOn()->startOfDay(), false);
     }
 
     /** Is access refused? Only when enforcement is switched on AND the grace period is over. */
@@ -476,7 +502,9 @@ class Business extends Model
     {
         return [
             'plan' => (string) $this->plan,
-            'valid_until' => $this->valid_until?->toIso8601String(),
+            'valid_until' => $this->endsOn()?->toIso8601String(),
+            // The day it ends in Tanzania, as the screens show it (the moment above can read as the next day in another zone).
+            'valid_until_date' => $this->endsOn()?->toDateString(),
             'days_left' => $this->daysLeft(),
             'is_expired' => $this->isExpired(),
             'in_grace' => $this->inGrace(),
@@ -533,7 +561,8 @@ class Business extends Model
         if ($start === null || $this->valid_until === null) {
             return null;
         }
-        $days = (int) $start->copy()->startOfDay()->diffInDays($this->valid_until->copy()->startOfDay(), false);
+        $tz = self::billingTimezone();
+        $days = (int) $start->copy()->setTimezone($tz)->startOfDay()->diffInDays($this->endsOn()->startOfDay(), false);
 
         return $days > 0 ? max($days, max($this->daysLeft() ?? 0, 0)) : null;
     }
@@ -571,12 +600,14 @@ class Business extends Model
     public function recordPayment(array $data, ?User $by = null): BusinessPayment
     {
         $now = now();
+        $tz = self::billingTimezone();
         $running = $this->valid_until !== null && $this->valid_until->isFuture();
 
-        $periodStart = $running ? $this->valid_until->copy()->addDay()->startOfDay() : $now->copy()->startOfDay();
+        // Whole days in Tanzania: the new time starts the morning after the old end (or this morning) and ends at midnight there.
+        $periodStart = ($running ? $this->endsOn()->addDay() : $now->copy()->setTimezone($tz))->startOfDay()->utc();
         $periodEnd = !empty($data['valid_until'])
-            ? Carbon::parse($data['valid_until'])->endOfDay()
-            : ($running ? $this->valid_until : $now)->copy()->addMonthsNoOverflow(max((int) ($data['months'] ?? 1), 1))->endOfDay();
+            ? self::endOfBillingDay($data['valid_until'])
+            : self::endOfBillingDay(($running ? $this->endsOn() : $now->copy()->setTimezone($tz))->addMonthsNoOverflow(max((int) ($data['months'] ?? 1), 1)));
 
         // A trial or a free account that starts paying moves to a paid plan: the smallest one that covers the services
         // it has (basic for one, standard for two, premium for all three), unless the super admin chose which.
@@ -612,8 +643,8 @@ class Business extends Model
 
         return array_merge($this->billingSummary(), [
             'status' => $this->subscriptionStatus(),
-            'started_at' => $this->startedAt()?->toIso8601String(),
-            'grace_ends_at' => $this->graceEndsAt()?->toIso8601String(),
+            'started_at' => $this->startedAt()?->copy()->setTimezone(self::billingTimezone())->toIso8601String(),
+            'grace_ends_at' => $this->graceEndsAt()?->setTimezone(self::billingTimezone())->toIso8601String(),
             'grace_days' => max((int) config('billing.grace_days', 7), 0),
             'last_payment' => $last?->toApiArray(),
             'payments' => $withPayments ? $this->payments()->limit(100)->get()->map->toApiArray()->values()->all() : [],

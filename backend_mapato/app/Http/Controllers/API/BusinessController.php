@@ -282,7 +282,7 @@ class BusinessController extends Controller
             }
         }
 
-        $before = ['plan' => $business->plan, 'valid_until' => $business->valid_until?->toDateString()];
+        $before = ['plan' => $business->plan, 'valid_until' => $business->endsOn()?->toDateString()];
 
         $this->applyProfile($business, $data, $request);
 
@@ -290,11 +290,11 @@ class BusinessController extends Controller
             $business->plan = $data['plan'];
         }
         if ($request->exists('valid_until')) {
-            $business->valid_until = !empty($data['valid_until']) ? Carbon::parse($data['valid_until'])->endOfDay() : null;
+            $business->valid_until = !empty($data['valid_until']) ? Business::endOfBillingDay($data['valid_until']) : null;
         }
         $business->save();
 
-        $after = ['plan' => $business->plan, 'valid_until' => $business->valid_until?->toDateString()];
+        $after = ['plan' => $business->plan, 'valid_until' => $business->endsOn()?->toDateString()];
         if ($before !== $after) {
             $this->audit->record(
                 $request, 'business', null, 'billing_changed', $before, $after,

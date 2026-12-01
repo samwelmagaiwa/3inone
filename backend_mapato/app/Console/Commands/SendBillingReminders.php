@@ -45,7 +45,7 @@ class SendBillingReminders extends Command
                 continue;
             }
 
-            $date = $business->valid_until->toDateString();
+            $date = $business->endsOn()->toDateString();
             $row = ['business_id' => $business->id, 'valid_until_date' => $date, 'kind' => $kind];
 
             if (DB::table('billing_reminders')->where($row)->exists()) {
@@ -119,7 +119,7 @@ class SendBillingReminders extends Command
     private function ownerText(Business $business, string $kind): string
     {
         $name = $business->name;
-        $date = $business->valid_until->format('d/m/Y');
+        $date = $business->endsOn()->format('d/m/Y');
         $days = max($business->daysLeft() ?? 0, 0);
         $grace = max((int) config('billing.grace_days', 7), 0);
         $enforced = (bool) config('billing.enforce', false);
@@ -150,7 +150,7 @@ class SendBillingReminders extends Command
     {
         $many = count($items) > 1;
         $label = function (Business $b, string $kind) use ($many): string {
-            $ends = $b->valid_until?->format('d/m');
+            $ends = $b->endsOn()?->format('d/m');
             if ($kind === 'd0') {
                 return $many ? 'leo/today' . ($ends ? " {$ends}" : '') : 'inaisha leo/ends today' . ($ends ? ", {$ends}" : '');
             }

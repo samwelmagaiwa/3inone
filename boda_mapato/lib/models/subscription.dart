@@ -107,4 +107,12 @@ class SubscriptionInfo {
   bool get neverExpires => validUntil == null;
 }
 
-DateTime? _date(final Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+/// A billing date as the server wrote it: the server sends the day and time in Tanzania ("2026-12-30T23:59:59+03:00"), and that day is
+/// what is shown, whatever zone the phone is set to (converting it would make a plan "until 30 Dec" read 31 Dec somewhere else).
+DateTime? billingDate(final Object? v) {
+  if (v is! String || v.length < 10) return null;
+  final DateTime? parsed = DateTime.tryParse(v.length >= 19 ? v.substring(0, 19) : v.substring(0, 10));
+  return parsed ?? DateTime.tryParse(v)?.toLocal();
+}
+
+DateTime? _date(final Object? v) => billingDate(v);

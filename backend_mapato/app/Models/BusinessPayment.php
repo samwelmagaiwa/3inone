@@ -51,8 +51,11 @@ class BusinessPayment extends Model
             'method' => $this->method,
             'reference' => $this->reference,
             'plan' => $this->plan,
-            'period_start' => $this->period_start?->toIso8601String(),
-            'period_end' => $this->period_end?->toIso8601String(),
+            'period_start' => $this->period_start?->copy()->setTimezone(Business::billingTimezone())->toIso8601String(),
+            'period_end' => $this->period_end?->copy()->setTimezone(Business::billingTimezone())->toIso8601String(),
+            // The days it covers, as days in Tanzania (what the screens show).
+            'period_start_date' => $this->period_start?->copy()->setTimezone(Business::billingTimezone())->toDateString(),
+            'period_end_date' => $this->period_end?->copy()->setTimezone(Business::billingTimezone())->toDateString(),
             'paid_at' => $this->paid_at?->toIso8601String(),
             'note' => $this->note,
         ];

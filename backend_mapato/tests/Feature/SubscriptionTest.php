@@ -67,35 +67,35 @@ class SubscriptionTest extends TestCase
 
     public function test_paying_after_the_plan_ran_out_starts_from_today(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-01 23:59:59');
+        $owner = $this->owner('Alpha', '2026-10-01 20:59:59');
 
         $payment = $this->business($owner)->recordPayment(['amount' => 30000, 'months' => 1]);
 
-        $this->assertSame('2026-10-15', $payment->period_start->toDateString());
-        $this->assertSame('2026-11-15', $payment->period_end->toDateString());
-        $this->assertSame('2026-11-15', $this->business($owner)->fresh()->valid_until->toDateString());
-        $this->assertSame('23:59:59', $this->business($owner)->fresh()->valid_until->format('H:i:s'), 'works through the end of the last day');
+        $this->assertSame('2026-10-15', $payment->period_start->setTimezone('Africa/Dar_es_Salaam')->toDateString());
+        $this->assertSame('2026-11-15', $payment->period_end->setTimezone('Africa/Dar_es_Salaam')->toDateString());
+        $this->assertSame('2026-11-15', $this->business($owner)->fresh()->endsOn()->toDateString());
+        $this->assertSame('23:59:59', $this->business($owner)->fresh()->endsOn()->format('H:i:s'), 'works through the end of the last day');
     }
 
     public function test_paying_early_adds_time_after_the_current_end_so_nothing_paid_for_is_lost(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-20 23:59:59');
+        $owner = $this->owner('Alpha', '2026-10-20 20:59:59');
 
         $payment = $this->business($owner)->recordPayment(['amount' => 30000, 'months' => 3]);
 
-        $this->assertSame('2026-10-21', $payment->period_start->toDateString(), 'the day after the current end');
-        $this->assertSame('2027-01-20', $payment->period_end->toDateString());
-        $this->assertSame('2027-01-20', $this->business($owner)->fresh()->valid_until->toDateString());
+        $this->assertSame('2026-10-21', $payment->period_start->setTimezone('Africa/Dar_es_Salaam')->toDateString(), 'the day after the current end');
+        $this->assertSame('2027-01-20', $payment->period_end->setTimezone('Africa/Dar_es_Salaam')->toDateString());
+        $this->assertSame('2027-01-20', $this->business($owner)->fresh()->endsOn()->toDateString());
     }
 
     public function test_an_exact_end_date_can_be_given_and_a_trial_moves_to_a_paid_plan(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-18 23:59:59', 'trial');
+        $owner = $this->owner('Alpha', '2026-10-18 20:59:59', 'trial');
 
         $this->business($owner)->recordPayment(['amount' => 1000, 'valid_until' => '2026-12-31']);
         $fresh = $this->business($owner)->fresh();
 
-        $this->assertSame('2026-12-31', $fresh->valid_until->toDateString());
+        $this->assertSame('2026-12-31', $fresh->endsOn()->toDateString());
         $this->assertSame('premium', $fresh->plan, 'a trial that pays is on the smallest paid plan that covers its services (all three here)');
 
         $this->business($owner)->recordPayment(['amount' => 1000, 'months' => 1, 'plan' => 'premium']);
@@ -106,7 +106,7 @@ class SubscriptionTest extends TestCase
 
     public function test_a_super_admin_records_a_payment_and_the_owner_is_texted(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-10 23:59:59', 'premium', '0722123456');
+        $owner = $this->owner('Alpha', '2026-10-10 20:59:59', 'premium', '0722123456');
         $super = $this->superAdmin();
 
         $this->pay($super, $owner, ['amount' => 45000, 'method' => 'mobile_money', 'reference' => 'TRX123', 'months' => 2, 'note' => 'M-Pesa'])
@@ -117,8 +117,8 @@ class SubscriptionTest extends TestCase
             ->assertJsonPath('data.subscription.days_left', 61);
 
         $payment = BusinessPayment::firstOrFail();
-        $this->assertSame('2026-10-15', $payment->period_start->toDateString());
-        $this->assertSame('2026-12-15', $payment->period_end->toDateString());
+        $this->assertSame('2026-10-15', $payment->period_start->setTimezone('Africa/Dar_es_Salaam')->toDateString());
+        $this->assertSame('2026-12-15', $payment->period_end->setTimezone('Africa/Dar_es_Salaam')->toDateString());
         $this->assertSame($super->id, $payment->recorded_by);
 
         $texts = $this->sms->to('0722123456');
@@ -130,7 +130,7 @@ class SubscriptionTest extends TestCase
 
     public function test_a_payment_is_validated_and_only_a_super_admin_can_record_one(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-30 23:59:59');
+        $owner = $this->owner('Alpha', '2026-10-30 20:59:59');
         $super = $this->superAdmin();
 
         $this->pay($super, $owner, ['amount' => 0])->assertStatus(422);
@@ -142,12 +142,12 @@ class SubscriptionTest extends TestCase
 
         // An owner can never pay themselves into more time.
         $this->pay($owner, $owner, ['amount' => 1000])->assertForbidden();
-        $this->assertSame('2026-10-30', $this->business($owner)->fresh()->valid_until->toDateString());
+        $this->assertSame('2026-10-30', $this->business($owner)->fresh()->endsOn()->toDateString());
     }
 
     public function test_a_failing_sms_provider_never_blocks_recording_a_payment(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-10 23:59:59');
+        $owner = $this->owner('Alpha', '2026-10-10 20:59:59');
         $this->sms->failWith(new \RuntimeException('provider down'));
 
         $this->pay($this->superAdmin(), $owner)->assertCreated();
@@ -159,7 +159,7 @@ class SubscriptionTest extends TestCase
 
     public function test_the_owner_sees_the_plan_the_dates_and_what_was_paid(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-01 23:59:59');
+        $owner = $this->owner('Alpha', '2026-10-01 20:59:59');
         $this->business($owner)->recordPayment(['amount' => 30000, 'months' => 1, 'method' => 'cash', 'reference' => 'R-1', 'paid_at' => '2026-10-14']);
 
         $this->as($owner, 'GET', '/api/business/subscription')->assertOk()
@@ -180,7 +180,7 @@ class SubscriptionTest extends TestCase
 
     public function test_staff_see_the_dates_but_not_the_money(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-20 23:59:59');
+        $owner = $this->owner('Alpha', '2026-10-20 20:59:59');
         $this->business($owner)->recordPayment(['amount' => 30000, 'months' => 1]);
         $manager = User::factory()->create(['role' => 'manager', 'is_active' => true, 'created_by' => $owner->id, 'phone_number' => '0733000111']);
         $this->givenServices($manager, 'transport');
@@ -193,8 +193,8 @@ class SubscriptionTest extends TestCase
 
     public function test_a_business_never_sees_another_business_and_a_super_admin_belongs_to_none(): void
     {
-        $alpha = $this->owner('Alpha', '2026-10-20 23:59:59');
-        $beta = $this->owner('Beta', '2026-12-31 23:59:59');
+        $alpha = $this->owner('Alpha', '2026-10-20 20:59:59');
+        $beta = $this->owner('Beta', '2026-12-31 20:59:59');
         $this->business($beta)->recordPayment(['amount' => 99000, 'months' => 1]);
 
         $this->as($alpha, 'GET', '/api/business/subscription')->assertOk()
@@ -210,7 +210,7 @@ class SubscriptionTest extends TestCase
 
     public function test_the_super_admin_reads_every_payment_of_a_business(): void
     {
-        $owner = $this->owner('Alpha', '2026-10-01 23:59:59');
+        $owner = $this->owner('Alpha', '2026-10-01 20:59:59');
         $super = $this->superAdmin();
         $this->pay($super, $owner, ['amount' => 1000])->assertCreated();
         $this->pay($super, $owner, ['amount' => 2000])->assertCreated();
@@ -226,7 +226,7 @@ class SubscriptionTest extends TestCase
     public function test_when_the_date_is_over_the_service_stops_and_paying_opens_it_again_at_once(): void
     {
         config(['billing.enforce' => true]);
-        $owner = $this->owner('Alpha', '2026-10-01 23:59:59'); // two weeks over, seven allowed
+        $owner = $this->owner('Alpha', '2026-10-01 20:59:59'); // two weeks over, seven allowed
         $super = $this->superAdmin();
         $token = $owner->createToken('device')->plainTextToken;
         $get = function (string $uri) use ($token) {
@@ -249,7 +249,7 @@ class SubscriptionTest extends TestCase
     public function test_the_grace_days_still_work_but_say_so(): void
     {
         config(['billing.enforce' => true]);
-        $owner = $this->owner('Alpha', '2026-10-12 23:59:59'); // three days over
+        $owner = $this->owner('Alpha', '2026-10-12 20:59:59'); // three days over
 
         $this->as($owner, 'GET', '/api/admin/vehicles')->assertOk();
         $this->as($owner, 'GET', '/api/business/subscription')->assertOk()
@@ -281,13 +281,13 @@ class SubscriptionTest extends TestCase
     {
         $this->superAdmin('0711000111');
         $o = [
-            'Seven' => $this->owner('Seven', '2026-10-22 23:59:59'),
-            'Three' => $this->owner('Three', '2026-10-18 23:59:59'),
-            'One' => $this->owner('One', '2026-10-16 23:59:59'),
-            'Today' => $this->owner('Today', '2026-10-15 23:59:59'),
-            'Late' => $this->owner('Late', '2026-10-13 23:59:59'),
-            'Stopped' => $this->owner('Stopped', '2026-10-01 23:59:59'),
-            'Far' => $this->owner('Far', '2026-12-01 23:59:59'),
+            'Seven' => $this->owner('Seven', '2026-10-22 20:59:59'),
+            'Three' => $this->owner('Three', '2026-10-18 20:59:59'),
+            'One' => $this->owner('One', '2026-10-16 20:59:59'),
+            'Today' => $this->owner('Today', '2026-10-15 20:59:59'),
+            'Late' => $this->owner('Late', '2026-10-13 20:59:59'),
+            'Stopped' => $this->owner('Stopped', '2026-10-01 20:59:59'),
+            'Far' => $this->owner('Far', '2026-12-01 20:59:59'),
         ];
         $forever = $this->owner('Forever', null, 'free');
 
@@ -321,7 +321,7 @@ class SubscriptionTest extends TestCase
     public function test_the_super_admins_text_for_one_plan_says_the_days_left_and_the_day_it_ends(): void
     {
         $this->superAdmin('0711000111');
-        $trial = $this->owner('Trial', '2026-10-18 23:59:59', 'trial');
+        $trial = $this->owner('Trial', '2026-10-18 20:59:59', 'trial');
 
         $this->remind();
         $digest = array_values(array_filter($this->sms->to('0711000111'), fn (array $m) => str_contains($m['message'], 'Plans ending')))[0]['message'];
@@ -333,8 +333,8 @@ class SubscriptionTest extends TestCase
     public function test_the_super_admins_text_for_several_plans_gives_each_end_date(): void
     {
         $this->superAdmin('0711000111');
-        $this->owner('Aa', '2026-10-18 23:59:59');
-        $this->owner('Bb', '2026-10-17 23:59:59');
+        $this->owner('Aa', '2026-10-18 20:59:59');
+        $this->owner('Bb', '2026-10-17 20:59:59');
 
         $this->remind();
         $digest = array_values(array_filter($this->sms->to('0711000111'), fn (array $m) => str_contains($m['message'], 'Plans ending')))[0]['message'];
@@ -348,9 +348,9 @@ class SubscriptionTest extends TestCase
     {
         config(['billing.enforce' => true, 'billing.contact_phone' => '0617919104']);
         $this->superAdmin('0711000111');
-        $late = $this->owner('Late', '2026-10-13 23:59:59');
-        $stopped = $this->owner('Stopped', '2026-10-01 23:59:59');
-        $today = $this->owner('Today', '2026-10-15 23:59:59');
+        $late = $this->owner('Late', '2026-10-13 20:59:59');
+        $stopped = $this->owner('Stopped', '2026-10-01 20:59:59');
+        $today = $this->owner('Today', '2026-10-15 20:59:59');
 
         $this->remind();
         $texts = $this->ownerTexts(['Late' => $late, 'Stopped' => $stopped, 'Today' => $today]);
@@ -367,7 +367,7 @@ class SubscriptionTest extends TestCase
 
     public function test_an_owner_gets_exactly_two_texts_over_the_whole_countdown_three_days_before_and_the_last_day(): void
     {
-        $owner = $this->owner('Count', '2026-10-22 23:59:59'); // 7 days left on the 15th
+        $owner = $this->owner('Count', '2026-10-22 20:59:59'); // 7 days left on the 15th
         for ($day = 15; $day <= 26; $day++) {
             $this->travelTo(now()->setDate(2026, 10, $day)->setTime(9, 0));
             $this->remind();
@@ -382,7 +382,7 @@ class SubscriptionTest extends TestCase
     public function test_a_reminder_goes_out_once_however_often_the_job_runs(): void
     {
         $this->superAdmin('0711000111');
-        $owner = $this->owner('Three', '2026-10-18 23:59:59');
+        $owner = $this->owner('Three', '2026-10-18 20:59:59');
 
         $this->remind();
         $count = count($this->sms->sent);
@@ -408,7 +408,7 @@ class SubscriptionTest extends TestCase
 
     public function test_a_renewal_starts_a_fresh_set_of_reminders(): void
     {
-        $owner = $this->owner('Three', '2026-10-18 23:59:59');
+        $owner = $this->owner('Three', '2026-10-18 20:59:59');
         $this->remind();
         $this->assertCount(1, $this->sms->to($owner->phone_number));
 
@@ -425,7 +425,7 @@ class SubscriptionTest extends TestCase
 
     public function test_a_text_that_could_not_be_sent_is_tried_again_next_time(): void
     {
-        $owner = $this->owner('Three', '2026-10-18 23:59:59');
+        $owner = $this->owner('Three', '2026-10-18 20:59:59');
 
         $this->sms->refuseAll();
         $this->remind();
@@ -441,7 +441,7 @@ class SubscriptionTest extends TestCase
 
     public function test_a_dry_run_sends_and_records_nothing(): void
     {
-        $this->owner('Three', '2026-10-18 23:59:59');
+        $this->owner('Three', '2026-10-18 20:59:59');
 
         $this->artisan('billing:remind', ['--dry-run' => true])->expectsOutputToContain('would remind: Three Ltd')->assertExitCode(0);
 

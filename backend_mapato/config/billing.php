@@ -20,6 +20,12 @@ return [
     /** Days a business may keep working after valid_until before it is blocked. */
     'grace_days' => (int) env('BILLING_GRACE_DAYS', 7),
 
+    /**
+     * The days of a plan are days in this zone: "valid until 30 Dec" works until midnight of 30 Dec here, and "days left" counts
+     * the days here. The server itself keeps UTC.
+     */
+    'timezone' => env('BILLING_TIMEZONE', 'Africa/Dar_es_Salaam'),
+
     /** Length of the trial a newly approved registration starts on. */
     'trial_days' => (int) env('BILLING_TRIAL_DAYS', 30),
 

@@ -685,8 +685,8 @@ class RegistrationController extends Controller
                 $business->forceFill([
                     'plan' => $plan,
                     'valid_until' => !empty($data['valid_until'])
-                        ? Carbon::parse($data['valid_until'])->endOfDay()
-                        : ($plan === 'trial' ? now()->addDays(max((int) config('billing.trial_days', 30), 0))->endOfDay() : null),
+                        ? Business::endOfBillingDay($data['valid_until'])
+                        : ($plan === 'trial' ? Business::endOfBillingDay(now(Business::billingTimezone())->addDays(max((int) config('billing.trial_days', 30), 0))) : null),
                 ])->save();
             }
 
@@ -710,7 +710,7 @@ class RegistrationController extends Controller
             $granted = \App\Models\Business::forOwnerId((string) $user->id);
             if ($granted?->valid_until !== null) {
                 $days = $granted->periodDays();
-                $until = $granted->valid_until->format('d/m/Y');
+                $until = $granted->endsOn()->format('d/m/Y');
                 $trial = $granted->plan === 'trial';
                 $given = ' ' . ($trial ? 'Jaribio lako' : 'Usajili wako') . ': ' . ($days !== null ? "siku {$days}, " : '') . "hadi {$until}."
                     . ' / ' . ($trial ? 'Your trial' : 'Your plan') . ': ' . ($days !== null ? "{$days} days, " : '') . "until {$until}.";

@@ -2,6 +2,7 @@
 library;
 
 import 'sms_sender.dart';
+import 'subscription.dart' show billingDate;
 
 /// The plans a super admin can choose from, in the order they are shown. The server owns the list
 /// (config/billing.php) and sends it with the businesses list; this is the fallback.
@@ -31,7 +32,7 @@ class BusinessBilling {
 
   factory BusinessBilling.fromJson(final Map<String, dynamic> json) => BusinessBilling(
         plan: (json['plan'] ?? 'free').toString(),
-        validUntil: json['valid_until'] is String ? DateTime.tryParse(json['valid_until'] as String)?.toLocal() : null,
+        validUntil: billingDate(json['valid_until']),
         daysLeft: (json['days_left'] as num?)?.toInt(),
         isExpired: json['is_expired'] == true,
         inGrace: json['in_grace'] == true,

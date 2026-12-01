@@ -174,7 +174,7 @@ class BusinessRecordTest extends TestCase
 
         $business = $this->businessOf($registration->user);
         $this->assertSame('trial', $business->plan);
-        $this->assertSame('2026-11-14 23:59:59', $business->valid_until->format('Y-m-d H:i:s'), 'works through the end of the 30th day');
+        $this->assertSame('2026-11-14 20:59:59', $business->valid_until->format('Y-m-d H:i:s'), 'works through the end of the 30th day');
     }
 
     public function test_approval_can_choose_the_plan_and_the_date_or_no_date(): void
@@ -182,7 +182,7 @@ class BusinessRecordTest extends TestCase
         $paid = $this->register();
         $this->approve($paid, ['plan' => 'standard', 'valid_until' => '2027-03-31'])->assertOk();
         $this->assertSame('standard', $this->businessOf($paid->user)->plan);
-        $this->assertSame('2027-03-31 23:59:59', $this->businessOf($paid->user)->valid_until->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-03-31 20:59:59', $this->businessOf($paid->user)->valid_until->format('Y-m-d H:i:s'));
 
         $forever = $this->register(['email' => 'two@example.test', 'phone_number' => '0755000002']);
         $this->approve($forever, ['plan' => 'free'])->assertOk();
@@ -403,7 +403,7 @@ class BusinessRecordTest extends TestCase
             ->assertJsonPath('data.tin', '123-456-789');
 
         $business = $this->businessOf($owner);
-        $this->assertSame('2027-06-30 23:59:59', $business->valid_until->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-06-30 20:59:59', $business->valid_until->format('Y-m-d H:i:s'));
 
         $log = $this->unscoped(fn () => DB::table('inventory_audit_log')->where('entity_type', 'business')->where('action', 'billing_changed')->first());
         $this->assertNotNull($log, 'who changed whose plan, and when, is on record');
