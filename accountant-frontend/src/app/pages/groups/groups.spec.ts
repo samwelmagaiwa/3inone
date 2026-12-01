@@ -794,7 +794,14 @@ describe('Groups My account: a member pays, applies for a loan and votes on the 
     (byTestId(el, 'g-me-apply-loan') as HTMLButtonElement).click();
     await settle(fixture);
     h.http.expectOne(`${API}/me/loan-eligibility`).flush({ data: { eligible: true, reasons: [], ceiling: 1500000, terms: { rate: 2, method: 'flat', max_months: 12, guarantors: 1 } } });
+    const dir = h.http.expectOne((r) => r.url === `${API}/members/directory`);
+    expect(dir.request.params.get('all')).toBe('1');
+    dir.flush({ data: { members: [{ id: 1, full_name: 'Juma Hamisi Mrema', member_number: 'UWM-0001' }, { id: 9, full_name: 'Rehema Salim Kimaro', member_number: 'UWM-0002' }] } });
+    await new Promise((r) => setTimeout(r, 0));
     await settle(fixture);
+    // the guarantor is chosen from the group's own members, never the borrower themself
+    const pick = byTestId(el, 'g-me-loan-guarantor') as HTMLSelectElement;
+    expect(Array.from(pick.options).map((o) => o.text.trim())).toEqual(['Choose a guarantor from the members…', 'Rehema Salim Kimaro · UWM-0002']);
     expect(text(byTestId(el, 'g-me-loan-ceiling')!)).toContain('1,500,000');
     type(el, '[data-testid=g-me-loan-amount]', '300000');
     type(el, '[data-testid=g-me-loan-months]', '5');
@@ -803,8 +810,9 @@ describe('Groups My account: a member pays, applies for a loan and votes on the 
     (byTestId(el, 'g-me-action-send') as HTMLButtonElement).click();
     await settle(fixture);
     h.http.expectNone((r) => r.url === `${API}/me/loans` && r.method === 'POST'); // one guarantor is needed first
-    const comp = fixture.componentInstance as unknown as { addGuarantor(g: { id: number; name: string; number: string }): void };
-    comp.addGuarantor({ id: 9, name: 'Rehema Salim Kimaro', number: 'UWM-0002' });
+    const choose = byTestId(el, 'g-me-loan-guarantor') as HTMLSelectElement;
+    choose.value = '9';
+    choose.dispatchEvent(new Event('change'));
     await settle(fixture);
     (byTestId(el, 'g-me-action-send') as HTMLButtonElement).click();
     await settle(fixture);
@@ -873,6 +881,45 @@ describe('Groups settings: the payment methods are chosen in Values (M-Koba amon
     put.flush({ data: {} });
     await settle(fixture);
     h.http.match(() => true).forEach((r) => r.flush({ data: { settings: {}, keys: {}, methods: [] } }));
+  });
+});
+
+describe('Groups My account: my guarantees (asked, answered, and how the loans are repaid)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('accepts a request after a yes, and shows how a loan already guaranteed is being repaid', async () => {
+    const h = asGroups([]);
+    const me = { is_owner: false, rights: [], waiting: {}, group: { name: 'UWM' }, member: { id: 9, full_name: 'Rehema Salim Kimaro', member_number: 'UWM-0002', status: 'active' }, balances: {}, owing: [] };
+    TestBed.inject(GroupsContext).me.set(me);
+    const fixture = TestBed.createComponent(GMePage);
+    fixture.detectChanges();
+    h.http.match((r) => r.url === `${API}/me`).forEach((r) => r.flush({ data: me }));
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+    h.http.match((r) => r.url === `${API}/me/transactions`).forEach((r) => r.flush({ data: { transactions: [] } }));
+    h.http.match((r) => r.url === `${API}/me/loans`).forEach((r) => r.flush({ data: { loans: [], guarantees: [
+      { id: 31, borrower: 'Juma Hamisi Mrema', borrower_number: 'UWM-0001', reference: 'LN-31', amount_requested: 300000, purpose: 'Ofisi', status: 'pending', loan_status: 'awaiting_guarantors', loan_state: 'awaiting_guarantors', can_answer: true },
+      { id: 20, borrower: 'Upendo Isaya Mchome', reference: 'LN-20', amount_requested: 100000, amount_approved: 100000, purpose: 'Mtaji', status: 'accepted', loan_status: 'active', loan_state: 'overdue', total_due: 102000, paid: 51000, outstanding: 51000, arrears: 25500, paid_percent: 50, can_answer: false },
+    ] } }));
+    await new Promise((r) => setTimeout(r, 0));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(text(byTestId(el, 'g-me-tab-guarantees')!)).toContain('1'); // one request waits
+    (byTestId(el, 'g-me-tab-guarantees') as HTMLButtonElement).click();
+    await settle(fixture);
+    const progress = text(byTestId(el, 'g-me-g-20')!);
+    expect(progress).toContain('51,000');
+    expect(progress).toContain('25,500');
+    expect(progress).toContain('50%');
+    expect(byTestId(el, 'g-me-g-yes-20')).toBeNull(); // already answered
+
+    (byTestId(el, 'g-me-g-yes-31') as HTMLButtonElement).click();
+    await settle(fixture);
+    const post = h.http.expectOne(`${API}/guarantees/31/respond`);
+    expect(post.request.body).toEqual({ accept: true });
+    post.flush({ data: { loan: {} } });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
   });
 });
 

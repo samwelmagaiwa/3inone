@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { GBase } from './g-base';
-import { MemberPick, PickedMember } from './member-pick';
+import { PickedMember } from './member-pick';
 
 /**
  * My account: the signed-in person's own membership, as the phone's Home shows it to a member: who they are in the group, what they
@@ -12,7 +12,7 @@ import { MemberPick, PickedMember } from './member-pick';
  * Everyone with a member record has it; with ME on it is the whole menu, exactly what an ordinary member sees.
  */
 type More = 'dividends' | 'welfare' | 'hires' | 'meetings' | 'notices' | 'votings' | 'projects';
-type Tab = 'payments' | 'owing' | 'loans' | More;
+type Tab = 'payments' | 'owing' | 'loans' | 'guarantees' | More;
 
 /** Where each of the member's lists comes from, and under which key the answer holds it. */
 const SOURCES: Record<More, [path: string, key: string]> = {
@@ -27,7 +27,7 @@ const SOURCES: Record<More, [path: string, key: string]> = {
 
 @Component({
   selector: 'app-g-me',
-  imports: [FormsModule, ModalDialogComponent, MemberPick],
+  imports: [FormsModule, ModalDialogComponent],
   template: `
     <div class="ad ph-page" data-testid="g-me">
       <!-- the toolbar and the figures stay in place while the list scrolls under them -->
@@ -37,6 +37,7 @@ const SOURCES: Record<More, [path: string, key: string]> = {
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'payments'" (click)="tab.set('payments')" data-testid="g-me-tab-payments">{{ i18n.t('g.me.payments') }}</button>
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'owing'" (click)="tab.set('owing')" data-testid="g-me-tab-owing">{{ i18n.t('g.me.owing') }}</button>
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'loans'" (click)="tab.set('loans')" data-testid="g-me-tab-loans">{{ i18n.t('g.me.loans') }}</button>
+          <button type="button" class="pill-tab" [class.is-active]="tab() === 'guarantees'" (click)="tab.set('guarantees')" data-testid="g-me-tab-guarantees">{{ i18n.t('g.me4.tab') }}@if (asked()) { <span class="ph-badge ph-warn" style="margin-left: 6px">{{ asked() }}</span> }</button>
           @for (x of moreTabs; track x) {
             <button type="button" class="pill-tab" [class.is-active]="tab() === x" (click)="openTab(x)" [attr.data-testid]="'g-me-tab-' + x">{{ i18n.t('g.me2.tab.' + x) }}</button>
           }
@@ -147,6 +148,43 @@ const SOURCES: Record<More, [path: string, key: string]> = {
                 } @empty {
                   <tr><td colspan="8" class="ph-muted">{{ i18n.t('g.l.none') }}</td></tr>
                 }
+              </tbody>
+            </table>
+          </div>
+        }
+        @case ('guarantees') {
+          <!-- the loans I stand behind: the requests waiting for my answer, and how each loan I accepted is being repaid -->
+          <div class="table-scroll-container fit-page" data-testid="g-me-guarantees">
+            <table class="grid-table g-grid">
+              <thead><tr>
+                <th class="no-col">#</th><th>{{ i18n.t('g.me4.borrower') }}</th><th>{{ i18n.t('g.reference') }}</th><th class="text-right">{{ i18n.t('g.amount') }}</th><th>{{ i18n.t('g.l.purpose') }}</th>
+                <th>{{ i18n.t('g.me4.loan.state') }}</th><th>{{ i18n.t('g.me4.my.answer') }}</th><th class="text-right">{{ i18n.t('g.paid') }}</th><th class="text-right">{{ i18n.t('g.l.owed') }}</th>
+                <th class="text-right">{{ i18n.t('g.loans.arrears') }}</th><th class="text-right">{{ i18n.t('g.me2.progress') }}</th><th class="text-right">{{ i18n.t('g.actions') }}</th>
+              </tr></thead>
+              <tbody>
+                @for (g of filtered(guarantees(), ['borrower', 'reference', 'purpose']); track g['id']) {
+                  <tr [attr.data-testid]="'g-me-g-' + g['id']">
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="font-bold g-long" [title]="g['borrower']">{{ g['borrower'] }}@if (g['borrower_number']) { <span class="ph-muted"> · {{ g['borrower_number'] }}</span> }</td>
+                    <td>{{ g['reference'] }}</td>
+                    <td class="text-right">{{ tsh(n(g['amount_approved'], n(g['amount_requested']))) }}</td>
+                    <td class="g-long" [title]="g['purpose']">{{ g['purpose'] }}</td>
+                    <td><span class="ph-badge" [class]="tone(g['loan_state'] || g['loan_status'])">{{ status(g['loan_state'] || g['loan_status']) }}</span></td>
+                    <td><span class="ph-badge" [class]="g['status'] === 'accepted' ? 'ph-good' : g['status'] === 'declined' ? 'ph-bad' : 'ph-warn'">{{ status(g['status']) }}</span></td>
+                    <td class="text-right">{{ g['paid'] === null || g['paid'] === undefined ? '—' : tsh(n(g['paid'])) }}</td>
+                    <td class="text-right">{{ g['outstanding'] === null || g['outstanding'] === undefined ? '—' : tsh(n(g['outstanding'])) }}</td>
+                    <td class="text-right"><span [class.ph-bad]="n(g['arrears']) > 0">{{ n(g['arrears']) ? tsh(n(g['arrears'])) : '—' }}</span></td>
+                    <td class="text-right">@if (g['paid_percent'] !== null && g['paid_percent'] !== undefined) { <span [class.ph-good]="n(g['paid_percent']) >= 100">{{ g['paid_percent'] }}%</span> } @else { — }</td>
+                    <td class="text-right">
+                      @if (g['can_answer']) {
+                        <div class="g-acts" style="justify-content: flex-end; margin: 0">
+                          <button type="button" class="btn-primary is-success ph-btn" (click)="answer(g, true)" [attr.data-testid]="'g-me-g-yes-' + g['id']">{{ i18n.t('g.me4.accept') }}</button>
+                          <button type="button" class="btn-primary is-danger ph-btn" (click)="answer(g, false)" [attr.data-testid]="'g-me-g-no-' + g['id']">{{ i18n.t('g.me4.decline') }}</button>
+                        </div>
+                      } @else { — }
+                    </td>
+                  </tr>
+                } @empty { <tr><td colspan="12" class="ph-muted">{{ i18n.t('g.me4.none') }}</td></tr> }
               </tbody>
             </table>
           </div>
@@ -368,7 +406,13 @@ const SOURCES: Record<More, [path: string, key: string]> = {
                 <div class="g-acts" style="margin: 0">
                   @for (g of guarantors(); track g.id) { <span class="ph-badge">{{ g.name }} <button type="button" class="link-btn danger" (click)="dropGuarantor(g.id)">×</button></span> }
                 </div>
-                @if (guarantors().length < 5) { <app-g-member-pick [label]="i18n.t('g.l.add.guarantor')" [value]="null" source="/members/directory" (picked$)="addGuarantor($event)" /> }
+                @if (guarantors().length < 5) {
+                  <select class="modal-input" (change)="pickGuarantor($any($event.target).value); $any($event.target).value = ''" [attr.aria-label]="i18n.t('g.l.add.guarantor')" data-testid="g-me-loan-guarantor">
+                    <option value="">{{ i18n.t('g.me4.choose') }}</option>
+                    @for (m of guarantorChoices(); track m['id']) { <option [value]="m['id']">{{ m['full_name'] }}@if (m['member_number']) { · {{ m['member_number'] }} }</option> }
+                  </select>
+                }
+                <span class="g-cell-hint">{{ i18n.t('g.me4.how') }}</span>
               </div>
             }
             @case ('welfare') {
@@ -440,6 +484,12 @@ export class GMePage extends GBase implements OnInit {
   protected f: Row = {};
   protected readonly elig = signal<Row | null>(null);
   protected readonly guarantors = signal<PickedMember[]>([]);
+  /** The group's active members, for choosing guarantors (a guarantor is always one of the group's own members). */
+  protected readonly fellows = signal<Row[]>([]);
+  /** The loans I was asked to guarantee, and how each one is being repaid. */
+  protected readonly guarantees = signal<Row[]>([]);
+  /** How many of them wait for my answer. */
+  protected readonly asked = computed(() => this.guarantees().filter((g) => g['can_answer']).length);
   protected readonly benefitTypes = signal<Row[]>([]);
   protected readonly assets = signal<Row[]>([]);
   protected readonly voting = signal<Row | null>(null);
@@ -468,6 +518,7 @@ export class GMePage extends GBase implements OnInit {
       case 'owing': return this.filtered(this.owing(), this.owingKeys).length;
       case 'loans': return this.filtered(this.loans(), this.loanKeys).length;
       case 'payments': return this.filtered(this.payments(), this.paymentKeys).length;
+      case 'guarantees': return this.filtered(this.guarantees(), ['borrower', 'reference', 'purpose']).length;
       default: return this.list(this.tab()).length;
     }
   }
@@ -515,6 +566,33 @@ export class GMePage extends GBase implements OnInit {
     this.guarantors.set([...this.guarantors(), g]);
   }
 
+  /** Members who can still be chosen: not me, not one already chosen. */
+  protected guarantorChoices(): Row[] {
+    const mine = Number(this.member()?.['id'] ?? 0);
+    const taken = new Set(this.guarantors().map((g) => g.id));
+    return this.fellows().filter((m) => Number(m['id']) !== mine && !taken.has(Number(m['id'])));
+  }
+
+  protected pickGuarantor(id: string): void {
+    const m = this.fellows().find((x) => String(x['id']) === id);
+    if (m) this.addGuarantor({ id: Number(m['id']), name: String(m['full_name']), number: String(m['member_number'] ?? '') });
+  }
+
+  /** My answer to a request to guarantee: yes after a yes/no question; no needs a reason, which the borrower is told. */
+  protected async answer(g: Row, accept: boolean): Promise<void> {
+    const what = `${g['borrower']} · ${g['reference']} · ${this.tsh(this.n(g['amount_requested']))}`;
+    let note: string | null = '';
+    if (accept) {
+      if (!(await this.sure(this.i18n.t('g.me4.accept'), `${what}\n${this.i18n.t('g.me4.accept.sure')}`, this.i18n.t('g.me4.accept')))) return;
+    } else {
+      note = await this.reason(this.i18n.t('g.me4.decline'), what, this.i18n.t('g.me4.decline'));
+      if (note === null) return;
+    }
+    if (await this.act(() => this.api.post(`/guarantees/${g['id']}/respond`, { accept, ...(note ? { note } : {}) }), this.i18n.t(accept ? 'g.me4.accepted' : 'g.me4.declined'))) {
+      await this.load();
+    }
+  }
+
   protected dropGuarantor(id: number): void {
     this.guarantors.set(this.guarantors().filter((g) => g.id !== id));
   }
@@ -529,7 +607,11 @@ export class GMePage extends GBase implements OnInit {
         this.f = { category: this.payKinds()[0], method: 'cash', paid_on: this.today(), obligation_id: null, loan_id: null, hire_id: null };
         void this.api.get('/payment-methods').then((d) => this.authorised.set(((d['methods'] as Row[]) ?? []).map((m) => String(m['method'])))).catch(() => undefined);
       }
-      if (a === 'loan') this.elig.set(await this.api.get('/me/loan-eligibility'));
+      if (a === 'loan') {
+        const [e, d] = await Promise.all([this.api.get('/me/loan-eligibility'), this.api.get('/members/directory', { all: 1 })]);
+        this.elig.set(e);
+        this.fellows.set((d['members'] as Row[]) ?? []);
+      }
       if (a === 'welfare') {
         this.benefitTypes.set((((await this.api.get('/benefit-types'))['types'] as Row[]) ?? []).filter((t) => t['active'] !== false));
         this.f = { type_id: null, relationship: 'self', event_date: this.today() };
@@ -649,6 +731,7 @@ export class GMePage extends GBase implements OnInit {
       const [t, l] = await Promise.all([this.api.get('/me/transactions'), this.api.get('/me/loans')]);
       this.payments.set((t['transactions'] as Row[]) ?? []);
       this.loans.set((l['loans'] as Row[]) ?? []);
+      this.guarantees.set((l['guarantees'] as Row[]) ?? []);
       // Show reloads the open one of the other lists too
       const open = this.tab();
       if ((this.moreTabs as string[]).includes(open)) await this.loadList(open as More);

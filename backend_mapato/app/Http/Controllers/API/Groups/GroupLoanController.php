@@ -79,9 +79,24 @@ class GroupLoanController extends Controller
         }
         $loans = GroupLoans::query()->where('l.member_id', $id)->orderByDesc('l.id')->get()->map(fn ($l) => GroupLoans::payload($l, true))->values();
         $guarantees = DB::table('group_loan_guarantors as g')->join('group_loans as l', 'l.id', '=', 'g.loan_id')->join('group_members as m', 'm.id', '=', 'l.member_id')
-            ->where('g.member_id', $id)->orderByDesc('g.id')->limit(50)
-            ->get(['g.id', 'g.status', 'g.note', 'l.id as loan_id', 'l.reference', 'l.amount_requested', 'l.purpose', 'l.term_months', 'l.status as loan_status', 'm.full_name as borrower'])
-            ->map(fn ($g) => (array) $g)->values();
+            ->where('g.member_id', $id)->orderByDesc('g.id')->limit(100)
+            ->get(['g.id', 'g.status', 'g.note', 'l.id as loan_id', 'l.reference', 'l.amount_requested', 'l.amount_approved', 'l.purpose', 'l.term_months', 'l.status as loan_status', 'm.full_name as borrower', 'm.member_number as borrower_number'])
+            ->map(function ($g) {
+                $row = (array) $g;
+                // How the loan they stand behind is being repaid: what is due in all, paid, still owed, late, and its state now.
+                $loan = DB::table('group_loans')->where('id', $g->loan_id)->first();
+                $p = $loan !== null && $loan->status === 'active' ? GroupLoans::position($loan) : null;
+                $due = $p === null ? null : round($p['total_principal'] + $p['total_interest'], 2);
+                $row['loan_state'] = $loan === null ? null : GroupLoans::state($loan, $p);
+                $row['total_due'] = $due;
+                $row['paid'] = $p === null ? null : round($p['principal_paid'] + $p['interest_paid'], 2);
+                $row['outstanding'] = $p['outstanding'] ?? null;
+                $row['arrears'] = $p['arrears'] ?? null;
+                $row['paid_percent'] = $due ? (int) floor(($row['paid'] / $due) * 100) : null;
+                $row['can_answer'] = $g->status === 'pending' && $g->loan_status === 'awaiting_guarantors';
+
+                return $row;
+            })->values();
 
         return response()->json(['success' => true, 'data' => ['loans' => $loans, 'guarantees' => $guarantees]]);
     }
@@ -150,6 +165,9 @@ class GroupLoanController extends Controller
 
             return $id;
         });
+        foreach ($guarantors as $g) {
+            self::askGuarantor($id, $g);
+        }
         GroupAudit::record((string) $request->user()->id, 'loan_applied', 'Loan application of ' . number_format((float) $data['amount']) . ' over ' . $data['term_months'] . ' month(s)', 'loan', $id);
 
         return $this->show($id, 201);
@@ -194,8 +212,45 @@ class GroupLoanController extends Controller
             }
         });
         GroupAudit::record((string) $request->user()->id, $data['accept'] ? 'guarantee_accepted' : 'guarantee_declined', 'Guarantee for ' . $loan->reference, 'loan', (int) $loan->id);
+        self::tellBorrower($loan, (int) $g->member_id, (bool) $data['accept']);
 
         return $this->show((int) $loan->id);
+    }
+
+    /** The member named as a guarantor is asked, in their notices: whose loan, how much, for what. */
+    private static function askGuarantor(int $loanId, int $guarantorId): void
+    {
+        $loan = DB::table('group_loans as l')->join('group_members as m', 'm.id', '=', 'l.member_id')->where('l.id', $loanId)
+            ->first(['l.reference', 'l.amount_requested', 'l.purpose', 'm.full_name']);
+        if ($loan === null) {
+            return;
+        }
+        $amount = 'TSh ' . number_format((float) $loan->amount_requested);
+        DB::table('group_notifications')->insert([
+            'member_id' => $guarantorId, 'kind' => 'guarantee_request',
+            'title' => mb_substr("Umeombwa kumdhamini {$loan->full_name}", 0, 150), 'title_en' => mb_substr("{$loan->full_name} asks you to guarantee a loan", 0, 150),
+            'body' => mb_substr("Mkopo {$loan->reference} wa {$amount} ({$loan->purpose}). Kubali au kataa kwenye Akaunti yangu > Udhamini.", 0, 255),
+            'body_en' => mb_substr("Loan {$loan->reference} of {$amount} ({$loan->purpose}). Accept or decline in My account > Guarantees.", 0, 255),
+            'link_type' => 'loan', 'link_id' => $loanId, 'created_at' => now(),
+        ]);
+    }
+
+    /** The borrower hears each answer; once every guarantor has accepted, that the loan has gone to the leaders. */
+    private static function tellBorrower(object $loan, int $guarantorId, bool $accepted): void
+    {
+        $who = (string) DB::table('group_members')->where('id', $guarantorId)->value('full_name');
+        $now = DB::table('group_loans')->where('id', $loan->id)->value('status');
+        $sw = $accepted ? "{$who} amekubali kukudhamini." : "{$who} amekataa kukudhamini: chagua mdhamini mwingine.";
+        $en = $accepted ? "{$who} accepted to guarantee you." : "{$who} declined to guarantee you: choose another guarantor.";
+        if ($now === 'under_review') {
+            $sw .= ' Wadhamini wote wamekubali: ombi limekwenda kwa viongozi.';
+            $en .= ' Every guarantor has accepted: the application has gone to the leaders.';
+        }
+        DB::table('group_notifications')->insert([
+            'member_id' => (int) $loan->member_id, 'kind' => 'guarantee_answer',
+            'title' => mb_substr("Mkopo {$loan->reference}: jibu la mdhamini", 0, 150), 'title_en' => mb_substr("Loan {$loan->reference}: a guarantor answered", 0, 150),
+            'body' => mb_substr($sw, 0, 255), 'body_en' => mb_substr($en, 0, 255), 'link_type' => 'loan', 'link_id' => (int) $loan->id, 'created_at' => now(),
+        ]);
     }
 
     /** The borrower names another guarantor (in place of one who declined). */
@@ -213,7 +268,9 @@ class GroupLoanController extends Controller
         if ($g === (int) $loan->member_id || !DB::table('group_members')->where('id', $g)->where('status', GroupMembers::ACTIVE)->exists()) {
             return $this->fail('bad_guarantor');
         }
-        DB::table('group_loan_guarantors')->insertOrIgnore(['loan_id' => $id, 'member_id' => $g, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        if (DB::table('group_loan_guarantors')->insertOrIgnore(['loan_id' => $id, 'member_id' => $g, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]) > 0) {
+            self::askGuarantor($id, $g);
+        }
 
         return $this->show($id);
     }

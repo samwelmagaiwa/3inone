@@ -231,4 +231,45 @@ class GroupsLoanRepaymentTest extends TestCase
         $this->api($this->people['juma'], 'GET', "/loans/{$id}/cleared-receipt")->assertStatus(404);
         $this->api($this->people['chair'], 'GET', "/loans/{$id}/cleared-receipt")->assertOk();
     }
+
+    public function test_a_guarantor_is_asked_answers_and_then_follows_the_repayments_of_the_loan_they_stand_behind(): void
+    {
+        $this->ready('monthly');
+        $this->settings(['loan_guarantors' => 1]);
+        // the guarantor is chosen from the group's own members (the whole list)
+        $list = $this->api($this->people['asha'], 'GET', '/members/directory?all=1')->assertOk()->json('data.members');
+        $this->assertContains($this->ids['juma'], array_column($list, 'id'));
+
+        $id = $this->api($this->people['asha'], 'POST', '/me/loans', ['amount' => 100000, 'purpose' => 'Mtaji', 'term_months' => 1, 'guarantor_ids' => [$this->ids['juma']]])
+            ->assertCreated()->assertJsonPath('data.loan.status', 'awaiting_guarantors')->json('data.loan.id');
+        // the guarantor is told, and sees the request with what they may do
+        $notice = DB::table('group_notifications')->where('member_id', $this->ids['juma'])->where('kind', 'guarantee_request')->first();
+        $this->assertNotNull($notice);
+        $this->assertStringContainsString('Asha Member', $notice->title);
+        $mine = $this->api($this->people['juma'], 'GET', '/me/loans')->json('data.guarantees');
+        $this->assertTrue($mine[0]['can_answer']);
+        // the leaders cannot recommend it yet: it waits for the guarantor
+        $this->api($this->people['projects'], 'POST', "/loans/{$id}/recommend", ['amount' => 100000, 'note' => 'Good'])->assertStatus(409);
+
+        $this->api($this->people['juma'], 'POST', "/guarantees/{$mine[0]['id']}/respond", ['accept' => true, 'note' => 'Namjua'])->assertOk()->assertJsonPath('data.loan.status', 'under_review');
+        $told = DB::table('group_notifications')->where('member_id', $this->ids['asha'])->where('kind', 'guarantee_answer')->first();
+        $this->assertStringContainsString('viongozi', $told->body);
+
+        // through to the payout and a first repayment: the guarantor follows it
+        $this->api($this->people['projects'], 'POST', "/loans/{$id}/recommend", ['amount' => 100000, 'note' => 'Good'])->assertOk();
+        $this->api($this->people['chair'], 'POST', "/loans/{$id}/approve")->assertOk();
+        $this->api($this->people['treasurer'], 'POST', "/loans/{$id}/disburse", ['method' => 'cash'])->assertOk();
+        $payout = (int) DB::table('group_transactions')->where('loan_id', $id)->where('category', 'loan_disbursement')->value('id');
+        $this->api($this->people['assistant'], 'POST', "/transactions/{$payout}/verify")->assertOk();
+        $tx = $this->api($this->people['treasurer'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'loan_repayment', 'loan_id' => $id, 'amount' => 51000, 'method' => 'cash'])->json('data.transaction.id');
+        $this->api($this->people['assistant'], 'POST', "/transactions/{$tx}/verify")->assertOk();
+
+        $g = $this->api($this->people['juma'], 'GET', '/me/loans')->json('data.guarantees.0');
+        $this->assertSame('accepted', $g['status']);
+        $this->assertFalse($g['can_answer']);
+        $this->assertEquals(102000, $g['total_due']);
+        $this->assertEquals(51000, $g['paid']);
+        $this->assertEquals(51000, $g['outstanding']);
+        $this->assertSame(50, $g['paid_percent']);
+    }
 }
