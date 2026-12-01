@@ -53,10 +53,32 @@ class SmsUsageCard extends StatelessWidget {
             style: TextStyle(color: tone, fontSize: 14, fontWeight: FontWeight.w600),
           ),
         ],
+        if (usage.startedAt != null) ...<Widget>[
+          const SizedBox(height: 6),
+          Text(
+            loc.translateWith('sms_usage_since', <Object?>[_when(usage.startedAt!)]),
+            key: const ValueKey<String>('sms_usage_since'),
+            style: const TextStyle(color: ThemeConstants.textSecondary, fontSize: 12.5),
+          ),
+        ],
         const SizedBox(height: 10),
         Text(
           loc.translateWith('sms_usage_week', <Object?>[usage.weekMessages, usage.weekParts]),
           style: const TextStyle(color: ThemeConstants.textSecondary, fontSize: 13),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          loc.translateWith('sms_usage_figures', <Object?>[usage.todayParts, usage.monthParts, usage.totalParts]),
+          key: const ValueKey<String>('sms_usage_figures'),
+          style: const TextStyle(color: ThemeConstants.textSecondary, fontSize: 13),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          usage.ownAccount
+              ? loc.translateWith('sms_usage_own', <Object?>[usage.sender ?? ''])
+              : loc.translate('sms_usage_platform'),
+          key: const ValueKey<String>('sms_usage_account'),
+          style: TextStyle(color: usage.ownAccount ? Colors.greenAccent : ThemeConstants.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
         ),
         if (usage.blocked || usage.warned) ...<Widget>[
           const SizedBox(height: 10),
@@ -73,6 +95,11 @@ class SmsUsageCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+String _when(final DateTime d) {
+  String two(final int n) => n.toString().padLeft(2, '0');
+  return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
 }
 
 /// The business owner: their own counter (from the ⋮ menu).

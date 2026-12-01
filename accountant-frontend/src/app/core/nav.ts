@@ -7,7 +7,7 @@ import { gCan, groupHasMember, groupRights } from './groups/groups-rights';
  * The server enforces the same rights; this keeps the screens honest.
  */
 export interface NavItem {
-  key: 'dashboard' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
+  key: 'dashboard' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'sms_usage' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
   path: string;
   labelKey: string;
   hintKey: string;
@@ -111,6 +111,16 @@ export const NAV: NavItem[] = [
     group: 'overview',
     icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
     // Only the business owner registers people (the server refuses anyone else), in a salon, shop or depot.
+    allowed: (a) => a.isBusinessAdmin() && a.sells(),
+  },
+  {
+    key: 'sms_usage',
+    path: '/sms-usage',
+    labelKey: 'nav.sms',
+    hintKey: 'nav.sms.hint',
+    group: 'overview',
+    icon: 'M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z',
+    // The business owner's SMS counter (the phone's ⋮ menu): only the owner, as on the phone (the server checks again).
     allowed: (a) => a.isBusinessAdmin() && a.sells(),
   },
   {

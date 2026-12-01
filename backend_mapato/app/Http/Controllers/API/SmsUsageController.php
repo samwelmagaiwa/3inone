@@ -37,7 +37,13 @@ class SmsUsageController extends Controller
             return response()->json(['message' => 'Ni mmiliki wa biashara tu. / Only the owner of the business.', 'code' => 'owner_only'], 403);
         }
 
-        return response()->json(['data' => ['business_name' => $business->name] + SmsQuota::usage($business)]);
+        // ?texts=1: also the texts of the last 3 days (the web's SMS page); the phone's menu badge asks without it.
+        $data = ['business_name' => $business->name] + SmsQuota::usage($business);
+        if ($request->boolean('texts')) {
+            $data += ['log_days' => SmsQuota::LOG_DAYS, 'recent' => SmsQuota::recent($business, 100)];
+        }
+
+        return response()->json(['data' => $data]);
     }
 
     #[OA\Get(path: '/admin/sms-usage', summary: 'Every business with its SMS counter (super admin only)', security: [['bearerAuth' => []]], tags: ['Admin / SMS'], responses: [new OA\Response(response: 200, description: 'Success')])]

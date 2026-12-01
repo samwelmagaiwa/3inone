@@ -1,3 +1,5 @@
+import { HttpClient } from '@angular/common/http';
+import { SmsUsage, readSmsUsage, smsBadge } from '../../pages/sms-usage/sms-usage';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -39,6 +41,7 @@ export class ShellLayout implements OnDestroy {
   protected readonly toastService = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
   private readonly api = inject(AccountantApi);
+  private readonly http = inject(HttpClient);
   protected readonly branches = inject(BranchesService);
   private readonly router = inject(Router);
   protected readonly groups = inject(GroupsContext);
@@ -102,6 +105,9 @@ export class ShellLayout implements OnDestroy {
   protected readonly notifications = signal<AppNotification[]>([]);
   protected readonly unreadCount = signal(0);
   protected readonly bellOpen = signal(false);
+  // the business owner's SMS counter beside the bell (null = not the owner, or not read yet)
+  protected readonly sms = signal<SmsUsage | null>(null);
+  protected readonly smsBadgeText = computed(() => (this.sms() ? smsBadge(this.sms()!) : ''));
   private bellTimer: ReturnType<typeof setInterval> | null = null;
   private payTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -151,6 +157,7 @@ export class ShellLayout implements OnDestroy {
       // ten minutes of doing nothing signs the person out (keeping where they were)
       this.idle.start();
       void this.loadNotifications();
+      void this.loadSms();
       void this.auth.refreshRights();
       void this.loadSubscription();
       void this.loadBranches();
@@ -158,6 +165,7 @@ export class ShellLayout implements OnDestroy {
       if (this.auth.service() === 'groups') void this.groups.ensure();
       this.bellTimer = setInterval(() => {
         void this.loadNotifications();
+        void this.loadSms();
         void this.auth.refreshRights();
       }, 60_000);
       // while the business is held back for an unpaid plan, ask again now and then: the cover goes by itself once a payment is recorded
@@ -287,6 +295,20 @@ export class ShellLayout implements OnDestroy {
     // Groups loads its own rights first: its start page then opens the first page they allow
     const first = service === 'groups' ? '/groups' : allowedPages(this.auth)[0]?.path;
     void this.router.navigate([first ?? '/welcome']);
+  }
+
+  // ------------------------------------------------------------------ the SMS counter
+  /** Read with the bell, for the business owner of a salon / shop only (the server refuses anyone else; the chip then stays away). */
+  protected async loadSms(): Promise<void> {
+    if (!this.auth.isBusinessAdmin() || !this.auth.sells() || this.auth.service() === 'groups') {
+      this.sms.set(null);
+      return;
+    }
+    try {
+      this.sms.set(readSmsUsage(await firstValueFrom(this.http.get(`${environment.apiUrl}/business/sms-usage`))));
+    } catch {
+      // a courtesy: the chip keeps what it showed; the next round tries again
+    }
   }
 
   // ------------------------------------------------------------------ the bell

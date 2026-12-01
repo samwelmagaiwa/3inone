@@ -194,6 +194,58 @@ class SmsQuotaTest extends TestCase
         $this->api($masai, 'GET', '/api/admin/sms-usage')->assertForbidden();
     }
 
+    public function test_starting_the_counter_again_keeps_the_real_figures_and_says_since_when(): void
+    {
+        $mary = $this->owner('Mary Beauty');
+        $staff = $this->givenServices(User::factory()->create(['role' => 'accountant', 'is_active' => true, 'created_by' => $mary->id]), 'inventory');
+        Carbon::setTestNow('2026-12-01 07:50:00');
+        $this->text($mary);
+        $this->text($mary, '0711000002');
+        $this->assertSame(2, SmsQuota::usage($this->business($mary)->fresh())['used']);
+
+        // A new bundle: the counter starts at 0 again, and says from when.
+        Carbon::setTestNow('2026-12-01 09:28:05');
+        SmsQuota::setLimit($this->business($mary), 2941, true);
+        Carbon::setTestNow('2026-12-01 09:40:00');
+        $this->text($mary, '0711000003');
+
+        $u = $this->api($mary, 'GET', '/api/business/sms-usage?texts=1')->assertOk()->json('data');
+        $this->assertSame(1, $u['used'], 'since the new start');
+        $this->assertSame(2940, $u['remaining']);
+        $this->assertStringStartsWith('2026-12-01T09:28:05', (string) $u['counter_started_at']);
+        // a fresh start: every figure counts from it, today included (the two texts before it are not counted)
+        $this->assertSame(1, $u['today_messages']);
+        $this->assertSame(1, $u['month_messages']);
+        $this->assertSame(1, $u['total_messages']);
+        // the day-by-day record itself is untouched
+        $this->assertSame(3, (int) DB::table('sms_daily_counts')->sum('messages'));
+        $this->assertFalse($u['own_account'], "no account of its own: the platform's");
+        // her own texts of the last days, newest first
+        $this->assertSame('0711000003', $u['recent'][0]['to']);
+        $this->assertCount(1, $u['recent'], 'only the texts since the start');
+
+        // The next day: today starts again, the rest go on adding up from the start.
+        Carbon::setTestNow('2026-12-02 08:00:00');
+        $this->text($mary, '0711000004');
+        $u = $this->api($mary, 'GET', '/api/business/sms-usage')->json('data');
+        $this->assertSame(2, $u['used']);
+        $this->assertSame(1, $u['today_messages']);
+        $this->assertSame(2, $u['week_messages']);
+        $this->assertSame(2, $u['total_messages']);
+        // the badge asks without them
+        $this->assertArrayNotHasKey('recent', $this->api($mary, 'GET', '/api/business/sms-usage')->json('data'));
+        // only the owner
+        $this->api($staff, 'GET', '/api/business/sms-usage?texts=1')->assertForbidden();
+
+        // With her own account, the counter says so.
+        $b = $this->business($mary);
+        $b->forceFill(['sms_sender_id' => 'MARY BEAUTY', 'sms_sender_status' => 'approved', 'sms_api_key' => 'MARYKEY', 'sms_api_secret' => 'SECRET'])->save();
+        $u = $this->api($mary, 'GET', '/api/business/sms-usage')->json('data');
+        $this->assertTrue($u['own_account']);
+        $this->assertSame('MARY BEAUTY', $u['sender']);
+        $this->assertStringNotContainsString('MARYKEY', json_encode($u), 'the key is never shown');
+    }
+
     public function test_the_counter_list_holds_business_admins_only(): void
     {
         $admin = $this->superAdmin();

@@ -151,6 +151,19 @@ void main() {
     expect(find.textContaining('Limit reached'), findsOneWidget);
   });
 
+  testWidgets('the counter card says since when it counts, the figures from that fresh start, and whose account the texts use', (t) async {
+    final SmsUsage u = SmsUsage.fromJson(<String, dynamic>{
+      'used': 3, 'limit': 2941, 'remaining': 2938, 'today_parts': 3, 'month_parts': 3, 'total_parts': 3,
+      'counter_started_at': '2026-12-01T09:28:05+00:00', 'own_account': true, 'sender': 'MARY BEAUTY',
+    });
+    await _pump(t, Scaffold(body: SmsUsageCard(usage: u)));
+
+    expect(find.text('3/2941'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('sms_usage_since')), findsOneWidget);
+    expect(find.text('Today: 3 SMS · This month: 3 · All since the start: 3'), findsOneWidget);
+    expect(find.text('Sent through your own SMS account, as MARY BEAUTY'), findsOneWidget);
+  });
+
   testWidgets('the super admin opens Users SMS counter, picks a business and sees its counter and recent texts', (t) async {
     final _Api api = _Api();
     await _pump(t, NotificationsScreen(api: api, superAdmin: true));

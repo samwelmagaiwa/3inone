@@ -130,6 +130,11 @@ final class SmsQuota
         $update = ['sms_limit' => $limit];
         if ($resetUsed) {
             $update['sms_used'] = 0;
+            $update['sms_counter_started_at'] = now();
+            // a fresh start: what today already holds is set aside, so today's figure starts at 0 too
+            $todayRow = DB::table('sms_daily_counts')->where('business_id', $business->id)->where('day', Carbon::now(self::TIMEZONE)->toDateString())->first();
+            $update['sms_counter_baseline_messages'] = (int) ($todayRow->messages ?? 0);
+            $update['sms_counter_baseline_parts'] = (int) ($todayRow->parts ?? 0);
         }
         if ($limit === null || $used < $limit) {
             $update['sms_limit_reached_at'] = null;
@@ -154,9 +159,29 @@ final class SmsQuota
     {
         $used = (int) $business->sms_used;
         $limit = $business->sms_limit === null ? null : (int) $business->sms_limit;
-        $weekStart = Carbon::now(self::TIMEZONE)->startOfWeek()->toDateString();
-        $week = DB::table('sms_daily_counts')->where('business_id', $business->id)->where('day', '>=', $weekStart)
-            ->selectRaw('COALESCE(SUM(messages), 0) as messages, COALESCE(SUM(parts), 0) as parts')->first();
+        $now = Carbon::now(self::TIMEZONE);
+        $started = $business->sms_counter_started_at;
+        // The figures, from the day-by-day record of every text the provider accepted for this business, counted from the counter's start
+        // (a fresh start counts from 0 everywhere). The record itself is never changed: what the start day held before it is taken off.
+        $startDay = $started === null ? null : Carbon::parse($started)->setTimezone(self::TIMEZONE)->toDateString();
+        $sum = function (?string $from) use ($business, $startDay) {
+            $since = $startDay !== null && ($from === null || $from < $startDay) ? $startDay : $from;
+            $row = DB::table('sms_daily_counts')->where('business_id', $business->id)
+                ->when($since !== null, fn ($q) => $q->where('day', '>=', $since))
+                ->selectRaw('COALESCE(SUM(messages), 0) as messages, COALESCE(SUM(parts), 0) as parts')->first();
+            $messages = (int) ($row->messages ?? 0);
+            $parts = (int) ($row->parts ?? 0);
+            if ($startDay !== null && $since === $startDay) {
+                $messages -= (int) $business->sms_counter_baseline_messages;
+                $parts -= (int) $business->sms_counter_baseline_parts;
+            }
+
+            return (object) ['messages' => max(0, $messages), 'parts' => max(0, $parts)];
+        };
+        $week = $sum($now->copy()->startOfWeek()->toDateString());
+        $today = $sum($now->toDateString());
+        $month = $sum($now->copy()->startOfMonth()->toDateString());
+        $total = $sum(null);
 
         return [
             'used' => $used,
@@ -167,14 +192,31 @@ final class SmsQuota
             'warned' => $business->sms_limit_warned_at !== null,
             'week_messages' => (int) ($week->messages ?? 0),
             'week_parts' => (int) ($week->parts ?? 0),
+            'today_messages' => (int) ($today->messages ?? 0),
+            'today_parts' => (int) ($today->parts ?? 0),
+            'month_messages' => (int) ($month->messages ?? 0),
+            'month_parts' => (int) ($month->parts ?? 0),
+            'total_messages' => (int) ($total->messages ?? 0),
+            'total_parts' => (int) ($total->parts ?? 0),
+            // "used" counts from here (null = from the start)
+            'counter_started_at' => $started === null ? null : Carbon::parse($started)->toIso8601String(),
             'counted_in' => (string) config('sms.count_by', 'parts') === 'messages' ? 'messages' : 'parts',
+            // Whose account the texts go through and under which name, and the last time one went out.
+            'own_account' => $business->smsCredentials() !== null,
+            'sender' => $business->usableSmsSender(),
+            'last_sent_at' => $business->sms_last_sent_at === null ? null : Carbon::parse($business->sms_last_sent_at)->toIso8601String(),
+            // The provider refused the last text (the business's own account failing: no balance, a wrong key): "sw / en".
+            'last_error' => $business->sms_last_error,
         ];
     }
 
     /** The texts the business sent in the last 3 days, newest first. @return array<int, array<string, mixed>> */
     public static function recent(Business $business, int $limit = 300): array
     {
-        return DB::table('sms_logs')->where('business_id', $business->id)->orderByDesc('sent_at')->orderByDesc('id')->limit($limit)
+        // from the counter's start only (a fresh start shows none of the texts before it)
+        return DB::table('sms_logs')->where('business_id', $business->id)
+            ->when($business->sms_counter_started_at !== null, fn ($q) => $q->where('sent_at', '>=', $business->sms_counter_started_at))
+            ->orderByDesc('sent_at')->orderByDesc('id')->limit($limit)
             ->get(['id', 'to_phone', 'message', 'parts', 'sender', 'sent_at'])
             ->map(fn ($r) => [
                 'id' => (int) $r->id,

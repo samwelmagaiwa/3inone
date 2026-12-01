@@ -152,6 +152,16 @@
           <span>{{ i18n.lang() === 'sw' ? 'EN' : 'SW' }}</span>
         </button>
 
+        <!-- The SMS counter (the business owner only, as in the phone's ⋮ menu): used / limit, orange near the limit, red at it -->
+        @if (sms(); as u) {
+          <a routerLink="/sms-usage" routerLinkActive="top-chip--on" class="top-chip sms-chip" [class.sms-warn]="u.warned && !u.blocked" [class.sms-bad]="u.blocked"
+            data-testid="header-sms" [title]="i18n.t('sms.chip.hint')" [attr.aria-label]="i18n.t('nav.sms') + ': ' + smsBadgeText()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
+            <span class="sms-label">SMS</span>
+            <span class="sms-badge" data-testid="header-sms-badge">{{ smsBadgeText() }}</span>
+          </a>
+        }
+
         <!-- Notification bell -->
         <div class="bell-wrap relative">
           <button class="bell-btn" [title]="i18n.t('bell.title')" (click)="toggleBell()" [attr.aria-label]="i18n.t('bell.title')">
@@ -371,6 +381,11 @@
   .svc-btn.svc-on { background: #1a2f6e; color: #fff; box-shadow: 0 2px 6px rgba(26,47,110,.3); }
   .top-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; font-weight: 800; font-size: 12px; color: #1a2f6e; background: #f3f5ff; border: 1px solid #dbe4ff; cursor: pointer; }
   .top-chip:hover { background: #e6ebff; }
+  .sms-chip { text-decoration: none; }
+  .sms-badge { padding: 2px 7px; border-radius: 99px; background: #16a34a; color: #fff; font-size: 11px; font-weight: 900; }
+  .sms-warn .sms-badge { background: #ea580c; }
+  .sms-bad .sms-badge { background: #dc2626; }
+  @media (max-width: 720px) { .sms-label { display: none; } }
   .top-chip--ai { color: #fff; background: linear-gradient(135deg, #1a2f6e, #3b5bdb); border-color: #1a2f6e; text-decoration: none; }
   .top-chip--ai:hover, .top-chip--on { background: linear-gradient(135deg, #14255a, #2f4bc4); }
   .help-step { flex: none; width: 26px; height: 26px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; background: #1a2f6e; color: #fff; font-weight: 900; font-size: 12px; }

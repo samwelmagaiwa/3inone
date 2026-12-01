@@ -60,6 +60,7 @@ class Business extends Model
         'sms_paused_by_platform' => 'boolean',
         'sms_limit_warned_at' => 'datetime',
         'sms_limit_reached_at' => 'datetime',
+        'sms_counter_started_at' => 'datetime',
     ];
 
     public function constrainToAccount(Builder $query, User $user): void
