@@ -392,7 +392,7 @@ void main() {
       expect(_k('cat_item_goods_Nywele_Shampoo'), findsOneWidget);
       expect(_k('cat_item_services_Nywele_Knotless'), findsOneWidget);
       // the service's profit beside the goods it used
-      expect((t.widget(_k('cat_used_services_Nywele_Knotless')) as Text).data, contains('goods used TSH 6,000'));
+      expect((t.widget(_k('cat_used_services_Nywele_Knotless')) as Text).data, contains('Goods used: Gel ya nywele'));
       expect((t.widget(_k('cat_used_services_Nywele_Knotless')) as Text).data, contains('Gel ya nywele ×4 (TSH 6,000)'));
       // subtotals of goods and of services, and the category's own total
       expect(find.descendant(of: _k('sub_goods_Nywele'), matching: find.text('TSH 9,000')), findsOneWidget);
@@ -417,7 +417,7 @@ void main() {
       expect(find.text('Jumla ndogo ya bidhaa'), findsOneWidget);
       expect(find.text('Jumla ya kundi'), findsOneWidget);
       expect(find.text('Jumla yote'), findsOneWidget);
-      expect((t.widget(_k('cat_used_services_Nywele_Knotless')) as Text).data, contains('bidhaa zilizotumika'));
+      expect((t.widget(_k('cat_used_services_Nywele_Knotless')) as Text).data, contains('Bidhaa zilizotumika'));
     });
   });
 

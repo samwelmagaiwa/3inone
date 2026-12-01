@@ -43,7 +43,11 @@ describe('profit by category (web)', () => {
     expect(text(byTestId(el, 'cat-total-Nywele')!)).toBe('TSH 83,000');
     expect(text(byTestId(el, 'cat-sub-goods-Nywele')!)).toBe('TSH 9,000');
     expect(text(byTestId(el, 'cat-sub-services-Nywele')!)).toBe('TSH 74,000');
-    expect(text(byTestId(el, 'cat-used-Knotless')!)).toBe('Sold TSH 80,000 − goods used TSH 6,000: Gel ya nywele ×4 (TSH 6,000)');
+    expect(text(byTestId(el, 'cat-used-Knotless')!)).toBe('Goods used: Gel ya nywele ×4 (TSH 6,000)');
+    // one grid table with a coloured heading: item, qty, sold, cost, profit
+    const heads = Array.from(el.querySelectorAll('.cp-table thead th')).map((h) => text(h as HTMLElement));
+    expect(heads).toEqual(['#', 'Item', 'Qty', 'Sold', 'Cost', 'Profit']);
+    expect(el.querySelectorAll('.cp-table tbody tr.cp-item').length).toBe(3);
     // a product with no category is listed apart, with its own name
     expect(text(byTestId(el, 'cat-none')!)).toContain('No category');
     expect(text(byTestId(el, 'cat-totals-goods')!)).toBe('TSH 9,300');
@@ -72,6 +76,8 @@ describe('profit by category (web)', () => {
     expect(text(el.querySelector('.cp-title') as HTMLElement)).toBe('Sales by category');
     expect(text(byTestId(el, 'cat-total-Nywele')!)).toBe('TSH 95,000');
     expect(byTestId(el, 'cat-used-Knotless')).toBeNull();
+    // no cost or profit columns for them
+    expect(Array.from(el.querySelectorAll('.cp-table thead th')).map((h) => text(h as HTMLElement))).toEqual(['#', 'Item', 'Qty', 'Sold']);
     expect(text(byTestId(el, 'cat-totals-all')!)).toBe('TSH 95,600');
   });
 
@@ -79,7 +85,7 @@ describe('profit by category (web)', () => {
     const { el } = await show(report(), 'sw');
 
     expect(text(el.querySelector('.cp-title') as HTMLElement)).toBe('Faida kwa kundi');
-    expect(text(byTestId(el, 'cat-used-Knotless')!)).toContain('bidhaa zilizotumika');
+    expect(text(byTestId(el, 'cat-used-Knotless')!)).toContain('Bidhaa zilizotumika');
     expect(el.textContent).toContain('Jumla ndogo ya huduma');
     expect(el.textContent).toContain('Jumla yote');
   });
