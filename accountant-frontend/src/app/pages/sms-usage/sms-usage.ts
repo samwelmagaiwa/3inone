@@ -154,7 +154,9 @@ export function smsBadge(u: SmsUsage): string {
         </div>
 
         <div class="table-scroll-container fit-page">
-          <table class="grid-table g-grid" data-testid="sms-texts">
+          <!-- the short columns only as wide as they need; the message takes the rest and shows whole -->
+          <table class="grid-table g-grid sms-log" data-testid="sms-texts">
+            <colgroup><col class="w-no" /><col class="w-when" /><col class="w-to" /><col class="w-sender" /><col class="w-parts" /><col /></colgroup>
             <thead><tr>
               <th class="no-col">#</th><th>{{ i18n.t('sms.t.when') }}</th><th>{{ i18n.t('sms.t.to') }}</th><th>{{ i18n.t('sms.sender') }}</th>
               <th class="text-right">{{ i18n.t('sms.parts') }}</th><th>{{ i18n.t('sms.t.message') }}</th>
@@ -167,7 +169,7 @@ export function smsBadge(u: SmsUsage): string {
                   <td>{{ t.to }}</td>
                   <td>{{ t.sender || '—' }}</td>
                   <td class="text-right">{{ t.parts }}</td>
-                  <td class="g-long" [title]="t.message">{{ t.message }}</td>
+                  <td class="sms-msg">{{ t.message }}</td>
                 </tr>
               } @empty {
                 <tr><td colspan="6" class="ph-muted" data-testid="sms-texts-empty">{{ i18n.t('sms.t.empty', days()) }}</td></tr>
@@ -184,7 +186,15 @@ export function smsBadge(u: SmsUsage): string {
     /* the second pair starts after a firmer line, so the two pairs read apart */
     .sms-four th:nth-child(3), .sms-four td:nth-child(3) { border-left: 2px solid rgba(32, 184, 206, .55) !important; }
     .sms-four th, .sms-four td { width: 25%; }
-    .sms-refresh { padding: 4px 12px; font-size: 12px; }`],
+    .sms-refresh { padding: 4px 12px; font-size: 12px; }
+    .sms-log { table-layout: fixed; width: 100% !important; min-width: 640px; }
+    .sms-log col.w-no { width: 46px; }
+    .sms-log col.w-when { width: 118px; }
+    .sms-log col.w-to { width: 124px; }
+    .sms-log col.w-sender { width: 136px; }
+    .sms-log col.w-parts { width: 64px; }
+    .sms-log th, .sms-log td:not(.sms-msg) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sms-log td.sms-msg { white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }`],
 })
 export class SmsUsagePage implements OnInit {
   private readonly http = inject(HttpClient);
