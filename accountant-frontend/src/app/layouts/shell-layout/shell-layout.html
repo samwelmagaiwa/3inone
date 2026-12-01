@@ -515,7 +515,8 @@
   }
 
   /* A phone: the page uses the whole width, with only a small margin */
-  @media (min-width: 641px) { .page-content .page-body.page-body-wide { padding-right: 12px; } }
+  /* Groups pages: the side margins follow the screen's width (8px on a phone, up to 20px on a wide screen), the same on both sides */
+  .page-content .page-body.page-body-wide { padding-left: clamp(8px, 1vw, 20px) !important; padding-right: clamp(8px, 1vw, 20px) !important; }
   @media (max-width: 640px) { .page-content .page-body { padding-left: 8px; padding-right: 8px; padding-bottom: 20px; } }
   .nav-phone { cursor: default; opacity: .62; }
   .nav-phone:hover { background: transparent; }
