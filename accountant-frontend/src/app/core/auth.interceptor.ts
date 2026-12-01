@@ -27,6 +27,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     setHeaders: {
       Accept: 'application/json',
       'X-Service': auth.service(),
+      // Which app is asking: the server holds the web to what its forms require (a salon expense must name its unit), while it still
+      // takes older phone apps that have no such field.
+      'X-Client': 'web',
       // The branch being looked at: every list and figure follows it, and a new sale is recorded in it (none = the whole business).
       ...(branch !== null ? { 'X-Branch': String(branch), 'X-Branch-Service': auth.service() } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

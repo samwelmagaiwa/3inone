@@ -46,6 +46,25 @@ class ExpenseController extends Controller
         return in_array($role, ['admin', 'super_admin', 'manager', 'accountant'], true) || (bool) $user->full_access;
     }
 
+    /**
+     * A salon expense sent from an app that has the unit field (the web says so with X-Client: web) must name its unit: the form requires it,
+     * and the server holds to that too. Older phone apps that have no such field send none, and theirs still go to the salon as a whole.
+     */
+    private function unitMissing(Request $request, mixed $given): bool
+    {
+        return $request->header('X-Client') === 'web'
+            && \App\Support\Tenancy\TenantContext::service() === 'salon'
+            && \App\Support\Salon\SalonDepartments::available()
+            && ($given === null || $given === '');
+    }
+
+    private function unitRequired()
+    {
+        $message = 'Chagua kitengo cha matumizi haya. / Choose the unit this expense belongs to.';
+
+        return response()->json(['message' => $message, 'code' => 'unit_required', 'errors' => ['department_id' => [$message]]], 422);
+    }
+
     /** The unit an expense goes against: only in a salon; none chosen = the salon as a whole. */
     private function departmentFor(mixed $given): ?int
     {
@@ -134,6 +153,9 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             // The salon's unit (hair, nails, spa ...): the app makes the accountant choose one; an old app that sends none puts it on the salon as a whole.
             'department_id' => 'sometimes|nullable|integer|exists:inventory_departments,id,active,1',
         ]);
+        if ($this->unitMissing($request, $data['department_id'] ?? null)) {
+            return $this->unitRequired();
+        }
         $department = $this->departmentFor($data['department_id'] ?? null);
         // Family and drawings are personal whatever the switch says; anything else is the business's unless marked personal.
         $personal = in_array($data['category'], self::PERSONAL_CATEGORIES, true) || (bool) ($data['is_personal'] ?? false);
@@ -223,6 +245,9 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             'department_id' => 'sometimes|nullable|integer|exists:inventory_departments,id,active,1',
         ]);
         if (array_key_exists('department_id', $data)) {
+            if ($this->unitMissing($request, $data['department_id'])) {
+                return $this->unitRequired();
+            }
             $department = $this->departmentFor($data['department_id']);
             unset($data['department_id']);
             if ($department !== null) {

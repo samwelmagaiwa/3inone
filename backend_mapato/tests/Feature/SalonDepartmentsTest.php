@@ -84,6 +84,38 @@ class SalonDepartmentsTest extends TestCase
         $this->assertSame(6, DB::table('inventory_departments')->count());
     }
 
+    public function test_the_web_must_name_the_unit_of_a_salon_expense_while_an_old_phone_app_still_may_not(): void
+    {
+        $mary = $this->salon();
+        $acc = $this->person($mary, 'accountant');
+        $u = $this->units($mary);
+        $body = ['category' => 'supplies', 'description' => 'Gloves', 'amount' => 4000, 'expense_date' => now('Africa/Dar_es_Salaam')->toDateString()];
+        $web = function (User $as, string $method, string $uri, array $b) {
+            $token = $as->createToken('test')->plainTextToken;
+            $this->app['auth']->forgetGuards();
+            $this->flushHeaders();
+
+            return $this->withHeader('Authorization', "Bearer {$token}")->withHeader('X-Service', 'salon')->withHeader('X-Client', 'web')->json($method, $uri, $b);
+        };
+
+        // the accountant on the web: no unit, no expense
+        $web($acc, 'POST', '/api/inventory/expenses', $body)->assertStatus(422)->assertJsonPath('code', 'unit_required')->assertJsonValidationErrors('department_id');
+        $web($acc, 'POST', '/api/inventory/expenses', $body + ['department_id' => ''])->assertStatus(422);
+        $this->assertSame(0, DB::table('inventory_expenses')->count());
+
+        // with the unit it is recorded against it
+        $id = $web($acc, 'POST', '/api/inventory/expenses', $body + ['department_id' => $u['nails']])->assertCreated()->assertJsonPath('data.department_id', $u['nails'])->json('data.id');
+
+        // and an edit from the web cannot take the unit away
+        $web($mary, 'PUT', "/api/inventory/expenses/{$id}", ['department_id' => null])->assertStatus(422)->assertJsonPath('code', 'unit_required');
+        $this->assertSame($u['nails'], (int) DB::table('inventory_expenses')->where('id', $id)->value('department_id'));
+        // an edit that does not touch the unit is fine
+        $web($mary, 'PUT', "/api/inventory/expenses/{$id}", ['description' => 'Gloves and masks'])->assertOk();
+
+        // an old phone app (it says nothing about itself) still records, on the salon as a whole
+        $this->assertSame($u['general'], $this->spend($acc, 1000, null)->assertCreated()->json('data.department_id'));
+    }
+
     public function test_an_expense_goes_against_the_unit_chosen_and_none_means_the_salon_as_a_whole(): void
     {
         $mary = $this->salon();

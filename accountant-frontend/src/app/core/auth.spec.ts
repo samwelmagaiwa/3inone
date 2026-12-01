@@ -117,6 +117,8 @@ describe('the interceptor', () => {
     let req = ctrl.expectOne(`${environment.apiUrl}/inventory/monthly-report`);
     expect(req.request.headers.get('Authorization')).toBe('Bearer TOKEN');
     expect(req.request.headers.get('X-Service')).toBe('inventory');
+    // the web says it is the web: the server then holds it to what its forms require (a salon expense names its unit)
+    expect(req.request.headers.get('X-Client')).toBe('web');
     req.flush({});
 
     auth.switchService('salon');
