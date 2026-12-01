@@ -32,6 +32,8 @@ export interface Product {
   /** Account ids of the staff who may do this service; empty = anyone. */
   staff_ids: string[];
   price_options: PriceOption[];
+  /** Salon: the unit (hair, nails, spa ...) it belongs to; null = the salon as a whole. */
+  department_id: number | null;
 }
 
 export interface ProductFilters {
@@ -75,6 +77,7 @@ export interface ProductBody {
   package_valid_days: number | null;
   staff_ids: string[];
   price_options: PriceOption[];
+  department_id?: number | null;
 }
 
 /** A category or a brand: the same two fields, the same screens. */

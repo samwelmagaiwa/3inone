@@ -36,6 +36,7 @@ class InvProduct {
     this.isService = false,
     this.durationMinutes,
     this.rebookAfterWeeks,
+    this.departmentId,
     this.commissionPercent,
     this.commissionFixed,
     this.packageSessions,
@@ -86,6 +87,9 @@ class InvProduct {
 
   /// After how many weeks the client is reminded to come back for this service (null = the salon's own number).
   int? rebookAfterWeeks;
+
+  /// Salon: the unit (hair, nails, spa ...) it belongs to; null = the salon as a whole.
+  int? departmentId;
 
   /// Salon: the percent of a service's price the stylist who did it earns (null = none).
   double? commissionPercent;

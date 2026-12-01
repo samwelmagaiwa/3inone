@@ -1,4 +1,5 @@
 import 'package:boda_mapato/modules/inventory/models/inv_product.dart';
+import 'package:boda_mapato/modules/inventory/models/salon_models.dart';
 import 'package:boda_mapato/modules/inventory/providers/depot_provider.dart';
 import 'package:boda_mapato/modules/inventory/providers/inventory_provider.dart';
 import 'package:boda_mapato/modules/inventory/screens/products/add_edit_product_screen.dart';
@@ -103,6 +104,11 @@ Future<void> _open(WidgetTester t, {InvProduct? product, bool salon = true, bool
   await LocalizationService.instance.changeLanguage(sw ? 'sw' : 'en');
   addTearDown(() => LocalizationService.instance.changeLanguage('en'));
   _api = _FakeApi();
+  // the salon's units, as the server lists them (spa switched off)
+  AddEditProductScreen.unitsReader = () async => const <SalonDepartment>[
+        SalonDepartment(id: 11, code: 'hair'), SalonDepartment(id: 12, code: 'nails'), SalonDepartment(id: 15, code: 'spa', active: false),
+        SalonDepartment(id: 16, code: 'general'), SalonDepartment(id: 20, name: 'Massage'),
+      ];
   t.view.physicalSize = const Size(800, 6000);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
@@ -170,6 +176,45 @@ Future<void> _goodsOn(WidgetTester t) async {
 }
 
 void main() {
+  group('the unit (kitengo)', () {
+    testWidgets('a new service goes to the unit chosen; none chosen is the salon as a whole', (t) async {
+      await _open(t);
+      await t.enterText(_hint('e.g. Braids (long)'), 'Braids');
+      await _serviceOn(t);
+      await t.enterText(_hint('e.g. 15,000'), '40000');
+      await t.ensureVisible(_key('product_department'));
+      await t.tap(_key('product_department'));
+      await t.pumpAndSettle();
+      // the salon as a whole is the "none" choice; a switched-off unit is not offered; one the owner added is
+      expect(find.text('Spa'), findsNothing);
+      expect(find.text('Massage'), findsWidgets);
+      await t.tap(find.text('Hair').last);
+      await t.pumpAndSettle();
+      await _save(t);
+      expect(_api.posts.firstWhere(((String, Map<String, dynamic>) p) => p.$1 == '/inventory/products').$2['department_id'], 11);
+    });
+
+    testWidgets('left on the salon as a whole, the general unit is sent', (t) async {
+      await _open(t);
+      await t.enterText(_hint('e.g. Braids (long)'), 'Wash');
+      await _serviceOn(t);
+      await t.enterText(_hint('e.g. 15,000'), '5000');
+      await _save(t);
+      expect(_api.posts.firstWhere(((String, Map<String, dynamic>) p) => p.$1 == '/inventory/products').$2['department_id'], 16);
+    });
+
+    testWidgets('editing keeps the unit it has', (t) async {
+      await _open(t, product: _braids()..departmentId = 12);
+      await _save(t);
+      expect(_api.puts.single.$2['department_id'], 12);
+    });
+
+    testWidgets('a business that is not a salon is never asked about a unit', (t) async {
+      await _open(t, salon: false);
+      expect(_key('product_department'), findsNothing);
+    });
+  });
+
   group('the switch', () {
     testWidgets('a business that is not a salon is never asked about services', (t) async {
       await _open(t, salon: false);

@@ -7,7 +7,7 @@ import { gCan, groupHasMember, groupRights } from './groups/groups-rights';
  * The server enforces the same rights; this keeps the screens honest.
  */
 export interface NavItem {
-  key: 'dashboard' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'sms_usage' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
+  key: 'dashboard' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'sms_usage' | 'departments' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
   path: string;
   labelKey: string;
   hintKey: string;
@@ -112,6 +112,17 @@ export const NAV: NavItem[] = [
     icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
     // Only the business owner registers people (the server refuses anyone else), in a salon, shop or depot.
     allowed: (a) => a.isBusinessAdmin() && a.sells(),
+  },
+  {
+    key: 'departments',
+    path: '/departments',
+    labelKey: 'nav.departments',
+    hintKey: 'nav.departments.hint',
+    group: 'money',
+    icon: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10',
+    // The salon's units: what each brought in, spent and earned (the reports right), the units themselves (settings) and putting the
+    // services in them (products). The server checks each again.
+    allowed: (a) => a.service() === 'salon' && a.canAny('inv_view_reports', 'inv_manage_settings', 'inv_manage_products'),
   },
   {
     key: 'sms_usage',

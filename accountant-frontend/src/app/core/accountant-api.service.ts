@@ -35,6 +35,8 @@ export interface ExpenseBody {
   is_personal: boolean;
   supplier?: string | null;
   payment_method?: string | null;
+  /** Salon: the unit (hair, nails, spa ...) the money went to. */
+  department_id?: number | null;
 }
 
 @Injectable({ providedIn: 'root' })

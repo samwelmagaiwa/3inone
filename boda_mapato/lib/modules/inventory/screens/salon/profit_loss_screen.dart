@@ -33,6 +33,8 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
 
   SalonPeriod _period = SalonPeriod.thisMonth;
   ProfitLoss? _data;
+  /// What each unit (hair, nails, spa ...) brought in, spent and earned in the same period (null when it could not be read).
+  SalonDepartmentReport? _units;
   String? _error;
   bool _loading = true;
 
@@ -69,6 +71,7 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
       _loading = true;
       _error = null;
     });
+    _loadUnits(from, to, asked);
     try {
       final ProfitLoss d = await _api.profitLoss(from, to);
       if (!mounted || asked != _period) return;
@@ -83,6 +86,65 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
         _loading = false;
       });
     }
+  }
+
+  /// The units' figures: a part of the page of its own, so the page still shows when they cannot be read.
+  Future<void> _loadUnits(final DateTime from, final DateTime to, final SalonPeriod asked) async {
+    try {
+      final SalonDepartmentReport r = await _api.departmentReport(from, to);
+      if (mounted && asked == _period) setState(() => _units = r);
+    } on Exception {
+      if (mounted && asked == _period) setState(() => _units = null);
+    }
+  }
+
+  /// One table, with lines between every cell: each unit, what it brought in, spent and (with the profit right) earned, and the total.
+  Widget _unitsTable(final SalonDepartmentReport r, final bool sw) {
+    final bool hidden = r.profitHidden;
+    TextStyle head() => ThemeConstants.captionStyle.copyWith(fontWeight: FontWeight.w800, color: Colors.white);
+    Widget cell(final String text, {final TextStyle? style, final bool right = false, final String? key}) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 7.h),
+          child: Text(text, key: key == null ? null : ValueKey<String>(key), textAlign: right ? TextAlign.right : TextAlign.left, style: style ?? ThemeConstants.captionStyle.copyWith(color: Colors.white)),
+        );
+    Color tone(final double? v) => (v ?? 0) < 0 ? ThemeConstants.errorText : ((v ?? 0) > 0 ? ThemeConstants.successGreen : Colors.white70);
+
+    TableRow row(final String name, final SalonDepartmentFigures f, {final bool total = false, final String? key}) {
+      final TextStyle base = ThemeConstants.captionStyle.copyWith(color: Colors.white, fontWeight: total ? FontWeight.w800 : FontWeight.w600);
+      return TableRow(children: <Widget>[
+        cell(name, style: base),
+        cell(tsh(f.revenue), style: base, right: true),
+        cell(tsh(f.expenses), style: base, right: true),
+        if (!hidden) cell(tsh(f.profit ?? 0), style: base.copyWith(color: tone(f.profit), fontWeight: FontWeight.w800), right: true, key: key),
+      ]);
+    }
+
+    return Column(
+      key: const ValueKey<String>('pl_units'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(sw ? 'Faida kwa kitengo' : 'Profit by unit', style: ThemeConstants.bodyStyle.copyWith(fontWeight: FontWeight.w800)),
+        SizedBox(height: 6.h),
+        Table(
+          border: TableBorder.all(color: Colors.white24, borderRadius: BorderRadius.circular(8)),
+          columnWidths: const <int, TableColumnWidth>{0: FlexColumnWidth(1.4)},
+          children: <TableRow>[
+            TableRow(decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.08)), children: <Widget>[
+              cell(sw ? 'Kitengo' : 'Unit', style: head()),
+              cell(sw ? 'Mapato' : 'Income', style: head(), right: true),
+              cell(sw ? 'Matumizi' : 'Expenses', style: head(), right: true),
+              if (!hidden) cell(sw ? 'Faida' : 'Profit', style: head(), right: true),
+            ]),
+            for (final SalonDepartmentFigures f in r.rows) row(salonDepartmentLabel(sw: sw, code: f.code, name: f.name), f, key: 'pl_unit_${f.code ?? f.id}'),
+            row(sw ? 'Jumla' : 'Total', r.totals, total: true, key: 'pl_unit_total'),
+          ],
+        ),
+        SizedBox(height: 4.h),
+        Text(
+          sw ? 'Kisicho na kitengo, mishahara na amana zilizobaki ni za Salon (jumla).' : 'Anything without a unit, the salaries and kept deposits count in Salon (general).',
+          style: ThemeConstants.captionStyle.copyWith(fontSize: 11.sp, color: Colors.white60),
+        ),
+      ],
+    );
   }
 
   @override
@@ -134,6 +196,10 @@ class _ProfitLossScreenState extends State<ProfitLossScreen> {
           if (!hidden) Expanded(child: InvStatTile(label: profit ? (sw ? 'Faida' : 'Profit') : (sw ? 'Hasara' : 'Loss'), value: tsh(d.netProfit), icon: profit ? Icons.trending_up : Icons.trending_down, accent: profit ? ThemeConstants.successGreen : ThemeConstants.errorRed)),
         ],
       ),
+      if (_units != null && _units!.rows.isNotEmpty) ...<Widget>[
+        SizedBox(height: 12.h),
+        _unitsTable(_units!, sw),
+      ],
       SizedBox(height: 12.h),
       if (!hidden) ...<Widget>[
       _card(<Widget>[

@@ -301,6 +301,127 @@ final class SalonFinance
     }
 
     /** @return array{total: float, by_category: array<int, array{category: string, total: int|float, count: int}>} */
+    /**
+     * What each unit (vitengo: hair, nails, lashes, makeup, spa, the salon as a whole, and any the owner added) brought in, cost and
+     * earned between two days. A sale line belongs to the unit of its service or product, an expense to the unit it was recorded
+     * against; anything without one is the salon's as a whole. The salaries and the deposits the salon kept belong to no single
+     * unit, so they are the whole salon's too. The units together therefore come to exactly the profit and loss report's net profit.
+     *
+     * @return array<string, mixed>
+     */
+    public static function byDepartment(Carbon $from, Carbon $to, ?int $branch = null): array
+    {
+        $f = $from->toDateString();
+        $t = $to->toDateString();
+        $b = $branch !== null && Schema::hasColumn('inventory_sales', 'branch_id');
+        $onSales = fn ($q, string $col = 's.branch_id') => $b ? $q->where($col, $branch) : $q;
+        $general = SalonDepartments::generalId();
+        $unit = fn ($id) => $id === null ? $general : (int) $id;
+
+        $rows = [];
+        foreach (SalonDepartments::all() as $d) {
+            $rows[(int) $d->id] = SalonDepartments::present($d) + ['revenue' => 0.0, 'goods_cost' => 0.0, 'materials_cost' => 0.0, 'commissions' => 0.0, 'expenses' => 0.0, 'salaries' => 0.0, 'other_income' => 0.0, 'sales_lines' => 0, 'expense_count' => 0];
+        }
+        $add = function (?int $id, string $key, float $v) use (&$rows, $general) {
+            $id = $id !== null && isset($rows[$id]) ? $id : $general;
+            if ($id !== null && isset($rows[$id])) {
+                $rows[$id][$key] += $v;
+            }
+        };
+
+        // what was sold: each line by the unit of its service or product (now: putting a service in a unit sorts its past sales too)
+        $hasCommission = Schema::hasColumn('inventory_sale_items', 'commission_amount');
+        $lines = $onSales(DB::table('inventory_sale_items as si')
+            ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
+            ->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
+            ->whereNull('s.cancelled_at')
+            ->whereDate('s.created_at', '>=', $f)
+            ->whereDate('s.created_at', '<=', $t))
+            ->groupBy('p.department_id')
+            ->selectRaw('p.department_id as dep, COUNT(*) as n, COALESCE(SUM(' . self::NET . '), 0) as net, '
+                . 'COALESCE(SUM(CASE WHEN si.is_service = 0 THEN si.unit_cost_snapshot * si.quantity ELSE 0 END), 0) as cost, '
+                . ($hasCommission ? 'COALESCE(SUM(si.commission_amount), 0)' : '0') . ' as commission')
+            ->get();
+        foreach ($lines as $l) {
+            $id = $unit($l->dep);
+            $add($id, 'revenue', (float) $l->net);
+            $add($id, 'goods_cost', (float) $l->cost);
+            $add($id, 'commissions', (float) $l->commission);
+            $add($id, 'sales_lines', (float) $l->n);
+        }
+
+        // the goods the services used up, by the unit of the service they were used for
+        if (Schema::hasTable('inventory_service_usage')) {
+            $used = $onSales(DB::table('inventory_service_usage as u')
+                ->join('inventory_sales as s', 's.id', '=', 'u.sale_id')
+                ->leftJoin('inventory_sale_items as si', 'si.id', '=', 'u.sale_item_id')
+                ->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
+                ->whereNull('s.cancelled_at')
+                ->whereDate('s.created_at', '>=', $f)
+                ->whereDate('s.created_at', '<=', $t))
+                ->groupBy('p.department_id')
+                ->selectRaw('p.department_id as dep, COALESCE(SUM(u.quantity * u.unit_cost), 0) as cost')
+                ->get();
+            foreach ($used as $u) {
+                $add($unit($u->dep), 'materials_cost', (float) $u->cost);
+            }
+        }
+
+        // what was spent: the same expenses as the profit and loss report (approved only), by the unit they were recorded against
+        $spent = DB::table('inventory_expenses')->whereBetween('expense_date', [$f, $t])
+            ->when($b && Schema::hasColumn('inventory_expenses', 'branch_id'), fn ($q) => $q->where('branch_id', $branch))
+            ->when(Schema::hasColumn('inventory_expenses', 'status'), fn ($q) => $q->where('status', 'approved'))
+            ->groupBy('department_id')
+            ->selectRaw('department_id as dep, COALESCE(SUM(amount), 0) as total, COUNT(*) as n')
+            ->get();
+        foreach ($spent as $e) {
+            $add($unit($e->dep), 'expenses', (float) $e->total);
+            $add($unit($e->dep), 'expense_count', (float) $e->n);
+        }
+
+        // salaries and the deposits kept: the salon's as a whole
+        $whole = self::summary($from, $to, $branch);
+        $add($general, 'salaries', (float) $whole['salaries']);
+        $add($general, 'other_income', (float) $whole['other_income']);
+
+        $out = [];
+        foreach ($rows as $r) {
+            $cost = $r['goods_cost'] + $r['materials_cost'];
+            $profit = $r['revenue'] - $cost - $r['commissions'] - $r['expenses'] - $r['salaries'] + $r['other_income'];
+            $nothing = $r['revenue'] == 0.0 && $cost == 0.0 && $r['expenses'] == 0.0 && $r['salaries'] == 0.0 && $r['other_income'] == 0.0;
+            // a switched-off unit with nothing in the period is left out; one with figures stays so the totals add up
+            if (!$r['active'] && $nothing) {
+                continue;
+            }
+            $out[] = [
+                'id' => $r['id'], 'code' => $r['code'], 'name' => $r['name'], 'label' => $r['label'], 'active' => $r['active'], 'built_in' => $r['built_in'],
+                'revenue' => self::money($r['revenue']),
+                'cost' => self::money($cost),
+                'commissions' => self::money($r['commissions']),
+                'expenses' => self::money($r['expenses']),
+                'salaries' => self::money($r['salaries']),
+                'other_income' => self::money($r['other_income']),
+                'profit' => self::money($profit),
+                'sales_lines' => (int) $r['sales_lines'],
+                'expense_count' => (int) $r['expense_count'],
+            ];
+        }
+
+        $sum = fn (string $k) => self::money(array_sum(array_column($out, $k)));
+
+        return [
+            'from' => $f,
+            'to' => $t,
+            'departments' => $out,
+            'totals' => [
+                'revenue' => $sum('revenue'), 'cost' => $sum('cost'), 'commissions' => $sum('commissions'), 'expenses' => $sum('expenses'),
+                'salaries' => $sum('salaries'), 'other_income' => $sum('other_income'), 'profit' => $sum('profit'),
+            ],
+            // the same figure as the profit and loss report: the units add up to it
+            'net_profit' => $whole['net_profit'],
+        ];
+    }
+
     private static function expensesBetween(string $from, string $to, ?int $branch = null): array
     {
         $q = DB::table('inventory_expenses')->whereBetween('expense_date', [$from, $to])

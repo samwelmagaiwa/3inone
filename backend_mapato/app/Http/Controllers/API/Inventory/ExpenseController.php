@@ -46,6 +46,16 @@ class ExpenseController extends Controller
         return in_array($role, ['admin', 'super_admin', 'manager', 'accountant'], true) || (bool) $user->full_access;
     }
 
+    /** The unit an expense goes against: only in a salon; none chosen = the salon as a whole. */
+    private function departmentFor(mixed $given): ?int
+    {
+        if (\App\Support\Tenancy\TenantContext::service() !== 'salon' || !\App\Support\Salon\SalonDepartments::available()) {
+            return null;
+        }
+
+        return $given !== null && $given !== '' ? (int) $given : \App\Support\Salon\SalonDepartments::generalId();
+    }
+
     /** An expense as the app reads it: the receipt photo is a short-lived signed link, never the stored path. */
     private function present(object $row): object
     {
@@ -121,7 +131,10 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             'supplier'     => 'nullable|string|max:120',
             'payment_method' => ['nullable', \Illuminate\Validation\Rule::in(\App\Support\PaymentChannels::all())],
             'is_personal'  => 'sometimes|boolean',
+            // The salon's unit (hair, nails, spa ...): the app makes the accountant choose one; an old app that sends none puts it on the salon as a whole.
+            'department_id' => 'sometimes|nullable|integer|exists:inventory_departments,id,active,1',
         ]);
+        $department = $this->departmentFor($data['department_id'] ?? null);
         // Family and drawings are personal whatever the switch says; anything else is the business's unless marked personal.
         $personal = in_array($data['category'], self::PERSONAL_CATEGORIES, true) || (bool) ($data['is_personal'] ?? false);
 
@@ -129,7 +142,7 @@ responses: [new OA\Response(response: 200, description: 'Success')],
         // In a salon, what the owner or a manager spends is approved at once; what anyone else records waits for them.
         $status = \App\Support\Tenancy\TenantContext::service() === 'salon' && !$this->canApprove($request) ? 'pending' : 'approved';
 
-        $id = DB::table('inventory_expenses')->insertGetId((\Illuminate\Support\Facades\Schema::hasColumn('inventory_expenses', 'is_personal') ? ['is_personal' => $personal] : []) + (\Illuminate\Support\Facades\Schema::hasColumn('inventory_expenses', 'branch_id') ? ['branch_id' => \App\Support\Salon\SalonBranch::forNew($request)] : []) + [
+        $id = DB::table('inventory_expenses')->insertGetId(($department !== null ? ['department_id' => $department] : []) + (\Illuminate\Support\Facades\Schema::hasColumn('inventory_expenses', 'is_personal') ? ['is_personal' => $personal] : []) + (\Illuminate\Support\Facades\Schema::hasColumn('inventory_expenses', 'branch_id') ? ['branch_id' => \App\Support\Salon\SalonBranch::forNew($request)] : []) + [
             'category'     => $data['category'],
             'description'  => $data['description'],
             'amount'       => $data['amount'],
@@ -207,7 +220,15 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             'supplier'     => 'sometimes|nullable|string|max:120',
             'payment_method' => ['sometimes', 'nullable', \Illuminate\Validation\Rule::in(\App\Support\PaymentChannels::all())],
             'is_personal'  => 'sometimes|boolean',
+            'department_id' => 'sometimes|nullable|integer|exists:inventory_departments,id,active,1',
         ]);
+        if (array_key_exists('department_id', $data)) {
+            $department = $this->departmentFor($data['department_id']);
+            unset($data['department_id']);
+            if ($department !== null) {
+                $data['department_id'] = $department;
+            }
+        }
         if (isset($data['category']) && in_array($data['category'], self::PERSONAL_CATEGORIES, true)) {
             $data['is_personal'] = true;
         }

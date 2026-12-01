@@ -780,10 +780,13 @@ class InventoryProvider extends ChangeNotifier {
     int? packageValidDays,
     List<String>? staffIds,
     List<PriceOption>? priceOptions,
+    int? departmentId,
   }) async {
     _lastError = null;
     try {
       await _api.post('/inventory/products', {
+        // Salon: the unit it belongs to (hair, nails, spa ...).
+        if (departmentId != null) 'department_id': departmentId,
         'name': name,
         'description': description,
         'sku': sku,
@@ -905,10 +908,13 @@ class InventoryProvider extends ChangeNotifier {
     int? packageValidDays,
     List<String>? staffIds,
     List<PriceOption>? priceOptions,
+    int? departmentId,
   }) async {
     _lastError = null;
     try {
       await _api.put('/inventory/products/$id', {
+        // Salon: the unit it belongs to (hair, nails, spa ...); nothing given leaves it as it is.
+        if (departmentId != null) 'department_id': departmentId,
         'name': name,
         'description': description,
         'category': category,
@@ -2491,6 +2497,7 @@ InvProduct _fromProductJson(Map<String, dynamic> j) => InvProduct(
       isService: j['is_service'] == true || j['is_service'] == 1 || j['is_service'] == '1',
       durationMinutes: j['duration_minutes'] == null ? null : int.tryParse(j['duration_minutes'].toString()),
       rebookAfterWeeks: j['rebook_after_weeks'] == null ? null : int.tryParse(j['rebook_after_weeks'].toString()),
+      departmentId: j['department_id'] == null ? null : int.tryParse(j['department_id'].toString()),
       commissionPercent: j['commission_percent'] == null ? null : double.tryParse(j['commission_percent'].toString()),
       commissionFixed: j['commission_fixed'] == null ? null : double.tryParse(j['commission_fixed'].toString()),
       packageSessions: j['package_sessions'] == null ? null : int.tryParse(j['package_sessions'].toString()),

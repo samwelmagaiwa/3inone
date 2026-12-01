@@ -40,6 +40,12 @@
               <button type="button" role="tab" class="pill-tab slim-tab" [class.is-active]="period() === p" [attr.aria-selected]="period() === p" (click)="setPeriod(p)" [attr.data-testid]="'period-' + p">{{ i18n.t('period.' + p) }}</button>
             }
           </div>
+          @if (hasUnits()) {
+            <select class="filter-select" name="expUnitFilter" [ngModel]="unitFilter()" (ngModelChange)="unitFilter.set($event); page.set(1)" [attr.aria-label]="i18n.t('exp.col.unit')" data-testid="exp-unit-filter">
+              <option value="">{{ i18n.t('exp.unit.all') }}</option>
+              @for (d of deps.list(); track d.id) { <option [value]="'' + d.id">{{ deps.label(d) }}</option> }
+            </select>
+          }
           <app-export-menu [build]="sheet" />
           @if (canAdd()) { <button type="button" class="bar-cta" (click)="openAdd()" data-testid="exp-add">+ {{ i18n.t('exp.add') }}</button> }
         </div>
@@ -56,6 +62,7 @@
                 <th><button type="button" class="grid-sort" [class.is-sorted]="sort()?.key === 'what'" (click)="sortBy('what')" [attr.title]="i18n.t('table.sort', i18n.t('exp.col.what'))">{{ i18n.t('exp.col.what') }} <span class="arrow">{{ arrow(sort(), 'what') }}</span></button></th>
                 <th><button type="button" class="grid-sort" [class.is-sorted]="sort()?.key === 'by'" (click)="sortBy('by')" [attr.title]="i18n.t('table.sort', i18n.t('exp.col.by'))">{{ i18n.t('exp.col.by') }} <span class="arrow">{{ arrow(sort(), 'by') }}</span></button></th>
                 <th><button type="button" class="grid-sort" [class.is-sorted]="sort()?.key === 'category'" (click)="sortBy('category')" [attr.title]="i18n.t('table.sort', i18n.t('exp.col.category'))">{{ i18n.t('exp.col.category') }} <span class="arrow">{{ arrow(sort(), 'category') }}</span></button></th>
+                @if (hasUnits()) { <th><button type="button" class="grid-sort" [class.is-sorted]="sort()?.key === 'unit'" (click)="sortBy('unit')" [attr.title]="i18n.t('table.sort', i18n.t('exp.col.unit'))">{{ i18n.t('exp.col.unit') }} <span class="arrow">{{ arrow(sort(), 'unit') }}</span></button></th> }
                 <th class="text-right"><button type="button" class="grid-sort" [class.is-sorted]="sort()?.key === 'amount'" (click)="sortBy('amount')" [attr.title]="i18n.t('table.sort', i18n.t('exp.col.amount'))">{{ i18n.t('exp.col.amount') }} <span class="arrow">{{ arrow(sort(), 'amount') }}</span></button></th>
                 <th class="text-right"><button type="button" class="grid-sort" [class.is-sorted]="sort()?.key === 'share'" (click)="sortBy('share')" [attr.title]="i18n.t('exp.share.hint')">{{ i18n.t('exp.col.share') }} <span class="arrow">{{ arrow(sort(), 'share') }}</span></button></th>
                 <th><button type="button" class="grid-sort" [class.is-sorted]="sort()?.key === 'status'" (click)="sortBy('status')" [attr.title]="i18n.t('table.sort', i18n.t('exp.col.status'))">{{ i18n.t('exp.col.status') }} <span class="arrow">{{ arrow(sort(), 'status') }}</span></button></th>
@@ -73,6 +80,7 @@
                     <span class="font-bold text-slate-700">{{ categoryName(e.category) }}</span>
                     @if (isPersonal(e)) { <span class="pill-inactive ml-2">{{ i18n.t('exp.personal.tag') }}</span> }
                   </td>
+                  @if (hasUnits()) { <td class="font-bold text-slate-700" [attr.data-testid]="'exp-unit-' + e.id">{{ unitName(e) }}</td> }
                   <td class="text-right font-black">{{ tsh(e.amount) }}</td>
                   <td class="text-right share-cell" [attr.data-testid]="'exp-share-' + e.id">
                     @if (share(e); as p) {
@@ -118,6 +126,16 @@
         @for (c of categories(); track c) { <option [value]="c">{{ categoryName(c) }}</option> }
       </select>
     </div>
+    @if (deps.active()) {
+      <div>
+        <label class="modal-label req" for="expUnit">{{ i18n.t('exp.form.unit') }}</label>
+        <select id="expUnit" name="expUnit" class="modal-input" [(ngModel)]="unit" required data-testid="exp-unit">
+          <option value="">{{ i18n.t('exp.form.unit.pick') }}</option>
+          @for (d of deps.list(); track d.id) { <option [value]="'' + d.id">{{ deps.label(d) }}</option> }
+        </select>
+        <p class="text-xs font-semibold text-slate-400 mt-1">{{ i18n.t('exp.form.unit.hint') }}</p>
+      </div>
+    }
     <div>
       <label class="modal-label req" for="expDesc">{{ i18n.t('exp.form.what') }}</label>
       <input id="expDesc" name="expDesc" class="modal-input" [(ngModel)]="description" autocomplete="off" [placeholder]="i18n.t('exp.form.what.example')" data-testid="exp-desc" required>

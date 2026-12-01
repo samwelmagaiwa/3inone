@@ -46,6 +46,7 @@ export function parseProduct(r: Record<string, unknown>): Product {
     package_valid_days: numOrNull(r['package_valid_days']),
     staff_ids: Array.isArray(r['staff_ids']) ? (r['staff_ids'] as unknown[]).map(String) : [],
     price_options: options.map((o) => ({ label: String(o['label'] ?? ''), price: num(o['price']) })),
+    department_id: numOrNull(r['department_id']),
   };
 }
 

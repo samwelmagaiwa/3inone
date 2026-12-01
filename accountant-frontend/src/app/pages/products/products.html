@@ -74,7 +74,7 @@
                   <td class="no-col">{{ (page() - 1) * perPage + i + 1 }}</td>
                   <td class="font-black text-slate-900">{{ p.name }}</td>
                   <td>{{ p.sku || '—' }}</td>
-                  <td>{{ i18n.t(p.is_service ? 'prod.kind.service' : 'prod.kind.good') }}@if (p.is_service && p.duration_minutes) { <span class="text-xs text-slate-400 font-semibold"> · {{ i18n.t('prod.minutes', p.duration_minutes) }}</span> }</td>
+                  <td>{{ i18n.t(p.is_service ? 'prod.kind.service' : 'prod.kind.good') }}@if (p.is_service && p.duration_minutes) { <span class="text-xs text-slate-400 font-semibold"> · {{ i18n.t('prod.minutes', p.duration_minutes) }}</span> }@if (deps.active() && deps.list().length) { <span class="block text-xs text-slate-500 font-bold" [attr.data-testid]="'prod-dep-' + p.id">{{ deps.nameOf(p.department_id) }}</span> }</td>
                   <td>{{ p.category_name ? localized(p.category_name) : '—' }}</td>
                   <td>{{ p.brand_name || '—' }}</td>
                   <td class="text-right font-bold text-slate-700">
@@ -208,6 +208,15 @@
         </select>
       </div>
 
+    @if (deps.active() && deps.list().length) {
+      <div>
+        <label class="modal-label" for="pDepartment">{{ i18n.t('prod.form.unitdep') }}</label>
+        <select id="pDepartment" name="pDepartment" class="modal-input" [(ngModel)]="fUnitDep" data-testid="prod-department">
+          <option value="">{{ i18n.t('prod.form.unitdep.none') }}</option>
+          @for (d of deps.list(); track d.id) { @if (d.code !== 'general') { <option [value]="'' + d.id">{{ deps.label(d) }}</option> } }
+        </select>
+      </div>
+    }
     <div class="contents">
       <div>
         <label class="modal-label" for="pCategory">{{ i18n.t('prod.form.category') }}</label>

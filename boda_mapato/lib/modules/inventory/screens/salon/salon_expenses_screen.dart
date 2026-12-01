@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -43,6 +44,8 @@ class _SalonExpensesScreenState extends State<SalonExpensesScreen> {
 
   SalonPeriod _range = SalonPeriod.thisMonth;
   List<SalonExpense> _items = <SalonExpense>[];
+  /// The salon's units, to name each expense's and to choose one in the form (null until read).
+  List<SalonDepartment>? _units;
   String? _error;
   bool _loading = true;
   bool _busy = false;
@@ -80,6 +83,7 @@ class _SalonExpensesScreenState extends State<SalonExpensesScreen> {
       _loading = true;
       _error = null;
     });
+    if (_units == null) unawaited(_loadUnits());
     try {
       final List<SalonExpense> rows = await _api.expenses(from, to);
       if (!mounted || asked != _range) return;
@@ -96,12 +100,27 @@ class _SalonExpensesScreenState extends State<SalonExpensesScreen> {
     }
   }
 
+  Future<void> _loadUnits() async {
+    try {
+      final List<SalonDepartment> units = await _api.departments();
+      if (mounted) setState(() => _units = units);
+    } on Exception {
+      // the form reads them again when it opens
+    }
+  }
+
+  String _unitName(final SalonExpense e, final bool sw) {
+    final List<SalonDepartment> units = _units ?? const <SalonDepartment>[];
+    final SalonDepartment? d = e.departmentId == null ? null : units.where((SalonDepartment u) => u.id == e.departmentId).firstOrNull;
+    return d == null ? salonDepartmentLabel(sw: sw) : d.label(sw: sw);
+  }
+
   Future<void> _openForm({final SalonExpense? expense}) async {
     final bool? saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (BuildContext sheet) => _ExpenseSheet(api: _api, expense: expense, today: _today),
+      builder: (BuildContext sheet) => _ExpenseSheet(api: _api, expense: expense, today: _today, units: _units),
     );
     if (saved == true && mounted) _load();
   }
@@ -199,6 +218,7 @@ class _SalonExpensesScreenState extends State<SalonExpensesScreen> {
         for (final SalonExpense e in _items)
           _ExpenseCard(
             expense: e,
+            unit: _units == null ? null : _unitName(e, sw),
             sw: sw,
             manager: manager,
             onEdit: () => _openForm(expense: e),
@@ -213,9 +233,12 @@ class _SalonExpensesScreenState extends State<SalonExpensesScreen> {
 }
 
 class _ExpenseCard extends StatelessWidget {
-  const _ExpenseCard({required this.expense, required this.sw, required this.manager, required this.onEdit, required this.onApprove, required this.onReject, required this.onReceipt});
+  const _ExpenseCard({required this.expense, required this.sw, required this.manager, required this.onEdit, required this.onApprove, required this.onReject, required this.onReceipt, this.unit});
 
   final SalonExpense expense;
+
+  /// The unit's name (null while the units are not read yet).
+  final String? unit;
   final bool sw;
   final bool manager;
   final VoidCallback onEdit;
@@ -243,6 +266,7 @@ class _ExpenseCard extends StatelessWidget {
           SizedBox(height: 4.h),
           Text(
             <String>[
+              if (unit != null) unit!,
               expenseCategoryLabel(sw: sw, category: e.category),
               dayLabel(e.date),
               if (e.supplier != null) e.supplier!,
@@ -298,9 +322,12 @@ class _ExpenseCard extends StatelessWidget {
 
 /// The form for one expense, in a sheet. Pops `true` when it was saved.
 class _ExpenseSheet extends StatefulWidget {
-  const _ExpenseSheet({required this.api, required this.today, this.expense});
+  const _ExpenseSheet({required this.api, required this.today, this.expense, this.units});
 
   final SalonApi api;
+
+  /// The units already read by the screen (read here when not).
+  final List<SalonDepartment>? units;
   final SalonExpense? expense;
   final DateTime today;
 
@@ -314,6 +341,10 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
   final TextEditingController _supplier = TextEditingController();
   String _category = 'supplies';
   String? _method;
+  /// The unit chosen: it must be, so every shilling is in a unit's figures.
+  int? _unit;
+  List<SalonDepartment>? _units;
+  bool _unitsFailed = false;
   late DateTime _date = widget.today;
   bool _saving = false;
   String? _error;
@@ -329,6 +360,18 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
       _category = expenseCategories.contains(e.category) ? e.category : 'other';
       _method = e.paymentMethod;
       _date = DateTime(e.date.year, e.date.month, e.date.day);
+      _unit = e.departmentId;
+    }
+    _units = widget.units;
+    if (_units == null) _readUnits();
+  }
+
+  Future<void> _readUnits() async {
+    try {
+      final List<SalonDepartment> units = await widget.api.departments();
+      if (mounted) setState(() => _units = units);
+    } on Exception {
+      if (mounted) setState(() => _unitsFailed = true);
     }
   }
 
@@ -351,6 +394,11 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
       setState(() => _error = sw ? 'Andika kiasi.' : 'Write the amount.');
       return;
     }
+    if (_unit == null) {
+      setState(() => _error = sw ? 'Chagua kitengo cha matumizi haya.' : 'Choose the unit this expense belongs to.');
+      if (_unitsFailed) _readUnits();
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -364,6 +412,7 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
         date: _date,
         supplier: _supplier.text.trim(),
         paymentMethod: _method,
+        departmentId: _unit,
       );
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -383,6 +432,28 @@ class _ExpenseSheetState extends State<_ExpenseSheet> {
     return InvSheetShell(
       title: widget.expense == null ? (sw ? 'Andika matumizi' : 'Record an expense') : (sw ? 'Hariri matumizi' : 'Edit expense'),
       children: <Widget>[
+        Text(sw ? 'Kitengo *' : 'Unit *', style: ThemeConstants.captionStyle),
+        SizedBox(height: 4.h),
+        if (_units == null)
+          Text(_unitsFailed ? (sw ? 'Vitengo havikusomeka.' : 'The units could not be read.') : (sw ? 'Inapakia vitengo…' : 'Loading the units…'), style: ThemeConstants.captionStyle)
+        else
+          Wrap(
+            spacing: 8.w,
+            runSpacing: 4.h,
+            children: <Widget>[
+              for (final SalonDepartment d in _units!)
+                if (d.active || d.id == _unit)
+                  ChoiceChip(
+                    key: ValueKey<String>('expense_unit_${d.code ?? d.id}'),
+                    label: Text(d.label(sw: sw)),
+                    selected: _unit == d.id,
+                    onSelected: (_) => setState(() => _unit = d.id),
+                  ),
+            ],
+          ),
+        SizedBox(height: 10.h),
+        Text(sw ? 'Aina ya matumizi' : 'Kind of expense', style: ThemeConstants.captionStyle),
+        SizedBox(height: 4.h),
         Wrap(
           spacing: 8.w,
           runSpacing: 4.h,

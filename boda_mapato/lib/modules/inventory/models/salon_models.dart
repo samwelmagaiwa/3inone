@@ -671,6 +671,7 @@ class SalonExpense {
     this.paymentMethod,
     this.receiptUrl,
     this.createdByName,
+    this.departmentId,
   });
 
   factory SalonExpense.fromJson(final Map<String, dynamic> j) => SalonExpense(
@@ -684,6 +685,7 @@ class SalonExpense {
         paymentMethod: j['payment_method'] == null || _text(j['payment_method']).isEmpty ? null : _text(j['payment_method']),
         receiptUrl: j['receipt_url'] == null || _text(j['receipt_url']).isEmpty ? null : _text(j['receipt_url']),
         createdByName: j['created_by_name'] == null ? null : _text(j['created_by_name']),
+        departmentId: j['department_id'] == null ? null : _int(j['department_id']),
       );
 
   final int id;
@@ -699,7 +701,87 @@ class SalonExpense {
   final String? receiptUrl;
   final String? createdByName;
 
+  /// The salon's unit (hair, nails, spa ...) the money went to; null = the salon as a whole.
+  final int? departmentId;
+
   bool get isPending => status == 'pending';
+}
+
+/// One of the salon's units (vitengo): a built-in one (hair, nails, lashes, makeup, spa, general) or one the owner added.
+class SalonDepartment {
+  const SalonDepartment({required this.id, this.code, this.name, this.active = true});
+
+  factory SalonDepartment.fromJson(final Map<String, dynamic> j) => SalonDepartment(
+        id: _int(j['id']),
+        code: j['code'] == null || _text(j['code']).isEmpty ? null : _text(j['code']),
+        name: j['name'] == null || _text(j['name']).isEmpty ? null : _text(j['name']),
+        active: j['active'] != false && j['active'] != 0,
+      );
+
+  final int id;
+  final String? code;
+  final String? name;
+  final bool active;
+
+  bool get isGeneral => code == 'general';
+
+  String label({required final bool sw}) => salonDepartmentLabel(sw: sw, code: code, name: name);
+}
+
+/// A unit's name in the language on screen (none = the salon as a whole).
+String salonDepartmentLabel({required final bool sw, final String? code, final String? name}) => switch (code) {
+      'hair' => sw ? 'Nywele' : 'Hair',
+      'nails' => sw ? 'Kucha' : 'Nails',
+      'lashes' => sw ? 'Kope' : 'Lashes',
+      'makeup' => 'Makeup',
+      'spa' => 'Spa',
+      'general' => sw ? 'Salon (jumla)' : 'Salon (general)',
+      _ => (name == null || name.isEmpty) ? (sw ? 'Salon (jumla)' : 'Salon (general)') : name,
+    };
+
+/// One unit's figures for a period. Without the profit right the costs and the profit are not sent (null).
+class SalonDepartmentFigures {
+  const SalonDepartmentFigures({required this.id, this.code, this.name, this.revenue = 0, this.cost, this.commissions, this.expenses = 0, this.salaries, this.profit});
+
+  factory SalonDepartmentFigures.fromJson(final Map<String, dynamic> j) => SalonDepartmentFigures(
+        id: _int(j['id']),
+        code: j['code'] == null ? null : _text(j['code']),
+        name: j['name'] == null ? null : _text(j['name']),
+        revenue: _num(j['revenue']),
+        cost: j['cost'] == null ? null : _num(j['cost']),
+        commissions: j['commissions'] == null ? null : _num(j['commissions']),
+        expenses: _num(j['expenses']),
+        salaries: j['salaries'] == null ? null : _num(j['salaries']),
+        profit: j['profit'] == null ? null : _num(j['profit']),
+      );
+
+  final int id;
+  final String? code;
+  final String? name;
+  final double revenue;
+  final double? cost;
+  final double? commissions;
+  final double expenses;
+  final double? salaries;
+  final double? profit;
+}
+
+class SalonDepartmentReport {
+  const SalonDepartmentReport({this.rows = const <SalonDepartmentFigures>[], this.totals = const SalonDepartmentFigures(id: 0), this.profitHidden = false});
+
+  factory SalonDepartmentReport.fromJson(final Map<String, dynamic> j) => SalonDepartmentReport(
+        rows: <SalonDepartmentFigures>[
+          if (j['departments'] is List)
+            for (final dynamic r in j['departments'] as List)
+              if (r is Map) SalonDepartmentFigures.fromJson(Map<String, dynamic>.from(r)),
+        ],
+        totals: j['totals'] is Map ? SalonDepartmentFigures.fromJson(<String, dynamic>{'id': 0, ...Map<String, dynamic>.from(j['totals'] as Map)}) : const SalonDepartmentFigures(id: 0),
+        profitHidden: j['profit_hidden'] == true,
+      );
+
+  final List<SalonDepartmentFigures> rows;
+  final SalonDepartmentFigures totals;
+  final bool profitHidden;
 }
 
 // ------------------------------------------------------------------ profit and loss

@@ -733,6 +733,22 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::put('inventory/monthly-target',                   [BusinessMoneyController::class, 'setTarget']);
     });
 
+    // ── Salon units (vitengo: hair, nails, lashes, makeup, spa, the salon as a whole ...): each expense and each service / product
+    // belongs to one, so the owner sees what each unit brought in, spent and earned. The list is for whoever records either.
+    Route::middleware('inv_perm:inv_view_expenses,inv_manage_expenses,inv_view_products,inv_manage_products')->group(function () {
+        Route::get('inventory/salon/departments', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'index']);
+    });
+    Route::middleware('inv_perm:inv_manage_settings')->group(function () {
+        Route::post('inventory/salon/departments', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'store']);
+        Route::put('inventory/salon/departments/{id}', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'update'])->whereNumber('id');
+    });
+    Route::middleware('inv_perm:inv_manage_products')->group(function () {
+        Route::post('inventory/salon/departments/{id}/assign', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'assign'])->whereNumber('id');
+    });
+    Route::middleware('inv_perm:inv_view_reports')->group(function () {
+        Route::get('inventory/salon/departments/report', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'report'])->middleware('salon_module:inv_salon_money');
+    });
+
     // ── Salon: stylists, client history, "come back" reminders (see SalonController). It runs on the sales
     // engine, so these use the same permissions: whoever may sell may look a client up and note them down.
     Route::middleware('inv_perm:inv_manage_products,inv_create_sales,inv_view_credit,inv_salon_appointments')->group(function () {

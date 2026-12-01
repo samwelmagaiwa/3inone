@@ -179,6 +179,7 @@ export interface Expense {
   supplier?: string | null;
   payment_method?: string | null;
   receipt_url?: string | null;
+  department_id?: number | null;
 }
 
 export interface ExpenseSummary {

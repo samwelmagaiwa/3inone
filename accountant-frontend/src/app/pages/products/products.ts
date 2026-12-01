@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '../../core/auth.service';
+import { DepartmentsService } from '../../core/departments.service';
 import { localizedName, offline, parseAmount, serverMessage, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { ProductsApi } from '../../core/products-api.service';
@@ -115,6 +116,9 @@ export class ProductsPage implements OnInit {
   protected fSku = '';
   protected fBarcode = '';
   protected fCategory = '';
+  /** Salon: the unit it belongs to ('' = the salon as a whole). */
+  protected fUnitDep = '';
+  protected readonly deps = inject(DepartmentsService);
   protected fBrand = '';
   protected fUnit = 'pcs';
   protected fCost = '';
@@ -186,6 +190,7 @@ export class ProductsPage implements OnInit {
     void this.loadNamed('categories');
     void this.loadNamed('brands');
     if (this.salon()) void this.loadStaff();
+    if (this.salon()) void this.deps.load().catch(() => undefined);
   }
 
   // ------------------------------------------------------------------ loading
@@ -289,6 +294,7 @@ export class ProductsPage implements OnInit {
     this.fSku = p?.sku ?? '';
     this.fBarcode = p?.barcode ?? '';
     this.fCategory = p?.category_id ? String(p.category_id) : '';
+    this.fUnitDep = p?.department_id ? String(p.department_id) : '';
     this.fBrand = p?.brand_id ? String(p.brand_id) : '';
     this.fUnit = p?.unit ?? 'pcs';
     this.fCost = p ? String(p.cost_price) : '';
@@ -446,6 +452,7 @@ export class ProductsPage implements OnInit {
       package_valid_days: pkgDays,
       staff_ids: this.fIsService ? this.fStaff() : [],
       price_options: options,
+      ...(this.deps.active() ? { department_id: this.fUnitDep ? Number(this.fUnitDep) : null } : {}),
     };
   }
 

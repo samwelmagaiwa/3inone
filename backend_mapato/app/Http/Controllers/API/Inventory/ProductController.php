@@ -97,6 +97,10 @@ class ProductController extends Controller
         if ($status) {
             $query->where('p.status', $status);
         }
+        // Salon: the services and goods of one unit ("none" = those without one yet).
+        if (($dep = $request->query('department_id')) !== null && $dep !== '' && \Illuminate\Support\Facades\Schema::hasColumn('inventory_products', 'department_id')) {
+            $dep === 'none' ? $query->whereNull('p.department_id') : $query->where('p.department_id', (int) $dep);
+        }
         if ($lowStock) {
             $query->whereColumn('p.quantity', '<', 'p.min_stock')->where('p.is_service', false);
         }
@@ -284,6 +288,8 @@ class ProductController extends Controller
             // Salon: a SERVICE has no stock; how long it takes, and after how many weeks the client should be
             // reminded to come back for it (empty = the business's own default).
             'is_service' => 'sometimes|boolean',
+            // Salon: the unit (hair, nails, spa ...) the service or product belongs to, for what each unit earns.
+            'department_id' => 'nullable|integer|exists:inventory_departments,id,active,1',
             'duration_minutes' => 'nullable|integer|min:1|max:1440',
             'rebook_after_weeks' => 'nullable|integer|min:1|max:52',
             // Salon: the share (percent) of a service's price the stylist who did it earns.
@@ -397,6 +403,9 @@ class ProductController extends Controller
                 ]
                 : []),
             'tax_percent' => $p['tax_percent'] ?? null,
+            ...(\Illuminate\Support\Facades\Schema::hasColumn('inventory_products', 'department_id') && \App\Support\Tenancy\TenantContext::service() === 'salon'
+                ? ['department_id' => $p['department_id'] ?? null]
+                : []),
             'variant_label' => $p['variant_label'] ?? null,
             'measure' => $measure,
             'created_by' => $userId,
@@ -548,6 +557,7 @@ class ProductController extends Controller
             'is_service' => (bool) ($source->is_service ?? false),
             'duration_minutes' => $source->duration_minutes ?? null,
             'rebook_after_weeks' => $source->rebook_after_weeks ?? null,
+            'department_id' => $source->department_id ?? null,
             'units' => $this->unitsOf($id),
         ];
 
@@ -710,7 +720,12 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             'price_options' => 'nullable|array|max:10',
             'price_options.*.label' => 'required|string|max:40',
             'price_options.*.price' => 'required|numeric|min:0',
+            // Salon: the unit (hair, nails, spa ...) it belongs to.
+            'department_id' => 'nullable|integer|exists:inventory_departments,id,active,1',
         ]);
+        if (array_key_exists('department_id', $data) && (\App\Support\Tenancy\TenantContext::service() !== 'salon' || !\Illuminate\Support\Facades\Schema::hasColumn('inventory_products', 'department_id'))) {
+            unset($data['department_id']);
+        }
 
         $this->assertPackageTarget($data['package_service_id'] ?? null, $id);
 

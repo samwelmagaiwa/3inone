@@ -15,6 +15,8 @@ import '../../models/inv_capabilities.dart';
 import '../../models/inv_category.dart';
 import '../../models/inv_product.dart';
 import '../../models/inv_product_unit.dart';
+import '../../models/salon_models.dart';
+import '../../services/salon_api.dart';
 import '../../providers/inventory_provider.dart';
 import '../inventory_home.dart';
 import '../salon/service_materials_screen.dart';
@@ -32,6 +34,9 @@ class AddEditProductScreen extends StatefulWidget {
 
   /// Opened from a service's goods list: it is goods being added, so the service switch is off and not shown.
   final bool goodsOnly;
+
+  /// How the salon's units are read (the server; tests replace it).
+  static Future<List<SalonDepartment>> Function() unitsReader = () => SalonApi().departments();
 
   @override
   State<AddEditProductScreen> createState() => _AddEditProductScreenState();
@@ -51,6 +56,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
   // Salon: a SERVICE has no stock; how long it takes, and after how many weeks to remind the client to come back.
   bool _isService = false;
+  /// Salon: the unit (hair, nails, spa ...) it belongs to, and the units to choose from (null until read).
+  int? _departmentId;
+  List<SalonDepartment>? _units;
   final TextEditingController _duration = TextEditingController();
   final TextEditingController _rebook = TextEditingController();
   final TextEditingController _commission = TextEditingController();
@@ -117,9 +125,19 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     }
   }
 
+  Future<void> _readUnits() async {
+    try {
+      final List<SalonDepartment> units = await AddEditProductScreen.unitsReader();
+      if (mounted) setState(() => _units = units);
+    } on Object {
+      // the unit is not offered; the item stays in the salon as a whole
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    if (context.read<InventoryProvider>().salonMode) _readUnits();
     final InvProduct? p = widget.product;
     final InvCapabilities caps = context.read<InventoryProvider>().capabilities;
     if (p == null) {
@@ -153,6 +171,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _hasVariants = p.isVariant;
       _variantLabel.text = p.variantLabel ?? '';
       _isService = p.isService;
+      _departmentId = p.departmentId;
       _duration.text = p.durationMinutes?.toString() ?? '';
       _rebook.text = p.rebookAfterWeeks?.toString() ?? '';
       _commission.text = p.commissionPercent == null ? '' : _plainNumber(p.commissionPercent!);
@@ -716,11 +735,37 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     );
   }
 
+  /// The unit to save: the one chosen, or the salon as a whole ("general") when none is (only once the units were read).
+  int? _unitToSend() {
+    final List<SalonDepartment>? units = _units;
+    if (units == null || units.isEmpty) return null;
+    return _departmentId ?? units.where((SalonDepartment d) => d.isGeneral).firstOrNull?.id;
+  }
+
   /// The glowing line between two sections (the one Depot settings and the dashboard draw).
   Widget _sectionDivider(String above) => SectionGlowDivider(key: ValueKey<String>('product_section_divider_$above'));
 
   /// Salon: is this a service (no stock), how long it takes, and when to remind the client to come back.
   List<Widget> _serviceFields(bool sw) => <Widget>[
+        // the unit it belongs to, for what each unit earns (none = the salon as a whole)
+        if (_units != null && _units!.isNotEmpty) ...<Widget>[
+          SizedBox(height: 10.h),
+          DropdownButtonFormField<int?>(
+            key: const ValueKey<String>('product_department'),
+            initialValue: _units!.any((SalonDepartment d) => d.id == _departmentId && !d.isGeneral) ? _departmentId : null,
+            isExpanded: true,
+            dropdownColor: ThemeConstants.primaryBlue,
+            style: ThemeConstants.bodyStyle,
+            decoration: _decoration(sw ? 'Kitengo' : 'Unit'),
+            items: <DropdownMenuItem<int?>>[
+              DropdownMenuItem<int?>(child: Text(sw ? 'Salon (jumla)' : 'Salon (general)', style: ThemeConstants.bodyStyle)),
+              for (final SalonDepartment d in _units!)
+                if (!d.isGeneral && (d.active || d.id == _departmentId))
+                  DropdownMenuItem<int?>(value: d.id, child: Text(d.label(sw: sw), overflow: TextOverflow.ellipsis, style: ThemeConstants.bodyStyle)),
+            ],
+            onChanged: (int? v) => setState(() => _departmentId = v),
+          ),
+        ],
         SizedBox(height: 10.h),
         _switchRow(sw ? 'Hii ni huduma (haina stock)' : 'This is a service (no stock)', _isService,
             (bool v) => setState(() => _isService = v)),
@@ -1618,6 +1663,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         isService: _isService,
         durationMinutes: duration,
         rebookAfterWeeks: rebookWeeks,
+        departmentId: _unitToSend(),
         commissionPercent: _isService ? commission : null,
         commissionFixed: _isService ? commissionFixed : null,
         packageSessions: _isService && _isPackage ? packageSessions : null,
@@ -1657,6 +1703,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         isService: _isService,
         durationMinutes: _isService ? duration : null,
         rebookAfterWeeks: _isService ? rebookWeeks : null,
+        departmentId: _unitToSend(),
         commissionPercent: _isService ? commission : null,
         commissionFixed: _isService ? commissionFixed : null,
         packageSessions: _isService && _isPackage ? packageSessions : null,

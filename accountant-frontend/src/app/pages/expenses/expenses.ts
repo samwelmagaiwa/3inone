@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AccountantApi } from '../../core/accountant-api.service';
 import { AuthService } from '../../core/auth.service';
+import { DepartmentsService } from '../../core/departments.service';
 import { dayLabel, dayOf, offline, parseAmount, serverMessage, today, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { Expense, ExpenseSummary } from '../../core/models';
@@ -47,6 +48,11 @@ export class ExpensesPage implements OnInit {
   protected readonly i18n = inject(I18nService);
   protected readonly motion = inject(MotionService);
   private readonly caps = inject(CapabilitiesService);
+  /** Salon: every expense goes against a unit (hair, nails, spa ...), so the owner sees what each unit spent. */
+  protected readonly deps = inject(DepartmentsService);
+  protected readonly hasUnits = computed(() => this.deps.active() && this.deps.list().length > 0);
+  /** The unit shown in the list ('' = every unit). */
+  protected readonly unitFilter = signal('');
 
 
   protected readonly period = signal<Period>('month');
@@ -74,9 +80,11 @@ export class ExpensesPage implements OnInit {
   protected readonly rows = computed(() => {
     const q = this.query().toLowerCase().trim();
     const all = this.rowsAll();
-    const found = q ? all.filter((e) => `${e.description} ${this.categoryName(e.category)} ${e.created_by_name ?? ''}`.toLowerCase().includes(q)) : all;
+    const unit = this.unitFilter();
+    const inUnit = unit ? all.filter((e) => this.unitOf(e) === Number(unit)) : all;
+    const found = q ? inUnit.filter((e) => `${e.description} ${this.categoryName(e.category)} ${e.created_by_name ?? ''} ${this.hasUnits() ? this.unitName(e) : ''}`.toLowerCase().includes(q)) : inUnit;
 
-    return sorted(found, this.sort(), (e, k) => (k === 'date' ? e.expense_date : k === 'what' ? e.description : k === 'by' ? (e.created_by_name ?? '') : k === 'category' ? this.categoryName(e.category) : k === 'status' ? (e.status ?? 'approved') : k === 'share' ? (this.share(e) ?? -1) : e.amount));
+    return sorted(found, this.sort(), (e, k) => (k === 'date' ? e.expense_date : k === 'what' ? e.description : k === 'by' ? (e.created_by_name ?? '') : k === 'category' ? this.categoryName(e.category) : k === 'unit' ? this.unitName(e) : k === 'status' ? (e.status ?? 'approved') : k === 'share' ? (this.share(e) ?? -1) : e.amount));
   });
   protected readonly sort = signal<SortState | null>(null);
   protected readonly arrow = sortArrow;
@@ -99,6 +107,8 @@ export class ExpensesPage implements OnInit {
   protected amountText = '';
   protected date = today();
   protected personal = false;
+  /** Salon: the unit chosen ('' = not chosen yet: it must be). */
+  protected unit = '';
   protected supplier = '';
   protected method = 'cash';
   /** The expense being changed; null when a new one is written. */
@@ -109,7 +119,25 @@ export class ExpensesPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadCategories();
+    void this.loadUnits();
     void this.load();
+  }
+
+  private async loadUnits(): Promise<void> {
+    try {
+      await this.deps.load();
+    } catch {
+      // the form says so when it is opened without them
+    }
+  }
+
+  /** The unit an expense went to (none recorded = the salon as a whole). */
+  protected unitOf(e: Expense): number | null {
+    return e.department_id ?? this.deps.generalId();
+  }
+
+  protected unitName(e: Expense): string {
+    return this.deps.nameOf(e.department_id ?? null);
   }
 
 
@@ -164,12 +192,13 @@ export class ExpensesPage implements OnInit {
         { label: this.i18n.t('exp.col.what'), width: 34 },
         { label: this.i18n.t('exp.col.by'), width: 20 },
         { label: this.i18n.t('exp.col.category'), width: 18 },
+        ...(this.hasUnits() ? [{ label: this.i18n.t('exp.col.unit'), width: 16 }] : []),
         { label: this.i18n.t('exp.col.type'), width: 12 },
         { label: this.i18n.t('exp.col.status'), width: 16 },
         { label: this.i18n.t('exp.col.amount'), type: 'money', align: 'right', width: 16 },
       ],
-      rows: rows.map((e, i) => [i + 1, dayLabel(e.expense_date), e.description, e.created_by_name ?? '', this.categoryName(e.category), this.i18n.t(this.isPersonal(e) ? 'exp.personal.tag' : 'exp.business.tag'), this.statusText(e), e.amount]),
-      totals: [null, this.i18n.t('export.total'), null, null, null, null, null, rows.reduce((n, e) => n + e.amount, 0)],
+      rows: rows.map((e, i) => [i + 1, dayLabel(e.expense_date), e.description, e.created_by_name ?? '', this.categoryName(e.category), ...(this.hasUnits() ? [this.unitName(e)] : []), this.i18n.t(this.isPersonal(e) ? 'exp.personal.tag' : 'exp.business.tag'), this.statusText(e), e.amount]),
+      totals: [null, this.i18n.t('export.total'), null, null, null, ...(this.hasUnits() ? [null] : []), null, null, rows.reduce((n, e) => n + e.amount, 0)],
       footer: this.caps.receiptHeader().business,
     };
   };
@@ -262,6 +291,7 @@ export class ExpensesPage implements OnInit {
     this.amountText = '';
     this.date = today();
     this.personal = false;
+    this.unit = '';
     this.addError.set('');
     this.addOpen.set(true);
   }
@@ -273,6 +303,7 @@ export class ExpensesPage implements OnInit {
     this.amountText = String(e.amount);
     this.date = e.expense_date.slice(0, 10);
     this.personal = this.isPersonal(e);
+    this.unit = e.department_id ? String(e.department_id) : '';
     this.supplier = e.supplier ?? '';
     this.method = e.payment_method ?? 'cash';
     this.receiptFile = null;
@@ -305,6 +336,8 @@ export class ExpensesPage implements OnInit {
     if (!this.description.trim()) return this.addError.set(t('exp.err.desc'));
     if (Number.isNaN(amount) || amount <= 0) return this.addError.set(t('exp.err.amount'));
     if (!this.date) return this.addError.set(t('exp.err.date'));
+    // Salon: the unit must be chosen, so every shilling is in a unit's figures.
+    if (this.deps.active() && !this.unit) return this.addError.set(t(this.hasUnits() ? 'exp.err.unit' : 'exp.err.units'));
 
     this.saving.set(true);
     this.addError.set('');
@@ -317,6 +350,7 @@ export class ExpensesPage implements OnInit {
         is_personal: this.personal || this.forcedPersonal(),
         supplier: this.supplier.trim() || null,
         payment_method: this.method,
+        ...(this.deps.active() && this.unit ? { department_id: Number(this.unit) } : {}),
       };
       const current = this.editing();
       const saved = await firstValueFrom(current ? this.api.updateExpense(current.id, body) : this.api.addExpense(body));

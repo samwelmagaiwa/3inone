@@ -1938,6 +1938,21 @@ app-book-ward-table, app-book-summaries, app-table-toolbar, app-table-pagination
 
 /* ═══ Question and message windows (SweetAlert) on the phone's dark glass: they were white with navy words, a different app from the page behind them ═══ */
 body:has(.theme-phone) .swal-bs-popup { background: #0d3d4d !important; border: 1px solid rgba(255,255,255,.2) !important; color: #fff !important; }
+/* the dropdown lists (custom selects, date pickers): they open on the page body, outside .theme-phone, so they are coloured from here,
+   dark teal like the form they belong to (they were white with dark text on the dark look) */
+body:has(.theme-phone) .bs-popover { background: #0d3d4d !important; border-color: rgba(255,255,255,.2) !important; box-shadow: 0 24px 48px -12px rgba(0,0,0,.55) !important; }
+body:has(.theme-phone) .bs-option { color: rgba(255,255,255,.88) !important; }
+body:has(.theme-phone) .bs-option:hover, body:has(.theme-phone) .bs-option.is-active { background: rgba(255,255,255,.1) !important; color: #fff !important; }
+body:has(.theme-phone) .bs-option.is-selected { background: rgba(32,184,206,.28) !important; color: #fff !important; }
+body:has(.theme-phone) .bs-option svg { color: #20b8ce; }
+body:has(.theme-phone) .bs-popover * { scrollbar-color: rgba(255,255,255,.3) transparent; }
+body:has(.theme-phone) .bs-cal-title, body:has(.theme-phone) .bs-cal-link, body:has(.theme-phone) .bs-day, body:has(.theme-phone) .bs-month { color: #fff !important; }
+body:has(.theme-phone) .bs-cal-nav, body:has(.theme-phone) .bs-month { background: rgba(255,255,255,.1) !important; color: #fff !important; }
+body:has(.theme-phone) .bs-cal-title:hover, body:has(.theme-phone) .bs-cal-link:hover, body:has(.theme-phone) .bs-day:hover:not(:disabled), body:has(.theme-phone) .bs-cal-nav:hover:not(:disabled) { background: rgba(255,255,255,.14) !important; }
+body:has(.theme-phone) .bs-day.is-out, body:has(.theme-phone) .bs-day:disabled { color: rgba(255,255,255,.3) !important; }
+body:has(.theme-phone) .bs-day.is-today { box-shadow: inset 0 0 0 1.5px #20b8ce !important; }
+body:has(.theme-phone) .bs-day.is-selected { background: linear-gradient(135deg, #1ba3c7, #20b8ce) !important; color: #04121a !important; }
+body:has(.theme-phone) .bs-cal-foot { border-top-color: rgba(255,255,255,.16) !important; }
 body:has(.theme-phone) .swal-bs-title { color: #fff !important; }
 body:has(.theme-phone) .swal-bs-text, body:has(.theme-phone) .swal2-html-container { color: rgba(255,255,255,.8) !important; }
 body:has(.theme-phone) .swal-bs-cancel { background: rgba(255,255,255,.1) !important; color: #fff !important; border-color: rgba(255,255,255,.28) !important; }

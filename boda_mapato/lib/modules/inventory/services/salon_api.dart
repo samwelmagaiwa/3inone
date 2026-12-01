@@ -70,6 +70,21 @@ class SalonApi {
 
   // ---------------------------------------------------------------- expenses
 
+  /// The salon's units (hair, nails, spa ...): every expense goes against one. [all] adds the switched-off ones (to name old records).
+  Future<List<SalonDepartment>> departments({final bool all = true}) async {
+    final Map<String, dynamic> res = await _api.get('/inventory/salon/departments${all ? '?all=1' : ''}');
+    final dynamic rows = res['data'];
+    return <SalonDepartment>[
+      if (rows is List)
+        for (final dynamic r in rows)
+          if (r is Map) SalonDepartment.fromJson(Map<String, dynamic>.from(r)),
+    ];
+  }
+
+  /// What each unit brought in, spent and earned between two days.
+  Future<SalonDepartmentReport> departmentReport(final DateTime from, final DateTime to) async =>
+      SalonDepartmentReport.fromJson(_data(await _api.get('/inventory/salon/departments/report?from=${_day(from)}&to=${_day(to)}')));
+
   Future<List<SalonExpense>> expenses(final DateTime from, final DateTime to) async {
     final Map<String, dynamic> res = await _api.get('/inventory/expenses?from=${_day(from)}&to=${_day(to)}');
     final dynamic rows = res['data'];
@@ -89,6 +104,7 @@ class SalonApi {
     required final DateTime date,
     final String? supplier,
     final String? paymentMethod,
+    final int? departmentId,
   }) async {
     final Map<String, dynamic> body = <String, dynamic>{
       'category': category,
@@ -97,6 +113,7 @@ class SalonApi {
       'expense_date': _day(date),
       'supplier': supplier ?? '',
       if (paymentMethod != null) 'payment_method': paymentMethod,
+      if (departmentId != null) 'department_id': departmentId,
     };
     final Map<String, dynamic> res = id == null ? await _api.post('/inventory/expenses', body) : await _api.put('/inventory/expenses/$id', body);
     return SalonExpense.fromJson(_data(res));

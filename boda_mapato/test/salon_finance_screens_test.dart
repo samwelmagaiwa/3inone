@@ -52,10 +52,18 @@ class _FakeSalon extends SalonApi {
     return expenseRows;
   }
 
+  List<SalonDepartment> units = const <SalonDepartment>[
+    SalonDepartment(id: 11, code: 'hair'), SalonDepartment(id: 12, code: 'nails'), SalonDepartment(id: 15, code: 'spa', active: false),
+    SalonDepartment(id: 16, code: 'general'), SalonDepartment(id: 20, name: 'Massage'),
+  ];
+
   @override
-  Future<SalonExpense> saveExpense({int? id, required String category, required String description, required double amount, required DateTime date, String? supplier, String? paymentMethod}) async {
-    saved.add(<String, dynamic>{'id': id, 'category': category, 'description': description, 'amount': amount, 'date': date, 'supplier': supplier, 'method': paymentMethod});
-    final SalonExpense made = SalonExpense(id: id ?? 99, category: category, description: description, amount: amount, date: date, status: 'approved', supplier: supplier);
+  Future<List<SalonDepartment>> departments({bool all = true}) async => units;
+
+  @override
+  Future<SalonExpense> saveExpense({int? id, required String category, required String description, required double amount, required DateTime date, String? supplier, String? paymentMethod, int? departmentId}) async {
+    saved.add(<String, dynamic>{'id': id, 'category': category, 'description': description, 'amount': amount, 'date': date, 'supplier': supplier, 'method': paymentMethod, 'unit': departmentId});
+    final SalonExpense made = SalonExpense(id: id ?? 99, category: category, description: description, amount: amount, date: date, status: 'approved', supplier: supplier, departmentId: departmentId);
     expenseRows = <SalonExpense>[made, ...expenseRows.where((SalonExpense e) => e.id != made.id)];
     return made;
   }
@@ -118,6 +126,12 @@ class _FakeSalon extends SalonApi {
     }
     return pl!;
   }
+
+  /// The units' figures; none set = the server could not give them.
+  SalonDepartmentReport? unitReport;
+
+  @override
+  Future<SalonDepartmentReport> departmentReport(DateTime from, DateTime to) async => unitReport ?? (throw Exception('no units'));
 }
 
 class _Auth extends AuthProvider {
@@ -193,7 +207,7 @@ void main() {
 
       expect(find.text('TSH 300,000'), findsWidgets, reason: 'the total is only what was approved');
       expect(find.text('Waiting approval'), findsWidgets);
-      expect(find.descendant(of: _key('expense_1'), matching: find.text('Rent • 02/10/2026 • Mama Landlord • M-Pesa • Owner')), findsOneWidget);
+      expect(find.descendant(of: _key('expense_1'), matching: find.text('Salon (general) • Rent • 02/10/2026 • Mama Landlord • M-Pesa • Owner')), findsOneWidget, reason: 'an expense with no unit is the salon as a whole');
       expect(find.descendant(of: _key('expense_2'), matching: find.text('Waiting approval')), findsOneWidget);
       expect(find.descendant(of: _key('expense_3'), matching: find.text('Rejected')), findsOneWidget);
     });
@@ -272,11 +286,22 @@ void main() {
       await t.enterText(_key('expense_supplier'), 'Beauty Wholesale');
       await t.tap(_key('expense_method_airtel_money'));
       await t.pump();
+      // the unit must be chosen: a switched-off one is not offered
+      await t.tap(_key('expense_save'));
+      await _settle(t);
+      expect(find.text('Choose the unit this expense belongs to.'), findsOneWidget);
+      expect(api.saved, isEmpty);
+      expect(_key('expense_unit_spa'), findsNothing);
+      expect(_key('expense_unit_20'), findsOneWidget, reason: 'a unit the owner added');
+      await t.ensureVisible(_key('expense_unit_hair'));
+      await t.tap(_key('expense_unit_hair'));
+      await t.pump();
       await t.tap(_key('expense_save'));
       await _settle(t);
 
-      expect(api.saved.single, <String, dynamic>{'id': null, 'category': 'supplies', 'description': 'Shampoo and gel', 'amount': 45000.0, 'date': _today, 'supplier': 'Beauty Wholesale', 'method': 'airtel_money'});
+      expect(api.saved.single, <String, dynamic>{'id': null, 'category': 'supplies', 'description': 'Shampoo and gel', 'amount': 45000.0, 'date': _today, 'supplier': 'Beauty Wholesale', 'method': 'airtel_money', 'unit': 11});
       expect(find.text('Shampoo and gel'), findsOneWidget, reason: 'the list was reloaded');
+      expect(find.textContaining('Hair'), findsWidgets, reason: 'the list names its unit');
     });
 
     testWidgets('editing one keeps its id and fills the form in', (t) async {
@@ -289,10 +314,14 @@ void main() {
       expect(t.widget<InvTextField>(_key('expense_description')).controller.text, 'Frame rent');
       expect(t.widget<InvTextField>(_key('expense_amount')).controller.text, '300,000');
       await t.enterText(_key('expense_amount'), '320000');
+      await t.ensureVisible(_key('expense_unit_general'));
+      await t.tap(_key('expense_unit_general'));
+      await t.pump();
       await t.tap(_key('expense_save'));
       await _settle(t);
 
       expect(api.saved.single['id'], 1);
+      expect(api.saved.single['unit'], 16);
       expect(api.saved.single['amount'], 320000.0);
       expect(api.saved.single['method'], 'mpesa');
     });
@@ -625,6 +654,48 @@ void main() {
       await _host(t, ProfitLossScreen(api: api, today: _today));
       expect(_key('pl_vat_total'), findsNothing);
       expect(_key('pl_other_income'), findsNothing);
+    });
+
+    testWidgets('each unit shows what it brought in, spent and earned, in one table with the total', (t) async {
+      final _FakeSalon api = _FakeSalon()
+        ..pl = data()
+        ..unitReport = SalonDepartmentReport.fromJson(<String, dynamic>{
+          'departments': <Map<String, dynamic>>[
+            <String, dynamic>{'id': 11, 'code': 'hair', 'revenue': 40000, 'expenses': 5000, 'profit': 31000},
+            <String, dynamic>{'id': 20, 'code': null, 'name': 'Massage', 'revenue': 10000, 'expenses': 0, 'profit': 10000},
+            <String, dynamic>{'id': 16, 'code': 'general', 'revenue': 5000, 'expenses': 10000, 'profit': -8000},
+          ],
+          'totals': <String, dynamic>{'revenue': 55000, 'expenses': 15000, 'profit': 33000},
+        });
+      await _host(t, ProfitLossScreen(api: api, today: _today));
+
+      expect(_key('pl_units'), findsOneWidget);
+      expect(find.text('Profit by unit'), findsOneWidget);
+      expect(find.text('Hair'), findsOneWidget);
+      expect(find.text('Massage'), findsOneWidget, reason: 'a unit the owner added');
+      expect(t.widget<Text>(_key('pl_unit_hair')).data, 'TSH 31,000');
+      expect(t.widget<Text>(_key('pl_unit_total')).data, 'TSH 33,000');
+    });
+
+    testWidgets('without the profit right the unit table has no profit column', (t) async {
+      final _FakeSalon api = _FakeSalon()
+        ..pl = data()
+        ..unitReport = SalonDepartmentReport.fromJson(<String, dynamic>{
+          'departments': <Map<String, dynamic>>[<String, dynamic>{'id': 11, 'code': 'hair', 'revenue': 40000, 'expenses': 5000}],
+          'totals': <String, dynamic>{'revenue': 40000, 'expenses': 5000},
+          'profit_hidden': true,
+        });
+      await _host(t, ProfitLossScreen(api: api, today: _today));
+      expect(_key('pl_units'), findsOneWidget);
+      expect(_key('pl_unit_hair'), findsNothing);
+      expect(find.descendant(of: _key('pl_units'), matching: find.text('Profit')), findsNothing);
+    });
+
+    testWidgets('when the units cannot be read the rest of the page still shows', (t) async {
+      final _FakeSalon none = _FakeSalon()..pl = data();
+      await _host(t, ProfitLossScreen(api: none, today: _today));
+      expect(_key('pl_units'), findsNothing);
+      expect(_key('pl_net'), findsOneWidget);
     });
 
     testWidgets('a loss is called a loss', (t) async {

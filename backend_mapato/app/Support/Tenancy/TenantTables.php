@@ -48,6 +48,7 @@ final class TenantTables
         'inventory_crate_types',
         'inventory_customers',
         'inventory_day_off_requests',
+        'inventory_departments',
         'inventory_dispatch_lines',
         'inventory_dispatches',
         'inventory_equipment',

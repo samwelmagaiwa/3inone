@@ -292,3 +292,61 @@ describe('the expense form: required fields', () => {
     });
   });
 });
+
+describe('expenses in a salon: every one goes against a unit', () => {
+  const UNITS = { data: [
+    { id: 11, code: 'hair', name: null, active: true }, { id: 12, code: 'nails', name: null, active: true },
+    { id: 16, code: 'general', name: null, active: true }, { id: 20, code: null, name: 'Massage', active: true },
+  ] };
+
+  async function openSalon() {
+    const h = configure({ services: ['salon'], permissions: ['inv_view_expenses', 'inv_manage_expenses', 'inv_approve_expenses'] });
+    const fixture = TestBed.createComponent(ExpensesPage);
+    fixture.detectChanges();
+    h.http.expectOne((r) => r.url.endsWith('/expenses/categories')).flush({ data: ['rent', 'supplies', 'other'] });
+    h.http.expectOne((r) => r.url.endsWith('/inventory/salon/departments')).flush(UNITS);
+    h.http.expectOne((r) => r.url.endsWith('/expenses') && r.params.get('period') === 'custom').flush({ data: [
+      { ...rows[0], department_id: 16 }, { id: 7, category: 'supplies', description: 'Gel polish', amount: 30000, expense_date: '2026-11-05', is_personal: false, department_id: 12 },
+    ] });
+    h.http.expectOne((r) => r.url.endsWith('/expenses/summary')).flush({ data: summary });
+    await mountSlot(fixture);
+    await settle(fixture);
+
+    return { h, fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('shows the unit of each expense, and filters by unit', async () => {
+    const { fixture, el } = await openSalon();
+    expect(text(byTestId(el, 'exp-unit-7')!)).toBe('Nails');
+    expect(text(byTestId(el, 'exp-unit-1')!)).toBe('Salon (general)');
+
+    const filter = byTestId(el, 'exp-unit-filter') as HTMLSelectElement;
+    filter.value = '12';
+    filter.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(byTestId(el, 'exp-row-7')).not.toBeNull();
+    expect(byTestId(el, 'exp-row-1')).toBeNull();
+  });
+
+  it('will not save until the unit is chosen, then sends it', async () => {
+    const { h, fixture, el } = await openSalon();
+    byTestId(el, 'exp-add')!.click();
+    await settle(fixture);
+    const unit = byTestId(el, 'exp-unit') as HTMLSelectElement;
+    expect(Array.from(unit.options).map((o) => o.textContent?.trim())).toEqual(['Choose the unit...', 'Hair', 'Nails', 'Salon (general)', 'Massage']);
+
+    type(el, '#expDesc', 'Acetone');
+    type(el, '#expAmount', '8000');
+    byTestId(el, 'exp-save')!.click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'exp-error')!)).toBe('Choose the unit this expense belongs to.');
+    h.http.expectNone((r) => r.method === 'POST');
+
+    unit.value = '12';
+    unit.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    byTestId(el, 'exp-save')!.click();
+    const req = h.http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/inventory/expenses'));
+    expect(req.request.body).toMatchObject({ description: 'Acetone', amount: 8000, department_id: 12 });
+  });
+});
