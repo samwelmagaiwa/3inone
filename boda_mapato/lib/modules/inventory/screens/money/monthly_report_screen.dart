@@ -13,6 +13,7 @@ import '../salon/salon_input.dart';
 import '../salon/salon_text.dart';
 import 'debts_screen.dart';
 import 'report_list_screen.dart';
+import 'report_grid_table.dart';
 
 const List<String> _monthsEn = <String>['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const List<String> _monthsSw = <String>['Januari', 'Februari', 'Machi', 'Aprili', 'Mei', 'Juni', 'Julai', 'Agosti', 'Septemba', 'Oktoba', 'Novemba', 'Desemba'];
@@ -312,7 +313,19 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
         _padded(
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
             _section(sw ? 'Bidhaa zilizolala (siku 30 bila kuuzwa)' : 'Sleeping stock (not sold in 30 days)'),
-            for (final Map<String, dynamic> p in sleeping) _line('${p['name']}  ×${p['quantity']}', tsh(_n(p['value'])), key: 'slow_${p['name']}'),
+            // a grid table: the product, how many are lying there, and the money tied up in them
+            ReportGridTable(
+              key: const Key('slow_table'),
+              columns: <ReportGridColumn>[
+                ReportGridColumn(sw ? 'Bidhaa' : 'Product'),
+                ReportGridColumn(sw ? 'Idadi' : 'Qty', number: true, width: 56),
+                ReportGridColumn(sw ? 'Thamani' : 'Value', number: true, width: 116),
+              ],
+              rows: <ReportGridRow>[
+                for (final Map<String, dynamic> p in sleeping) ReportGridRow(key: 'slow_${p['name']}', cells: <String>['${p['name']}', '${p['quantity']}', tsh(_n(p['value']))]),
+              ],
+              total: sleepingCount > sleeping.length ? null : <String>[sw ? 'Jumla' : 'Total', '${sleeping.fold<num>(0, (final num s, final Map<String, dynamic> p) => s + _n(p['quantity']))}', tsh(sleeping.fold<num>(0, (final num s, final Map<String, dynamic> p) => s + _n(p['value'])))],
+            ),
             if (sleepingCount > sleeping.length) _more('slow_more', sw ? 'Zaidi ($sleepingCount)' : 'More ($sleepingCount)', _openSleeping),
           ]),
         ),

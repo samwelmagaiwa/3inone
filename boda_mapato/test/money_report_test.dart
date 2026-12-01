@@ -544,6 +544,26 @@ void main() {
       }
     });
 
+    testWidgets('sleeping stock is a grid table: product, qty, value, with the total when every product is shown', (t) async {
+      await _open(t, _FakeMoney(extra: <String, dynamic>{'slow_stock': sleepers(6), 'slow_stock_count': 6}));
+
+      expect(_k('slow_table'), findsOneWidget);
+      for (final String h in <String>['PRODUCT', 'QTY', 'VALUE']) {
+        expect(find.descendant(of: _k('slow_table'), matching: find.text(h)), findsOneWidget);
+      }
+      expect(find.descendant(of: _k('slow_table'), matching: find.text('Sleeper 1')), findsOneWidget);
+      expect(find.descendant(of: _k('slow_table'), matching: find.text('TSH 60,000')), findsOneWidget);
+      expect(find.descendant(of: _k('slow_table'), matching: find.text('Total')), findsOneWidget);
+      expect(find.descendant(of: _k('slow_table'), matching: find.text('21')), findsOneWidget);
+      expect(find.descendant(of: _k('slow_table'), matching: find.text('TSH 210,000')), findsOneWidget);
+    });
+
+    testWidgets('a cut-short sleeping list has no total (it would not be the whole)', (t) async {
+      await _open(t, _FakeMoney(extra: <String, dynamic>{'slow_stock': sleepers(6), 'slow_stock_count': 9}));
+
+      expect(find.descendant(of: _k('slow_table'), matching: find.text('Total')), findsNothing);
+    });
+
     testWidgets('no "More" when everything fits', (t) async {
       await _open(t, _FakeMoney(extra: <String, dynamic>{'slow_stock': sleepers(6), 'slow_stock_count': 6, 'debtors': owers(10), 'debtors_count': 10}));
 
