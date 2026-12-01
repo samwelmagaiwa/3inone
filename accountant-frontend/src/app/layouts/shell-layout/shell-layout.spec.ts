@@ -240,6 +240,19 @@ describe('the frame', () => {
       const { el } = await openForm({ role: 'sales_officer', services: ['inventory'] } as never);
       expect(el.querySelector('[data-testid="pw-form"]')).not.toBeNull();
     });
+
+    it('the salon accountant changes her own password too, with only her own rights', async () => {
+      const { h, fixture, el } = await openForm({ role: 'accountant', services: ['salon'], permissions: ['inv_view_expenses', 'inv_manage_expenses'] } as never);
+      fill(el, 'pw-current', 'AccPass11');
+      fill(el, 'pw-new', 'AccNew999');
+      fill(el, 'pw-again', 'AccNew999');
+      save(el);
+      const req = h.http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/auth/change-password'));
+      expect(req.request.body).toEqual({ current_password: 'AccPass11', new_password: 'AccNew999', new_password_confirmation: 'AccNew999' });
+      req.flush({ success: true });
+      await settle(fixture);
+      expect(el.querySelector('[data-testid="pw-form"]')).toBeNull();
+    });
   });
 
   it('there is a help window written for someone new to computers', async () => {
