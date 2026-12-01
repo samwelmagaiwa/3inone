@@ -160,8 +160,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     ];
   }
 
-  String get _defaultRole =>
-      _isRental ? 'tenant' : (_isSuperAdminUser ? 'admin' : 'manager');
+  /// The role a new person starts with. It must be one of the roles offered for this service
+  /// (a salon has no 'manager'): a value missing from the list makes the dropdown fail.
+  String get _defaultRole {
+    final String wanted = _isRental ? 'tenant' : (_isSuperAdminUser ? 'admin' : 'manager');
+    final List<DropdownMenuItem<String>> items = _roleDropdownItems;
+    if (items.isEmpty || items.any((DropdownMenuItem<String> i) => i.value == wanted)) return wanted;
+    return items.first.value ?? wanted;
+  }
 
   String _serviceLabel(String service) {
     switch (service) {
@@ -366,7 +372,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
-                              initialValue: role,
+                              initialValue: _roleDropdownItems.any((e) => e.value == role) ? role : _defaultRole,
                               dropdownColor: ThemeConstants.primaryBlue,
                               style: const TextStyle(color: ThemeConstants.textPrimary),
                               decoration: InputDecoration(
@@ -840,7 +846,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
-                    initialValue: _roleDropdownItems.any((e) => e.value == role) ? role : _defaultRole,
+                    initialValue: _roleItemsForChange.any((e) => e.value == role) ? role : _defaultRole,
                     dropdownColor: ThemeConstants.primaryBlue,
                     style: const TextStyle(color: ThemeConstants.textPrimary),
                     decoration: InputDecoration(
