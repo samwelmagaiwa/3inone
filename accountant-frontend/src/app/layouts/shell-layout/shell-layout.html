@@ -513,6 +513,8 @@
     flex-direction: column;
     gap: 6px;
   }
+  /* A long menu scrolls: its rows keep their own height (a two-line name such as "Mipangilio ya kikundi" was squeezed and cut) */
+  .sidebar-nav > * { flex-shrink: 0; }
 
   /* A phone: the page uses the whole width, with only a small margin */
   /* Groups pages: the side margins follow the screen's width (8px on a phone, up to 20px on a wide screen), the same on both sides */
