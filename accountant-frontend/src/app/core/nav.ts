@@ -1,5 +1,5 @@
 import { AuthService } from './auth.service';
-import { gCan, groupHasMember } from './groups/groups-rights';
+import { gCan, groupHasMember, groupRights } from './groups/groups-rights';
 
 /**
  * Every page of the app, with who may open it. The sidebar, the page guards, the search box and the "where do I start" redirect all
@@ -7,7 +7,7 @@ import { gCan, groupHasMember } from './groups/groups-rights';
  * The server enforces the same rights; this keeps the screens honest.
  */
 export interface NavItem {
-  key: 'dashboard' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
+  key: 'dashboard' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
   path: string;
   labelKey: string;
   hintKey: string;
@@ -18,6 +18,9 @@ export interface NavItem {
   icon: string;
   allowed: (auth: AuthService) => boolean;
 }
+
+/** A member's own section: for someone in the group who, as they look now, holds no leader right (an ordinary member, or a leader with ME on). */
+const memberSection = (a: AuthService): boolean => a.service() === 'groups' && groupHasMember() && groupRights().size === 0;
 
 export const NAV: NavItem[] = [
   {
@@ -246,6 +249,70 @@ export const NAV: NavItem[] = [
     icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
     // Everyone in the group with a member record: their own account (with ME on, the whole menu).
     allowed: (a) => a.service() === 'groups' && groupHasMember(),
+  },
+  // ---- what an ordinary member has on the phone, each its own page (a leader sees them with ME on; without it their own pages cover these)
+  {
+    key: 'g_my_loans',
+    path: '/groups/me/loans',
+    labelKey: 'nav.g.my.loans',
+    hintKey: 'nav.g.my.loans.hint',
+    group: 'money',
+    icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z',
+    allowed: memberSection,
+  },
+  {
+    key: 'g_my_dividends',
+    path: '/groups/me/dividends',
+    labelKey: 'nav.g.my.dividends',
+    hintKey: 'nav.g.my.dividends.hint',
+    group: 'money',
+    icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z',
+    allowed: memberSection,
+  },
+  {
+    key: 'g_my_welfare',
+    path: '/groups/me/welfare',
+    labelKey: 'nav.g.my.welfare',
+    hintKey: 'nav.g.my.welfare.hint',
+    group: 'money',
+    icon: 'M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z',
+    allowed: memberSection,
+  },
+  {
+    key: 'g_my_hires',
+    path: '/groups/me/hires',
+    labelKey: 'nav.g.my.hires',
+    hintKey: 'nav.g.my.hires.hint',
+    group: 'money',
+    icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
+    allowed: memberSection,
+  },
+  {
+    key: 'g_my_meetings',
+    path: '/groups/me/meetings',
+    labelKey: 'nav.g.my.meetings',
+    hintKey: 'nav.g.my.meetings.hint',
+    group: 'overview',
+    icon: 'M8 7V3m8 4V3M5 11h14M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2z',
+    allowed: memberSection,
+  },
+  {
+    key: 'g_my_votings',
+    path: '/groups/me/votings',
+    labelKey: 'nav.g.my.votings',
+    hintKey: 'nav.g.my.votings.hint',
+    group: 'overview',
+    icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+    allowed: memberSection,
+  },
+  {
+    key: 'g_my_projects',
+    path: '/groups/me/projects',
+    labelKey: 'nav.g.my.projects',
+    hintKey: 'nav.g.my.projects.hint',
+    group: 'overview',
+    icon: 'M9 17v-6m4 6V7m4 10v-3M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z',
+    allowed: memberSection,
   },
   {
     key: 'g_members',

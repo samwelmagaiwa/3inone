@@ -18,6 +18,14 @@ import { GReportsPage } from './reports';
 import { GSettingsPage } from './settings';
 
 const API = `${environment.apiUrl}/groups`;
+/** Opens a section of My account as the side menu does (/groups/me/<section>). */
+async function openSection(fixture: { componentInstance: unknown; detectChanges(): void }, section: string): Promise<void> {
+  const c = fixture.componentInstance as { section: { set(v: string): void }; sectionTabs(): string[]; pick(t: string): Promise<void> };
+  c.section.set(section);
+  await c.pick(c.sectionTabs()[0]);
+  fixture.detectChanges();
+}
+
 const ALL = [
   'view_members', 'manage_members', 'approve_members', 'manage_offices', 'view_finance', 'record_payments', 'verify_payments', 'reverse_payments',
   'record_payouts', 'manage_contributions', 'grant_exemptions', 'view_loans', 'recommend_loans', 'approve_loans', 'view_benefits', 'approve_benefits',
@@ -235,15 +243,18 @@ describe('Groups ME (a leader looking as an ordinary member)', () => {
     groupHasMember.set(false);
   });
 
-  it('with ME on the menu is My account alone; with it off a leader starts on the dashboard and still has My account', () => {
+  it('with ME on the menu is what an ordinary member has (My account and its sections); with it off a leader starts on the dashboard and still has My account', () => {
     const h = asGroups([]);
     groupHasMember.set(true);
-    expect(allowedPages(h.auth).map((p) => p.key).filter((k) => k.startsWith('g_'))).toEqual(['g_me']);
+    expect(allowedPages(h.auth).map((p) => p.key).filter((k) => k.startsWith('g_')).sort()).toEqual(
+      ['g_me', 'g_my_dividends', 'g_my_hires', 'g_my_loans', 'g_my_meetings', 'g_my_projects', 'g_my_votings', 'g_my_welfare'].sort(),
+    );
 
     groupRights.set(new Set(ALL));
     const keys = allowedPages(h.auth).map((p) => p.key).filter((k) => k.startsWith('g_'));
     expect(keys[0]).toBe('g_dashboard');
     expect(keys).toContain('g_me');
+    expect(keys.some((k) => k.startsWith('g_my_'))).toBe(false); // a leader's own pages cover these until ME is on
   });
 
   it('every Groups call says "member view" while ME is on, and only Groups calls', async () => {
@@ -731,9 +742,11 @@ describe('Groups My account: what an ordinary member sees on the phone (dividend
     h.http.match((r) => r.url === `${API}/me/loans`).forEach((r) => r.flush({ data: { loans: [] } }));
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
-    for (const t of ['dividends', 'welfare', 'hires', 'meetings', 'notices', 'votings', 'projects']) expect(byTestId(el, 'g-me-tab-' + t), t).not.toBeNull();
+    // My account keeps its own four tabs; the other sections are pages of their own in the side menu
+    expect(Array.from(el.querySelectorAll('[data-testid^="g-me-tab-"]')).map((b) => b.getAttribute('data-testid'))).toEqual(['g-me-tab-payments', 'g-me-tab-receipts', 'g-me-tab-statement', 'g-me-tab-owing']);
+    expect(byTestId(el, 'g-me-tab-dividends')).toBeNull();
 
-    (byTestId(el, 'g-me-tab-dividends') as HTMLButtonElement).click();
+    void openSection(fixture, 'dividends');
     await settle(fixture);
     h.http.expectOne(`${API}/me/dividends`).flush({ data: { dividends: [
       { run_id: 3, period_from: '2026-01-01', period_to: '2026-09-30', base: 'closing', method: 'rate', rate: 2, my_base: 11379550, amount: 227591, posted_at: '2026-10-20 10:00:00' },
@@ -789,7 +802,7 @@ describe('Groups My account: a member pays, applies for a loan and votes on the 
 
   it('applies for a loan within the terms, with the guarantors the group asks for', async () => {
     const { h, fixture, el } = await openMe();
-    (byTestId(el, 'g-me-tab-loans') as HTMLButtonElement).click();
+    await openSection(fixture, 'loans');
     await settle(fixture);
     (byTestId(el, 'g-me-apply-loan') as HTMLButtonElement).click();
     await settle(fixture);
@@ -825,7 +838,7 @@ describe('Groups My account: a member pays, applies for a loan and votes on the 
 
   it('votes in an open voting', async () => {
     const { h, fixture, el } = await openMe();
-    (byTestId(el, 'g-me-tab-votings') as HTMLButtonElement).click();
+    void openSection(fixture, 'votings');
     await settle(fixture);
     h.http.expectOne(`${API}/votings`).flush({ data: { votings: [{ id: 5, reference: 'VT-5', title: 'Mwenyekiti 2027', status: 'open', state: 'open', my: { eligible: true, voted: false, can_vote: true } }] } });
     await settle(fixture);
@@ -904,6 +917,8 @@ describe('Groups My account: my guarantees (asked, answered, and how the loans a
     await new Promise((r) => setTimeout(r, 0));
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
+    await openSection(fixture, 'loans');
+    await settle(fixture);
     expect(text(byTestId(el, 'g-me-tab-guarantees')!)).toContain('1'); // one request waits
     (byTestId(el, 'g-me-tab-guarantees') as HTMLButtonElement).click();
     await settle(fixture);

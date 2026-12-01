@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 
 import { Row } from '../../core/groups/groups-api.service';
@@ -27,6 +28,18 @@ const SOURCES: Record<More, [path: string, key: string]> = {
   projects: ['/projects', 'projects'],
 };
 
+/** The tabs of each part of the member's account: My account itself, and each section the side menu opens. */
+const SECTIONS: Record<string, Tab[]> = {
+  '': ['payments', 'receipts', 'statement', 'owing'],
+  loans: ['loans', 'guarantees'],
+  dividends: ['dividends'],
+  welfare: ['welfare'],
+  hires: ['hires'],
+  meetings: ['meetings', 'notices'],
+  votings: ['votings'],
+  projects: ['projects'],
+};
+
 @Component({
   selector: 'app-g-me',
   imports: [FormsModule, ModalDialogComponent, RowMenuComponent],
@@ -36,14 +49,8 @@ const SOURCES: Record<More, [path: string, key: string]> = {
       <div class="g-pin" data-testid="g-me-pin">
       <div class="g-toolbar">
         <div class="ph-chips g-seg">
-          <button type="button" class="pill-tab" [class.is-active]="tab() === 'payments'" (click)="tab.set('payments')" data-testid="g-me-tab-payments">{{ i18n.t('g.me.payments') }}</button>
-          <button type="button" class="pill-tab" [class.is-active]="tab() === 'receipts'" (click)="tab.set('receipts')" data-testid="g-me-tab-receipts">{{ i18n.t('g.me5.receipts') }}</button>
-          <button type="button" class="pill-tab" [class.is-active]="tab() === 'statement'" (click)="openStatement()" data-testid="g-me-tab-statement">{{ i18n.t('g.me5.statement') }}</button>
-          <button type="button" class="pill-tab" [class.is-active]="tab() === 'owing'" (click)="tab.set('owing')" data-testid="g-me-tab-owing">{{ i18n.t('g.me.owing') }}</button>
-          <button type="button" class="pill-tab" [class.is-active]="tab() === 'loans'" (click)="tab.set('loans')" data-testid="g-me-tab-loans">{{ i18n.t('g.me.loans') }}</button>
-          <button type="button" class="pill-tab" [class.is-active]="tab() === 'guarantees'" (click)="tab.set('guarantees')" data-testid="g-me-tab-guarantees">{{ i18n.t('g.me4.tab') }}@if (asked()) { <span class="ph-badge ph-warn" style="margin-left: 6px">{{ asked() }}</span> }</button>
-          @for (x of moreTabs; track x) {
-            <button type="button" class="pill-tab" [class.is-active]="tab() === x" (click)="openTab(x)" [attr.data-testid]="'g-me-tab-' + x">{{ i18n.t('g.me2.tab.' + x) }}</button>
+          @for (x of sectionTabs(); track x) {
+            <button type="button" class="pill-tab" [class.is-active]="tab() === x" (click)="pick(x)" [attr.data-testid]="'g-me-tab-' + x">{{ i18n.t(tabLabel(x)) }}@if (x === 'guarantees' && asked()) { <span class="ph-badge ph-warn" style="margin-left: 6px">{{ asked() }}</span> }</button>
           }
         </div>
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
@@ -535,6 +542,10 @@ const SOURCES: Record<More, [path: string, key: string]> = {
   `,
 })
 export class GMePage extends GBase implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  /** The section the page is opened on ('' = My account). */
+  protected readonly section = signal('');
+  protected readonly sectionTabs = computed<Tab[]>(() => SECTIONS[this.section()] ?? SECTIONS['']);
   protected readonly tab = signal<Tab>('payments');
   /** What an ordinary member sees on the phone, besides their payments, what they owe and their loans. */
   protected readonly moreTabs: More[] = ['dividends', 'welfare', 'hires', 'meetings', 'notices', 'votings', 'projects'];
@@ -574,7 +585,25 @@ export class GMePage extends GBase implements OnInit {
   protected readonly owedTotal = computed(() => this.owing().reduce((a, o) => a + this.n(o['remaining']), 0));
 
   ngOnInit(): void {
+    // the side menu opens a section: its first tab, read when needed; the same page follows the menu from one section to the next
+    this.route.paramMap.subscribe((pm) => {
+      const sec = pm.get('section') ?? '';
+      this.section.set(SECTIONS[sec] ? sec : '');
+      void this.pick(this.sectionTabs()[0]);
+    });
     void this.load();
+  }
+
+  /** The word on a tab's chip. */
+  protected tabLabel(t: Tab): string {
+    return ({ payments: 'g.me.payments', owing: 'g.me.owing', loans: 'g.me.loans', guarantees: 'g.me4.tab', receipts: 'g.me5.receipts', statement: 'g.me5.statement' } as Record<string, string>)[t] ?? 'g.me2.tab.' + t;
+  }
+
+  /** Open a tab: the lists that are read on demand are read now. */
+  protected async pick(t: Tab): Promise<void> {
+    if (t === 'statement') return this.openStatement();
+    if ((this.moreTabs as string[]).includes(t)) return this.openTab(t as More);
+    this.tab.set(t);
   }
 
   protected shownCount(): number {
