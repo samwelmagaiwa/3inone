@@ -44,9 +44,10 @@ describe('profit by category (web)', () => {
     expect(text(byTestId(el, 'cat-sub-goods-Nywele')!)).toBe('TSH 9,000');
     expect(text(byTestId(el, 'cat-sub-services-Nywele')!)).toBe('TSH 74,000');
     expect(text(byTestId(el, 'cat-used-Knotless')!)).toBe('Goods used: Gel ya nywele ×4 (TSH 6,000)');
-    // one grid table with a coloured heading: item, qty, sold, cost, profit
+    // one grid table with a coloured heading, the phone's columns: item, qty, sold, cost, profit (its own look, never the site's stacked cards)
+    expect(el.querySelector('.cp-table')!.classList.contains('grid-table')).toBe(false);
     const heads = Array.from(el.querySelectorAll('.cp-table thead th')).map((h) => text(h as HTMLElement));
-    expect(heads).toEqual(['#', 'Item', 'Qty', 'Sold', 'Cost', 'Profit']);
+    expect(heads).toEqual(['Item', 'Qty', 'Sold', 'Cost', 'Profit']);
     expect(el.querySelectorAll('.cp-table tbody tr.cp-item').length).toBe(3);
     // a product with no category is listed apart, with its own name
     expect(text(byTestId(el, 'cat-none')!)).toContain('No category');
@@ -77,7 +78,7 @@ describe('profit by category (web)', () => {
     expect(text(byTestId(el, 'cat-total-Nywele')!)).toBe('TSH 95,000');
     expect(byTestId(el, 'cat-used-Knotless')).toBeNull();
     // no cost or profit columns for them
-    expect(Array.from(el.querySelectorAll('.cp-table thead th')).map((h) => text(h as HTMLElement))).toEqual(['#', 'Item', 'Qty', 'Sold']);
+    expect(Array.from(el.querySelectorAll('.cp-table thead th')).map((h) => text(h as HTMLElement))).toEqual(['Item', 'Qty', 'Sold']);
     expect(text(byTestId(el, 'cat-totals-all')!)).toBe('TSH 95,600');
   });
 
