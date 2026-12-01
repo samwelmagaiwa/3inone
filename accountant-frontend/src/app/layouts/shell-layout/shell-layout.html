@@ -246,7 +246,8 @@
         <div class="plan-banner" [class.plan-banner--bad]="banner.tone === 'bad'" role="status" data-testid="plan-banner">{{ banner.text }}@if (payPhone()) { <b> {{ payPhone() }}</b> }</div>
       }
 
-      <div class="px-8 pt-4 pb-8 page-body">
+      <!-- Groups pages are wide grid tables: a narrow margin on the right gives them the room -->
+      <div class="px-8 pt-4 pb-8 page-body" [class.page-body-wide]="auth.service() === 'groups'">
         <router-outlet />
       </div>
     </main>
@@ -514,6 +515,7 @@
   }
 
   /* A phone: the page uses the whole width, with only a small margin */
+  @media (min-width: 641px) { .page-content .page-body.page-body-wide { padding-right: 12px; } }
   @media (max-width: 640px) { .page-content .page-body { padding-left: 8px; padding-right: 8px; padding-bottom: 20px; } }
   .nav-phone { cursor: default; opacity: .62; }
   .nav-phone:hover { background: transparent; }
