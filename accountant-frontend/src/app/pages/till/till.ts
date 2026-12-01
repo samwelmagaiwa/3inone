@@ -195,7 +195,7 @@ export class TillPage implements OnInit, OnDestroy {
   // ---- choosing a price option / the goods used
   protected readonly optionFor = signal<Product | null>(null);
   protected readonly goodsFor = signal<string | null>(null); // line key
-  protected readonly goodsDraft = signal<{ productId: number; name: string; qty: number }[]>([]);
+  protected readonly goodsDraft = signal<{ productId: number; name: string; qty: number; price?: number | null; cost?: number | null }[]>([]);
   protected addGoodId = '';
   /** What is typed in the "goods used" card's search: the goods whose name or code holds it are listed to pick from. */
   protected readonly goodsQuery = signal('');
@@ -701,7 +701,7 @@ export class TillPage implements OnInit, OnDestroy {
     if (l.materials) return this.goodsDraft.set(l.materials.map((m) => ({ ...m })));
     try {
       const usual = await firstValueFrom(this.api.usualGoods(l.productId));
-      this.goodsDraft.set(usual.map((u) => ({ productId: u.product_id, name: u.name, qty: u.quantity })));
+      this.goodsDraft.set(usual.map((u) => ({ productId: u.product_id, name: u.name, qty: u.quantity, price: u.selling_price ?? this.priceOf(u.product_id)?.sellingPrice ?? null, cost: u.cost_price ?? this.priceOf(u.product_id)?.costPrice ?? null })));
     } catch {
       this.goodsDraft.set([]);
     }
@@ -769,7 +769,7 @@ export class TillPage implements OnInit, OnDestroy {
 
   /** Choosing goods among the matches adds them at once, with a quantity of 1 to change; the search is cleared for the next one. */
   protected draftAdd(p: Product): void {
-    this.goodsDraft.update((d) => (d.some((g) => g.productId === p.id) ? d : [...d, { productId: p.id, name: p.name, qty: 1 }]));
+    this.goodsDraft.update((d) => (d.some((g) => g.productId === p.id) ? d : [...d, { productId: p.id, name: p.name, qty: 1, price: p.sellingPrice, cost: p.costPrice }]));
     this.addGoodId = '';
     this.goodsQuery.set('');
   }
@@ -792,9 +792,15 @@ export class TillPage implements OnInit, OnDestroy {
     if (first) this.draftAdd(first);
   }
 
+  /** A good's prices from the lists the till has. */
+  private priceOf(id: number): { sellingPrice: number; costPrice: number } | undefined {
+    return [...this.goodsCache(), ...this.products()].find((p) => p.id === id);
+  }
+
   protected saveGoods(): void {
     const key = this.goodsFor();
-    if (key) this.till.setMaterials(key, this.goodsDraft());
+    // every good carries its price, so it is charged with the service
+    if (key) this.till.setMaterials(key, this.goodsDraft().map((g) => (g.price !== undefined && g.price !== null ? g : { ...g, price: this.priceOf(g.productId)?.sellingPrice ?? null, cost: this.priceOf(g.productId)?.costPrice ?? null })));
     this.goodsFor.set(null);
   }
 

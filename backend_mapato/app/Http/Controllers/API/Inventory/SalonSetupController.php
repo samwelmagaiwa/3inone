@@ -96,8 +96,12 @@ class SalonSetupController extends Controller
         $rows = DB::table('inventory_service_materials as m')
             ->join('inventory_products as p', 'p.id', '=', 'm.material_product_id')
             ->where('m.service_product_id', $id)->orderBy('p.name')
-            ->get(['m.material_product_id', 'm.quantity', 'p.name'])
-            ->map(fn ($r) => ['product_id' => (int) $r->material_product_id, 'name' => $r->name, 'quantity' => (int) $r->quantity])->values();
+            ->get(['m.material_product_id', 'm.quantity', 'p.name', 'p.selling_price', 'p.cost_price'])
+            // the prices too: the till charges the client for the goods a service used (service + goods in one sale)
+            ->map(fn ($r) => [
+                'product_id' => (int) $r->material_product_id, 'name' => $r->name, 'quantity' => (int) $r->quantity,
+                'selling_price' => (float) $r->selling_price, 'cost_price' => (float) $r->cost_price,
+            ])->values();
 
         return response()->json(['data' => $rows]);
     }

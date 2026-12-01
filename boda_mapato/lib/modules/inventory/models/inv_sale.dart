@@ -1,10 +1,17 @@
 /// Salon: one kind of goods a service line used up on this visit (shampoo, dye...) and how many.
 class InvUsedGood {
-  InvUsedGood({required this.productId, required this.name, required this.qty});
+  InvUsedGood({required this.productId, required this.name, required this.qty, this.price, this.cost});
 
   final int productId;
   final String name;
+
+  /// How many for ONE of the service.
   int qty;
+
+  /// What the good sells for and cost. With a price the client is charged for it as its own goods line in the same sale (service +
+  /// goods, one total); without one it is only used up, inside the service's price.
+  final double? price;
+  final double? cost;
 }
 
 class InvSaleItem {

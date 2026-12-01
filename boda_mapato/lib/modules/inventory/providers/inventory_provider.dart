@@ -222,7 +222,21 @@ class InventoryProvider extends ChangeNotifier {
   double get paidAmount => _paidAmount;
   String get partialPaymentMethod => _partialPaymentMethod;
 
-  double get cartSubtotal => _cart.fold(0, (sum, it) => sum + it.total);
+  /// Salon: the goods chosen for each service that the client pays for (each with its price), as (good, how many in all).
+  Iterable<(InvUsedGood, int)> get chargedGoods sync* {
+    for (final InvSaleItem it in _cart) {
+      if (!it.isService || it.usedGoods == null) continue;
+      for (final InvUsedGood g in it.usedGoods!) {
+        if (g.qty > 0 && g.price != null) yield (g, g.qty * it.qty);
+      }
+    }
+  }
+
+  /// What the goods chosen for the services add to the bill.
+  double get chargedGoodsTotal => chargedGoods.fold<double>(0, (double s, (InvUsedGood, int) x) => s + x.$1.price! * x.$2);
+
+  /// Everything the client pays for before discount: the cart's lines and the goods its services use.
+  double get cartSubtotal => _cart.fold(0.0, (double sum, InvSaleItem it) => sum + it.total) + chargedGoodsTotal;
   // Salon: a discount on the whole sale, why it was given, and how the client paid. (The shop has none of these:
   // its cart discount stays zero and a full payment is cash.)
   double _salonDiscount = 0;
@@ -351,7 +365,9 @@ class InventoryProvider extends ChangeNotifier {
   /// When prices already include VAT the total is just the lines; otherwise VAT is added on top.
   double get cartTotal =>
       cartSubtotal - totalDiscount + (_capabilities.pricesIncludeVat ? 0 : cartTax);
-  double get cartProfit => _cart.fold(0, (sum, it) => sum + it.profit);
+  double get cartProfit =>
+      _cart.fold(0.0, (double sum, InvSaleItem it) => sum + it.profit) +
+      chargedGoods.fold<double>(0, (double s, (InvUsedGood, int) x) => s + (x.$1.price! - (x.$1.cost ?? 0)) * x.$2);
 
   /// What this sale earns once what is taken off it is taken off: shown to the owner at the till, never printed or sent.
   double get cartProfitAfterDiscount => cartProfit - totalDiscount;
@@ -1633,14 +1649,20 @@ class InventoryProvider extends ChangeNotifier {
                 'unit_cost_snapshot': e.unitCostSnapshot,
                 if (e.taxPercent != null) 'tax_percent': e.taxPercent,
                 if (e.staffId != null) 'staff_id': e.staffId,
+                // the goods charged to the client go below as their own lines; only those without a price are just used up here
                 if (e.isService && e.usedGoods != null)
                   'materials': <Map<String, dynamic>>[
                     for (final InvUsedGood g in e.usedGoods!)
-                      if (g.qty > 0) <String, dynamic>{'product_id': g.productId, 'quantity': g.qty},
+                      if (g.qty > 0 && g.price == null) <String, dynamic>{'product_id': g.productId, 'quantity': g.qty},
                   ],
                 if (e.packageId != null) 'package_id': e.packageId,
               })
-          .toList(),
+          .toList()
+        // the goods the services used, sold in the same sale: counted as goods in the reports, the service as a service
+        ..addAll(<Map<String, dynamic>>[
+          for (final (InvUsedGood g, int n) in chargedGoods)
+            <String, dynamic>{'product_id': g.productId, 'quantity': n, 'unit_price': g.price, 'unit_cost_snapshot': g.cost ?? 0},
+        ]),
       if (payments.isNotEmpty) 'payments': payments,
       if (crateTypeId != null && crateQty != null && crateDirection != null) ...{
         'crate_type_id': crateTypeId,

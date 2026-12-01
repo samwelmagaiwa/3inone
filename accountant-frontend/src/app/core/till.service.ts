@@ -69,7 +69,26 @@ export class TillService {
   readonly salon = computed(() => this.auth.service() === 'salon');
   readonly tier = computed(() => this.tierOverride() ?? this.caps.startingTier());
 
-  readonly subtotal = computed(() => this.lines().reduce((s, l) => s + l.qty * l.unitPrice, 0));
+  /**
+   * Salon: the goods chosen for each service, as goods lines of their own (how many for one service x how many services, at their price).
+   * The client pays the service and these together; they leave stock once, and the reports count them as goods, the service as a service.
+   */
+  readonly usedGoodsLines = computed<CartLine[]>(() =>
+    this.lines().flatMap((l) =>
+      l.isService && l.materials
+        ? l.materials
+            .filter((m) => m.qty > 0 && m.price !== undefined && m.price !== null)
+            .map((m) => ({
+              key: `used:${l.key}:${m.productId}`, productId: m.productId, name: m.name, optionLabel: null, qty: m.qty * l.qty,
+              unitPrice: Number(m.price) || 0, unitCost: Number(m.cost) || 0, unitId: null, unitName: null, unitFactor: 1,
+              taxPercent: null, taxAmount: 0, isService: false, staffId: null, staffName: null, materials: null, packageId: null, priceBeforePackage: null,
+            }))
+        : [],
+    ),
+  );
+  /** Everything the client pays for: the cart's lines and the goods its services use. */
+  readonly billLines = computed<CartLine[]>(() => [...this.lines(), ...this.usedGoodsLines()]);
+  readonly subtotal = computed(() => this.billLines().reduce((s, l) => s + l.qty * l.unitPrice, 0));
   readonly voucherOff = computed(() => (this.salon() ? Math.min(this.voucher().off, this.subtotal()) : 0));
   readonly pointsOff = computed(() => {
     if (!this.salon() || this.pointsUsed() <= 0) return 0;
@@ -82,7 +101,7 @@ export class TillService {
     const typed = Math.min(this.discount(), this.subtotal());
     return Math.min(typed + this.voucherOff() + this.pointsOff(), this.subtotal());
   });
-  readonly totals = computed(() => totalsOf(this.lines(), this.totalDiscount(), this.caps.pricesIncludeVat()));
+  readonly totals = computed(() => totalsOf(this.billLines(), this.totalDiscount(), this.caps.pricesIncludeVat()));
   readonly count = computed(() => this.lines().reduce((s, l) => s + l.qty, 0));
 
   constructor() {
@@ -320,7 +339,7 @@ export class TillService {
       paid_total: paidTotal,
       // the day only: the server keeps a date, not a moment
       due_date: status === 'paid' ? null : new Date(Date.now() + this.dueDays() * 86_400_000).toISOString().slice(0, 10),
-      items: lines.map((l) => ({
+      items: [...lines, ...this.usedGoodsLines()].map((l) => ({
         product_id: l.productId,
         quantity: l.qty,
         ...(l.unitId !== null ? { unit_id: l.unitId } : {}),
@@ -329,7 +348,8 @@ export class TillService {
         ...(l.taxPercent !== null ? { tax_percent: l.taxPercent } : {}),
         ...(l.staffId ? { staff_id: l.staffId } : {}),
         ...(l.packageId !== null ? { package_id: l.packageId } : {}),
-        ...(l.isService && l.materials !== null ? { materials: l.materials.filter((m) => m.qty > 0).map((m) => ({ product_id: m.productId, quantity: m.qty })) } : {}),
+        // the goods charged above are sold as their own lines; only goods without a price (an older parked sale) are just used up here
+        ...(l.isService && l.materials !== null ? { materials: l.materials.filter((m) => m.qty > 0 && (m.price === undefined || m.price === null)).map((m) => ({ product_id: m.productId, quantity: m.qty })) } : {}),
       })),
       ...(payments.length ? { payments } : {}),
       ...(crate?.typeId && crate.qty > 0 ? { crate_type_id: crate.typeId, crate_qty: crate.qty, crate_direction: crate.direction } : {}),

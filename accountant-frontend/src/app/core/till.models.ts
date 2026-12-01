@@ -71,8 +71,11 @@ export interface CartLine {
   isService: boolean;
   staffId: string | null;
   staffName: string | null;
-  /** Salon: the goods this visit used. null = the service's usual goods. */
-  materials: { productId: number; name: string; qty: number }[] | null;
+  /**
+   * Salon: the goods this visit used, for one of the service. null = the service's usual goods. A good with its price is charged to the
+   * client as its own goods line in the same sale (service + goods, one total); one without (an older parked sale) is only used up.
+   */
+  materials: { productId: number; name: string; qty: number; price?: number | null; cost?: number | null }[] | null;
   /** Salon: the client's package this line is taken from (the line is then free), and the price it had. */
   packageId: number | null;
   priceBeforePackage: number | null;

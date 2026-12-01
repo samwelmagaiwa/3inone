@@ -99,6 +99,9 @@ export interface UsualGood {
   product_id: number;
   name: string;
   quantity: number;
+  /** What the good sells for and cost (newer servers): the client is charged for it with the service. */
+  selling_price?: number;
+  cost_price?: number;
 }
 
 export interface ClientPackage {

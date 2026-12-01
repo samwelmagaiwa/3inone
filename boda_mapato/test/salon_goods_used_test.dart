@@ -121,6 +121,16 @@ void main() {
     final InvSaleItem line = inv.cart.single;
     expect(<String>[for (final InvUsedGood g in line.usedGoods!) '${g.name}x${g.qty}'], <String>['Dyex2', 'Shampoox1'], reason: 'the goods are listed A to Z, so Dye comes before Shampoo');
     expect(usedGoodsSummary(line.usedGoods, sw: false), 'Goods: Dye ×2, Shampoo ×1');
+
+    // the client pays the service and the goods together: braids 40,000 + 2 dye at 12,000 + 1 shampoo at 8,000 = 72,000
+    expect(inv.chargedGoodsTotal, 32000);
+    expect(inv.cartSubtotal, 72000);
+    expect(inv.cartTotal, 72000);
+    // the goods are sold as their own lines (how many in all), so the reports count them as goods and the braids as a service
+    expect(<String>[for (final (InvUsedGood g, int n) in inv.chargedGoods) '${g.name}x$n@${g.price}'], <String>['Dyex2@12000.0', 'Shampoox1@8000.0']);
+    // two braids: twice the goods
+    line.qty = 2;
+    expect(inv.cartSubtotal, 144000);
   });
 
   testWidgets('choosing nothing is allowed: no goods were used', (t) async {

@@ -77,7 +77,8 @@ class _GoodsSheetState extends State<_GoodsSheet> {
   void _save() {
     widget.item.usedGoods = <InvUsedGood>[
       for (final InvProduct p in _goods)
-        if ((_qty[p.id] ?? 0) > 0) InvUsedGood(productId: p.id, name: p.name, qty: _qty[p.id]!),
+        // with its price: the client pays the service and these goods together
+        if ((_qty[p.id] ?? 0) > 0) InvUsedGood(productId: p.id, name: p.name, qty: _qty[p.id]!, price: p.sellingPrice, cost: p.costPrice),
     ];
     Navigator.pop(context);
   }

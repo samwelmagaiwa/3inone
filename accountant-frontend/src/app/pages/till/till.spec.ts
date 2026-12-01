@@ -476,6 +476,38 @@ describe('the till', () => {
 });
 
 describe('the till in a salon', () => {
+  it('the client pays the service and the goods it used together: one total, one sale, the goods as their own lines', async () => {
+    const { h, fixture, el } = await open({}, [cut], true);
+    byTestId(el, 'good-9')!.click();
+    await settle(fixture);
+    h.http.expectOne((r) => r.url.endsWith('/salon/services/9/usual-goods')).flush({ data: [{ product_id: 2, name: 'Gel', quantity: 2, selling_price: 5000, cost_price: 2500 }] });
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products') && r.params.get('is_service') === '0').flush({ data: [{ id: 2, name: 'Gel', selling_price: 5000, cost_price: 2500, quantity: 20, status: 'active', is_service: 0 }], meta: { last_page: 1 } });
+    await settle(fixture);
+    (Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Save') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    // the haircut 10,000 + gel 2 x 5,000 = 20,000
+    expect(text(byTestId(el, 'till-total')!)).toBe('TSH 20,000');
+    // one more gel on the line: 25,000
+    byTestId(el, 'used-more-9-2')!.click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'till-total')!)).toBe('TSH 25,000');
+
+    byTestId(el, 'stylist-btn-9')!.click();
+    await settle(fixture);
+    byTestId(el, 'stylist-9-5')!.click();
+    await settle(fixture);
+    byTestId(el, 'till-charge')!.click();
+    await settle(fixture);
+    const post = h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && r.method === 'POST');
+    const body = post.request.body as { total: number; items: Record<string, unknown>[] };
+    expect(body.total).toBe(25000);
+    // the service is sold as a service (its goods are not taken a second time), the gel as goods, in the same sale
+    expect(body.items[0]).toMatchObject({ product_id: 9, unit_price: 10000, staff_id: '5', materials: [] });
+    expect(body.items[1]).toMatchObject({ product_id: 2, quantity: 3, unit_price: 5000, unit_cost_snapshot: 2500 });
+    expect(body.items.length).toBe(2);
+  });
+
   it('will not save a service until the stylist who served is chosen, then sends who it was', async () => {
     const { h, fixture, el } = await open({}, [cut], true);
     byTestId(el, 'good-9')!.click();

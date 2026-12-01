@@ -318,7 +318,8 @@ class SalonBooksTest extends TestCase
         $shampoo = $this->goods($owner, 'Shampoo', 20, 3000);
         $dye = $this->goods($owner, 'Dye', 20, 5000);
         $this->api($owner, 'PUT', "/api/inventory/salon/services/{$braids}/materials", ['items' => [['material_product_id' => $shampoo, 'quantity' => 2]]])->assertOk();
-        $this->assertSame([['product_id' => $shampoo, 'name' => 'Shampoo', 'quantity' => 2]], $this->api($owner, 'GET', "/api/inventory/salon/services/{$braids}/usual-goods")->assertOk()->json('data'));
+        // with their prices: the till charges the client for the goods with the service (service + goods, one total)
+        $this->assertEquals([['product_id' => $shampoo, 'name' => 'Shampoo', 'quantity' => 2, 'selling_price' => 8000, 'cost_price' => 3000]], $this->api($owner, 'GET', "/api/inventory/salon/services/{$braids}/usual-goods")->assertOk()->json('data'));
 
         $visit = fn (?array $materials) => $this->api($owner, 'POST', '/api/inventory/sales', [
             'payment_status' => 'paid', 'subtotal' => 10000, 'discount' => 0, 'tax' => 0, 'total' => 10000, 'paid_total' => 10000,
@@ -341,5 +342,16 @@ class SalonBooksTest extends TestCase
             'payment_status' => 'paid', 'subtotal' => 10000, 'discount' => 0, 'tax' => 0, 'total' => 10000, 'paid_total' => 10000,
             'items' => [['product_id' => $braids, 'quantity' => 1, 'unit_price' => 10000, 'materials' => [['product_id' => $dye, 'quantity' => 0]]]],
         ])->assertStatus(422);
+
+        // the till now sells the goods a visit used as their own lines in the same sale (the client pays service + goods), and the service
+        // takes none itself: the dye leaves stock once, the sale's total is both, and the goods are counted as goods
+        $this->api($owner, 'POST', '/api/inventory/sales', [
+            'payment_status' => 'paid', 'subtotal' => 20000, 'discount' => 0, 'tax' => 0, 'total' => 20000, 'paid_total' => 20000,
+            'items' => [
+                ['product_id' => $braids, 'quantity' => 1, 'unit_price' => 10000, 'materials' => []],
+                ['product_id' => $dye, 'quantity' => 2, 'unit_price' => 5000, 'unit_cost_snapshot' => 2000],
+            ],
+        ])->assertCreated()->assertJsonPath('data.total', fn ($t) => (float) $t === 20000.0);
+        $this->assertSame([17, 15], [$stock($shampoo), $stock($dye)]);
     }
 }
