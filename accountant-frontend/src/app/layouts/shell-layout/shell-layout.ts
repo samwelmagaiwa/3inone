@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { SmsUsage, readSmsUsage, smsBadge } from '../../pages/sms-usage/sms-usage';
+import { SmsUsage, readSmsUsage } from '../../pages/sms-usage/sms-usage';
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, HostListener, OnDestroy, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -114,7 +114,13 @@ export class ShellLayout implements OnDestroy {
   protected readonly bellOpen = signal(false);
   // the business owner's SMS counter beside the bell (null = not the owner, or not read yet)
   protected readonly sms = signal<SmsUsage | null>(null);
-  protected readonly smsBadgeText = computed(() => (this.sms() ? smsBadge(this.sms()!) : ''));
+  /** The top bar's SMS chip: how many were used and how many are left ("21 used · 2,920 left"), or only the used ones without a limit. */
+  protected readonly smsBadgeText = computed(() => {
+    const u = this.sms();
+    if (!u) return '';
+    const n = (x: number) => x.toLocaleString('en-US');
+    return u.limit === null ? this.i18n.t('sms.chip.used', n(u.used)) : this.i18n.t('sms.chip.left', n(u.used), n(u.remaining ?? Math.max(0, u.limit - u.used)));
+  });
   private bellTimer: ReturnType<typeof setInterval> | null = null;
   private payTimer: ReturnType<typeof setInterval> | null = null;
 

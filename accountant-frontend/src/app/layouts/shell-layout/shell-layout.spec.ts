@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 
 import { environment } from '../../../environments/environment';
 import { GroupsContext } from '../../core/groups/groups-context.service';
-import { configure, settle, text } from '../../testing';
+import { byTestId, configure, settle, text } from '../../testing';
 import { ShellLayout } from './shell-layout';
 
 async function open(who = {}, notifications: { id: number; title: string; body: string; read_at: string | null; created_at: string; type: string }[] = []) {
@@ -433,5 +433,23 @@ describe('the ME switch (Groups)', () => {
     TestBed.resetTestingModule();
     const staff = await open();
     expect(staff.el.querySelector('[data-testid="header-me"]')).toBeNull();
+  });
+});
+
+describe('the SMS chip in the top bar', () => {
+  it('says how many were used and how many are left, or only the used ones without a limit', async () => {
+    const usage = (limit: number | null, remaining: number | null) => ({ data: { used: 21, limit, remaining, percent: 0, blocked: false, warned: false, counted_in: 'parts' } });
+    const owner = { role: 'admin', services: ['salon'] };
+
+    let o = await open(owner);
+    o.h.http.match(`${environment.apiUrl}/business/sms-usage`).forEach((r) => r.flush(usage(2941, 2920)));
+    await settle(o.fixture);
+    expect(text(byTestId(o.el, 'header-sms-badge')!)).toBe('21 used · 2,920 left');
+
+    TestBed.resetTestingModule();
+    o = await open(owner);
+    o.h.http.match(`${environment.apiUrl}/business/sms-usage`).forEach((r) => r.flush(usage(null, null)));
+    await settle(o.fixture);
+    expect(text(byTestId(o.el, 'header-sms-badge')!)).toBe('21 used');
   });
 });
