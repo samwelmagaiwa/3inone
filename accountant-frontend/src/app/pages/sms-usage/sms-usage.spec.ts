@@ -50,7 +50,9 @@ describe('sms counter', () => {
   it('shows the counter since its fresh start, the figures, her own account and name, and the texts', async () => {
     const { el } = await open();
     expect(text(byTestId(el, 'sms-used')!)).toContain('3/2941');
-    expect(text(byTestId(el, 'sms-used')!)).toContain('since');
+    expect(text(byTestId(el, 'sms-used-since')!)).toContain('since');
+    // four columns: what | SMS | what | SMS
+    expect(byTestId(el, 'sms-figures')!.querySelectorAll('thead th').length).toBe(4);
     expect(text(byTestId(el, 'sms-left')!)).toContain('2938');
     expect(text(byTestId(el, 'sms-today')!)).toContain('3');
     expect(text(byTestId(el, 'sms-account')!)).toContain('Your own SMS account');

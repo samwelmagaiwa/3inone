@@ -119,27 +119,36 @@ export function smsBadge(u: SmsUsage): string {
         @if (u.lastError) { <p class="ph-badge ph-bad" role="alert" data-testid="sms-error">{{ i18n.t('sms.error') }}: {{ errorText(u.lastError) }}</p> }
 
         <div class="table-scroll-container fit-page">
-          <table class="grid-table g-grid" data-testid="sms-figures">
-            <thead><tr><th>{{ i18n.t('sms.what') }}</th><th class="text-right">{{ i18n.t('sms.' + u.countedIn) }}</th></tr></thead>
+          <!-- the figures two by two (what | SMS | what | SMS); on a phone-sized window each shows on its own line with its name -->
+          <table class="grid-table g-grid sms-four" data-testid="sms-figures">
+            <thead><tr>
+              <th>{{ i18n.t('sms.what') }}</th><th class="text-right">{{ i18n.t('sms.' + u.countedIn) }}</th>
+              <th>{{ i18n.t('sms.what') }}</th><th class="text-right">{{ i18n.t('sms.' + u.countedIn) }}</th>
+            </tr></thead>
             <tbody>
-              <tr data-testid="sms-used">
-                <td class="font-bold">{{ i18n.t('sms.used') }} @if (u.startedAt) { <span class="ph-muted">({{ i18n.t('sms.since', when(u.startedAt)) }})</span> }</td>
-                <td class="text-right font-bold" [class.ph-bad-text]="u.blocked">{{ badge() }}</td>
+              <tr>
+                <td class="no-col font-bold">{{ i18n.t('sms.used') }} @if (u.startedAt) { <span class="ph-muted" data-testid="sms-used-since">({{ i18n.t('sms.since', when(u.startedAt)) }})</span> }</td>
+                <td class="text-right font-bold" [class.ph-bad-text]="u.blocked" [attr.data-label]="i18n.t('sms.used')" data-testid="sms-used">{{ badge() }}</td>
+                <td class="no-col">{{ i18n.t('sms.left') }}</td>
+                <td class="text-right" [attr.data-label]="i18n.t('sms.left')" data-testid="sms-left">{{ u.remaining === null ? i18n.t('sms.nolimit') : u.remaining + (u.percent === null ? '' : ' (' + (100 - u.percent) + '%)') }}</td>
               </tr>
-              <tr data-testid="sms-left">
-                <td>{{ i18n.t('sms.left') }}</td>
-                <td class="text-right">{{ u.remaining === null ? i18n.t('sms.nolimit') : u.remaining + (u.percent === null ? '' : ' (' + (100 - u.percent) + '%)') }}</td>
+              <tr>
+                <td class="no-col">{{ i18n.t('sms.today') }}</td><td class="text-right" [attr.data-label]="i18n.t('sms.today')" data-testid="sms-today">{{ u.today }}</td>
+                <td class="no-col">{{ i18n.t('sms.week') }}</td><td class="text-right" [attr.data-label]="i18n.t('sms.week')" data-testid="sms-week">{{ u.week }}</td>
               </tr>
-              <tr data-testid="sms-today"><td>{{ i18n.t('sms.today') }}</td><td class="text-right">{{ u.today }}</td></tr>
-              <tr data-testid="sms-week"><td>{{ i18n.t('sms.week') }}</td><td class="text-right">{{ u.week }}</td></tr>
-              <tr data-testid="sms-month"><td>{{ i18n.t('sms.month') }}</td><td class="text-right">{{ u.month }}</td></tr>
-              <tr data-testid="sms-total"><td>{{ i18n.t('sms.total') }}</td><td class="text-right">{{ u.total }}</td></tr>
-              <tr data-testid="sms-account">
-                <td>{{ i18n.t('sms.account') }}</td>
-                <td class="text-right"><span class="ph-badge" [class.ph-good]="u.ownAccount">{{ i18n.t(u.ownAccount ? 'sms.own' : 'sms.platform') }}</span></td>
+              <tr>
+                <td class="no-col">{{ i18n.t('sms.month') }}</td><td class="text-right" [attr.data-label]="i18n.t('sms.month')" data-testid="sms-month">{{ u.month }}</td>
+                <td class="no-col">{{ i18n.t('sms.total') }}</td><td class="text-right" [attr.data-label]="i18n.t('sms.total')" data-testid="sms-total">{{ u.total }}</td>
               </tr>
-              <tr data-testid="sms-sender"><td>{{ i18n.t('sms.sender') }}</td><td class="text-right font-bold">{{ u.sender || i18n.t('sms.platform.name') }}</td></tr>
-              <tr data-testid="sms-last"><td>{{ i18n.t('sms.last') }}</td><td class="text-right">{{ u.lastSentAt ? when(u.lastSentAt) : '—' }}</td></tr>
+              <tr>
+                <td class="no-col">{{ i18n.t('sms.account') }}</td>
+                <td class="text-right" [attr.data-label]="i18n.t('sms.account')" data-testid="sms-account"><span class="ph-badge" [class.ph-good]="u.ownAccount">{{ i18n.t(u.ownAccount ? 'sms.own' : 'sms.platform') }}</span></td>
+                <td class="no-col">{{ i18n.t('sms.sender') }}</td><td class="text-right font-bold" [attr.data-label]="i18n.t('sms.sender')" data-testid="sms-sender">{{ u.sender || i18n.t('sms.platform.name') }}</td>
+              </tr>
+              <tr>
+                <td class="no-col">{{ i18n.t('sms.last') }}</td><td class="text-right" [attr.data-label]="i18n.t('sms.last')" data-testid="sms-last">{{ u.lastSentAt ? when(u.lastSentAt) : '—' }}</td>
+                <td class="no-col"></td><td class="sms-blank"></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -171,7 +180,11 @@ export function smsBadge(u: SmsUsage): string {
     </div>
     }
   `,
-  styles: [`.ph-bad-text { color: #dc2626; }`],
+  styles: [`.ph-bad-text { color: #dc2626; }
+    /* the second pair starts after a firmer line, so the two pairs read apart */
+    .sms-four th:nth-child(3), .sms-four td:nth-child(3) { border-left: 2px solid rgba(32, 184, 206, .55) !important; }
+    .sms-four th, .sms-four td { width: 25%; }
+    @media (max-width: 767px) { .sms-four td.sms-blank { display: none !important; } }`],
 })
 export class SmsUsagePage implements OnInit {
   private readonly http = inject(HttpClient);
