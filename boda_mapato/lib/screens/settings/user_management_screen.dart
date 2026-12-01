@@ -75,7 +75,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   }
 
   /// The roles a salon gives its people (the server and the app both know what each may do).
-  static const List<String> _salonRoles = <String>['accountant', 'hair_stylist', 'nail_technician', 'lash_makeup_artist'];
+  /// (Lashes and makeup are two roles; the old joined one is no longer offered, but a person who has it keeps it.)
+  static const List<String> _salonRoles = <String>['accountant', 'hair_stylist', 'nail_technician', 'lash_artist', 'makeup_artist', 'spa_therapist'];
 
   List<DropdownMenuItem<String>> get _roleDropdownItems => <DropdownMenuItem<String>>[
         ..._allRoleDropdownItems.where((DropdownMenuItem<String> item) =>
@@ -846,7 +847,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
-                    initialValue: _roleItemsForChange.any((e) => e.value == role) ? role : _defaultRole,
+                    initialValue: _roleItemsForChange.any((e) => e.value == role) || role == 'lash_makeup_artist' ? role : _defaultRole,
                     dropdownColor: ThemeConstants.primaryBlue,
                     style: const TextStyle(color: ThemeConstants.textPrimary),
                     decoration: InputDecoration(
@@ -860,7 +861,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         borderSide: BorderSide(color: Colors.white.withOpacity(0.3)),
                       ),
                     ),
-                    items: _roleItemsForChange,
+                    // A person with the old joined role still sees it, so opening this never changes them by accident.
+                    items: <DropdownMenuItem<String>>[
+                      ..._roleItemsForChange,
+                      if (role == 'lash_makeup_artist' && !_roleItemsForChange.any((e) => e.value == role))
+                        DropdownMenuItem<String>(value: role, child: Text(LocalizationService.instance.translate(role))),
+                    ],
                     onChanged: (v) => setState(() => role = v ?? _defaultRole),
                   ),
                   const SizedBox(height: 16),

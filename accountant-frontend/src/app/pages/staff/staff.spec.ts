@@ -67,7 +67,9 @@ describe('staff', () => {
     type(el, '[data-testid="st-phone"]', '0711000001');
     type(el, '[data-testid="st-email"]', 'asha@glow.test');
     const role = byTestId(el, 'st-role') as HTMLSelectElement;
-    expect(Array.from(role.options).map((o) => o.value)).toEqual(['manager', 'accountant', 'hair_stylist', 'nail_technician', 'lash_makeup_artist', 'viewer']);
+    expect(Array.from(role.options).map((o) => o.value)).toEqual(['manager', 'accountant', 'hair_stylist', 'nail_technician', 'lash_artist', 'makeup_artist', 'spa_therapist', 'viewer']);
+    // each has its own name, not the bare word
+    expect(Array.from(role.options).map((o) => o.textContent?.trim())).not.toContain('spa_therapist');
     role.value = 'hair_stylist';
     role.dispatchEvent(new Event('change', { bubbles: true }));
     fixture.detectChanges();

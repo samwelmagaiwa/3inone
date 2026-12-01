@@ -47,7 +47,9 @@ class _Roles {
     'operator',
     'hair_stylist',
     'nail_technician',
-    'lash_makeup_artist',
+    'lash_artist',
+    'makeup_artist',
+    'spa_therapist',
     'caretaker',
     'driver',
     'tenant',
@@ -62,6 +64,9 @@ class _Roles {
     'hair_stylist': <String>['salon'],
     'nail_technician': <String>['salon'],
     'lash_makeup_artist': <String>['salon'],
+    'lash_artist': <String>['salon'],
+    'makeup_artist': <String>['salon'],
+    'spa_therapist': <String>['salon'],
     'driver': <String>['transport'],
     'landlord': <String>['rental'],
     'caretaker': <String>['rental'],
@@ -95,6 +100,9 @@ class _Roles {
         'nail_technician' => sw ? 'Fundi wa kucha' : 'Nail technician',
         'lash_makeup_artist' =>
           sw ? 'Mpambaji wa kope na uso' : 'Lash & makeup artist',
+        'lash_artist' => sw ? 'Mtaalamu wa kope' : 'Lash artist',
+        'makeup_artist' => sw ? 'Mpambaji wa uso (makeup)' : 'Makeup artist',
+        'spa_therapist' => sw ? 'Mtaalamu wa spa' : 'Spa therapist',
         'caretaker' => sw ? 'Mlinzi wa nyumba' : 'Caretaker',
         'driver' => sw ? 'Dereva' : 'Driver',
         'tenant' => sw ? 'Mpangaji' : 'Tenant',
@@ -1034,7 +1042,7 @@ class _UsersControlScreenState extends State<UsersControlScreen> with WidgetsBin
             width: 320,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
-                for (final String r in _Roles.all)
+                for (final String r in <String>[..._Roles.all, if (!_Roles.all.contains(role)) role])
                   RadioListTile<String>(
                     key: Key('uc_role_$r'),
                     dense: true,

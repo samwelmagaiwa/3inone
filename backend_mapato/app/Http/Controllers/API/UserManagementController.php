@@ -285,7 +285,7 @@ class UserManagementController extends Controller
             // Required: login verifies the phone number, so an account without
             // one could never sign in.
             'phone_number' => ['required', 'string', 'max:50', new UniquePhoneInBusiness($phoneBusiness)],
-            'role' => 'nullable|string|in:super_admin,admin,driver,landlord,caretaker,tenant,viewer,manager,operator,sales_officer,hair_stylist,nail_technician,lash_makeup_artist,accountant',
+            'role' => 'nullable|string|in:super_admin,admin,driver,landlord,caretaker,tenant,viewer,manager,operator,sales_officer,hair_stylist,nail_technician,lash_makeup_artist,lash_artist,makeup_artist,spa_therapist,accountant',
             'is_active' => 'nullable|boolean',
             // Legacy single value - still accepted for old clients.
             'service_type' => 'nullable|string|in:rental,transport,inventory,salon,groups',
@@ -320,6 +320,11 @@ class UserManagementController extends Controller
                 'success' => false,
                 'message' => 'Select at least one service for this account.',
             ], 422);
+        }
+
+        // The salon's working roles exist only in the salon: such a person given no salon could never open their diary.
+        if (in_array($role, User::STYLIST_ROLES, true) && !in_array('salon', $serviceTypes, true)) {
+            return response()->json(['success' => false, 'message' => 'This role works in the salon: give the person the salon service.'], 422);
         }
 
         if (!$auth->isSuperAdmin()) {
@@ -362,7 +367,9 @@ class UserManagementController extends Controller
         // A super admin has no business of their own, so staff they create would belong to no
         // business and see an empty one. Naming the owner puts the new account inside that
         // business instead. Ignored for everyone else: an owner's staff always join their own.
-        $creator = $auth;
+        // Staff always join the business itself: the new account points straight at its owner (the account head), never at a
+        // person in between, so it stays in that business whoever made it.
+        $creator = $auth->isSuperAdmin() ? $auth : (User::query()->find($auth->accountHeadId()) ?? $auth);
         if ($auth->isSuperAdmin() && !empty($data['business_owner_id'])) {
             $business = User::query()->find($data['business_owner_id']);
 
@@ -525,7 +532,7 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             'email' => 'sometimes|email|unique:users,email,' . $user->id . ',id',
             // Unique inside this person's own business only.
             'phone_number' => ['sometimes', 'required', 'string', 'max:50', new UniquePhoneInBusiness(BusinessOwner::ofUser($user->id), (string) $user->id)],
-            'role' => 'sometimes|string|in:super_admin,admin,driver,landlord,caretaker,tenant,viewer,manager,operator,sales_officer,hair_stylist,nail_technician,lash_makeup_artist,accountant',
+            'role' => 'sometimes|string|in:super_admin,admin,driver,landlord,caretaker,tenant,viewer,manager,operator,sales_officer,hair_stylist,nail_technician,lash_makeup_artist,lash_artist,makeup_artist,spa_therapist,accountant',
             'is_active' => 'sometimes|boolean',
             'service_type' => 'nullable|string|in:rental,transport,inventory,salon,groups',
             'service_types' => 'nullable|array',

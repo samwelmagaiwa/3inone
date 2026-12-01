@@ -58,7 +58,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
       // The salon's roles: the owner, the accountant (till and books) and the people who do the work.
       return [
         DropdownMenuItem(value: 'admin', child: Text(LocalizationService.instance.translate('admin'))),
-        for (final String r in <String>['accountant', 'hair_stylist', 'nail_technician', 'lash_makeup_artist'])
+        for (final String r in <String>['accountant', 'hair_stylist', 'nail_technician', 'lash_artist', 'makeup_artist', 'spa_therapist'])
           DropdownMenuItem(value: r, child: Text(LocalizationService.instance.translate(r))),
         DropdownMenuItem(value: 'viewer', child: Text(LocalizationService.instance.translate('viewer'))),
       ];

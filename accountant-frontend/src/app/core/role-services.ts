@@ -8,6 +8,9 @@ export type ServiceKey = 'inventory' | 'salon' | 'rental' | 'transport' | 'group
 /** The services this web app can work in. The others are used on the phone. */
 export const WEB_SERVICES: ServiceKey[] = ['inventory', 'salon', 'groups'];
 
+/** The salon's people who do the work themselves (the same list as User::STYLIST_ROLES on the server); lash_makeup_artist is the old joined role. */
+export const SALON_WORK_ROLES = ['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'lash_artist', 'makeup_artist', 'spa_therapist'];
+
 export function servicesForRole(role: string): ServiceKey[] {
   switch (role.toLowerCase()) {
     case 'super_admin':
@@ -22,6 +25,9 @@ export function servicesForRole(role: string): ServiceKey[] {
     case 'hair_stylist':
     case 'nail_technician':
     case 'lash_makeup_artist':
+    case 'lash_artist':
+    case 'makeup_artist':
+    case 'spa_therapist':
     case 'accountant':
       return ['salon'];
     case 'driver':

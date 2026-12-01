@@ -50,10 +50,13 @@ bool canSeeSalonProfitHere(final BuildContext context) {
   }
 }
 
-/// The people who do the work themselves: hair stylists, nail technicians, lash and makeup artists. They see their own
+/// The people who do the work themselves (the same list as User::STYLIST_ROLES on the server). lash_makeup_artist is the old
+/// joined role, kept for the people who still have it.
+const List<String> salonWorkRoles = <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'lash_artist', 'makeup_artist', 'spa_therapist'];
+
+/// The people who do the work themselves: hair, nails, lashes, makeup, spa. They see their own
 /// diary and income; booking is for the reception and the owner. (The server enforces it; this decides what is shown.)
-bool isStylistRole(final UserData? user) =>
-    user != null && const <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist'].contains(user.role.toLowerCase());
+bool isStylistRole(final UserData? user) => user != null && salonWorkRoles.contains(user.role.toLowerCase());
 
 bool isStylistHere(final BuildContext context, {final bool listen = true}) {
   try {

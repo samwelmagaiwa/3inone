@@ -17,7 +17,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// The salon's roles in the app: what each is allowed (the same table as the server), that each means the salon, who
 /// sees the money, and that a stylist works the diary but does not write it.
-const List<String> _salonRoles = <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'accountant'];
+const List<String> _salonRoles = <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'lash_artist', 'makeup_artist', 'spa_therapist', 'accountant'];
 const List<String> _removedRoles = <String>['receptionist', 'cashier', 'stock_manager'];
 
 UserData _user(String role) => UserData(id: 'u1', name: 'Someone', email: 's@example.test', role: role, isActive: true, serviceTypes: const <String>['salon']);
@@ -67,6 +67,9 @@ void main() {
       'hair_stylist': <String, bool>{'inv_create_sales': false, 'inv_salon_feedback': false, 'inv_salon_appointments': true, 'inv_report_damage': true, 'inv_view_reports': false, 'inv_view_expenses': false, 'inv_view_cash': false, 'inv_manage_settings': false, 'inv_manage_stock': false},
       'nail_technician': <String, bool>{'inv_create_sales': false, 'inv_report_damage': true, 'inv_view_reports': false, 'inv_manage_products': false},
       'lash_makeup_artist': <String, bool>{'inv_create_sales': false, 'inv_report_damage': true, 'inv_view_reports': false, 'inv_manage_products': false},
+      'lash_artist': <String, bool>{'inv_create_sales': false, 'inv_report_damage': true, 'inv_view_reports': false, 'inv_manage_products': false},
+      'makeup_artist': <String, bool>{'inv_create_sales': false, 'inv_report_damage': true, 'inv_view_reports': false, 'inv_manage_products': false},
+      'spa_therapist': <String, bool>{'inv_create_sales': false, 'inv_report_damage': true, 'inv_view_reports': false, 'inv_manage_products': false},
       'accountant': <String, bool>{'inv_create_sales': true, 'inv_manage_sales': true, 'inv_view_cash': true, 'inv_view_credit': true, 'inv_view_reports': true, 'inv_view_expenses': true, 'inv_manage_expenses': true, 'inv_manage_stock': false, 'inv_manage_products': false, 'inv_manage_settings': false},
     };
 
@@ -130,14 +133,14 @@ void main() {
       for (final String role in <String>['admin', 'administrator', 'manager', 'accountant', 'super_admin']) {
         expect(canSeeSalonMoney(_user(role)), isTrue, reason: role);
       }
-      for (final String role in <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'sales_officer', 'viewer']) {
+      for (final String role in <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'lash_artist', 'makeup_artist', 'spa_therapist', 'sales_officer', 'viewer']) {
         expect(canSeeSalonMoney(_user(role)), isFalse, reason: role);
       }
       expect(canSeeSalonMoney(null), isFalse);
     });
 
     test('a stylist is one of the three who do the work themselves', () {
-      for (final String role in <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist']) {
+      for (final String role in <String>['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'lash_artist', 'makeup_artist', 'spa_therapist']) {
         expect(isStylistRole(_user(role)), isTrue, reason: role);
       }
       for (final String role in <String>['admin', 'manager', 'accountant']) {

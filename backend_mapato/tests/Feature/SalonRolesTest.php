@@ -18,7 +18,7 @@ class SalonRolesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const SALON_ROLES = ['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'accountant'];
+    private const SALON_ROLES = ['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'lash_artist', 'makeup_artist', 'spa_therapist', 'accountant'];
     private const REMOVED_ROLES = ['receptionist', 'cashier', 'stock_manager'];
 
     private int $seq = 0;
@@ -82,6 +82,73 @@ class SalonRolesTest extends TestCase
             $this->assertSame($role, $user->role, $role);
             $this->assertContains('salon', $user->allowedServiceTypes(), $role);
         }
+    }
+
+    public function test_lash_makeup_and_spa_are_roles_of_their_own_that_work_like_a_stylist(): void
+    {
+        $owner = $this->salon('Mary Beauty');
+        $wash = $this->service($owner, 'Wash', 5000);
+
+        foreach (['lash_artist', 'makeup_artist', 'spa_therapist'] as $i => $role) {
+            $worker = $this->person($owner, ucfirst($role), $role);
+            $this->assertContains('salon', $worker->allowedServiceTypes(), $role);
+            // Their own diary only, no money, no goods to change.
+            foreach (['inv_salon_appointments' => true, 'inv_report_damage' => true, 'inv_create_sales' => false, 'inv_view_reports' => false, 'inv_view_cash' => false, 'inv_manage_products' => false] as $perm => $allowed) {
+                $this->assertSame($allowed, $worker->hasInventoryPermission($perm), "{$role} / {$perm}");
+            }
+            $this->api($worker, 'GET', '/api/inventory/salon/payroll')->assertStatus(403);
+            // The accountant books a client for them; they cannot book for themselves.
+            $this->api($owner, 'POST', '/api/inventory/salon/appointments', ['client_name' => "Client {$i}", 'starts_at' => '2026-10-08 1' . $i . ':00', 'services' => [['product_id' => $wash]], 'staff_id' => (string) $worker->id])->assertCreated();
+            $this->api($worker, 'POST', '/api/inventory/salon/appointments', ['client_name' => 'Self', 'starts_at' => '2026-10-08 16:00', 'services' => [['product_id' => $wash]]])->assertStatus(403);
+            $this->assertSame(["Client {$i}"], array_column($this->api($worker, 'GET', '/api/inventory/salon/appointments?date=2026-10-08')->json('data'), 'client_name'), $role);
+        }
+    }
+
+    public function test_the_people_an_owner_creates_join_her_own_business_and_no_other(): void
+    {
+        $mary = $this->salon('Mary Beauty');
+        $other = $this->salon('Other Salon');
+
+        foreach (['lash_artist', 'makeup_artist', 'spa_therapist', 'hair_stylist'] as $i => $role) {
+            $this->api($mary, 'POST', '/api/admin/users', [
+                'name' => "Mary staff {$i}", 'email' => "ms{$i}@example.test", 'password' => 'password123', 'password_confirmation' => 'password123',
+                'phone_number' => '07140000' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), 'role' => $role, 'service_types' => ['salon'],
+            ])->assertCreated();
+            $made = User::where('email', "ms{$i}@example.test")->firstOrFail();
+            $this->assertSame((string) $mary->id, (string) $made->created_by, $role);
+            $this->assertSame((string) $mary->id, $made->accountHeadId(), $role);
+        }
+
+        // Her list has all four; the other salon sees none of them.
+        $marys = array_column($this->api($mary, 'GET', '/api/admin/users/mine?created_by=me&limit=200')->assertOk()->json('data.users'), 'email');
+        $others = array_column($this->api($other, 'GET', '/api/admin/users/mine?limit=200')->assertOk()->json('data.users'), 'email');
+        foreach (range(0, 3) as $i) {
+            $this->assertContains("ms{$i}@example.test", $marys);
+            $this->assertNotContains("ms{$i}@example.test", $others);
+        }
+
+        // A business id sent by an owner is ignored: the person still joins her own business.
+        $this->api($mary, 'POST', '/api/admin/users', [
+            'name' => 'Sneaky', 'email' => 'sneaky@example.test', 'password' => 'password123', 'password_confirmation' => 'password123',
+            'phone_number' => '0714999999', 'role' => 'spa_therapist', 'service_types' => ['salon'], 'business_owner_id' => (string) $other->id,
+        ])->assertCreated();
+        $this->assertSame((string) $mary->id, User::where('email', 'sneaky@example.test')->firstOrFail()->accountHeadId());
+
+        // The other salon cannot change or remove Mary's people.
+        $id = (string) User::where('email', 'ms0@example.test')->value('id');
+        $this->api($other, 'PUT', "/api/admin/users/{$id}", ['role' => 'viewer'])->assertStatus(403);
+        $this->assertSame('lash_artist', User::whereKey($id)->value('role'));
+
+        // A salon working role needs the salon itself.
+        $this->api($mary, 'POST', '/api/admin/users', [
+            'name' => 'No salon', 'email' => 'nosalon@example.test', 'password' => 'password123', 'password_confirmation' => 'password123',
+            'phone_number' => '0714888888', 'role' => 'makeup_artist', 'service_types' => ['inventory'],
+        ])->assertStatus(422);
+
+        // Mary moves an old "lash and makeup" person to one of the new roles.
+        $old = $this->person($mary, 'Furaha', 'lash_makeup_artist');
+        $this->api($mary, 'PUT', "/api/admin/users/{$old->id}", ['role' => 'makeup_artist'])->assertOk();
+        $this->assertSame('makeup_artist', $old->fresh()->role);
     }
 
     public function test_a_new_accountant_is_texted_how_to_sign_in_and_must_choose_her_own_password(): void

@@ -25,6 +25,9 @@ List<String> servicesForRole(String role) {
     case 'hair_stylist':
     case 'nail_technician':
     case 'lash_makeup_artist':
+    case 'lash_artist':
+    case 'makeup_artist':
+    case 'spa_therapist':
     case 'accountant':
       return ['salon'];
     case 'driver':

@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { SALON_WORK_ROLES } from '../../core/role-services';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -217,7 +218,7 @@ export class AppointmentsPage implements OnInit {
 
   protected readonly isToday = computed(() => this.day() === this.todayKey);
   /** A stylist works the diary; booking is for the reception and the owner. */
-  protected readonly stylist = computed(() => ['hair_stylist', 'nail_technician', 'lash_makeup_artist'].includes((this.auth.user()?.role ?? '').toLowerCase()));
+  protected readonly stylist = computed(() => SALON_WORK_ROLES.includes((this.auth.user()?.role ?? '').toLowerCase()));
 
   protected readonly weekday = computed(() => {
     const [y, m, d] = this.day().split('-').map(Number);

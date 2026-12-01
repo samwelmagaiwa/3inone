@@ -26,7 +26,8 @@ export interface StaffMember {
 }
 
 /** The roles a salon gives its people, and the ones a shop or depot gives. The server decides again what each may do. */
-export const SALON_ROLES = ['manager', 'accountant', 'hair_stylist', 'nail_technician', 'lash_makeup_artist', 'viewer'];
+// Lashes and makeup are two roles (the old joined one is no longer offered; a person who has it keeps it), and a spa therapist.
+export const SALON_ROLES = ['manager', 'accountant', 'hair_stylist', 'nail_technician', 'lash_artist', 'makeup_artist', 'spa_therapist', 'viewer'];
 export const SHOP_ROLES = ['manager', 'sales_officer', 'accountant', 'operator', 'viewer'];
 
 /**

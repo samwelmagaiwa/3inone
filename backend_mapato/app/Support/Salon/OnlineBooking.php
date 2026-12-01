@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 final class OnlineBooking
 {
     /** The people a client may choose: those who do the work themselves. */
-    public const STYLIST_ROLES = ['hair_stylist', 'nail_technician', 'lash_makeup_artist'];
+    public const STYLIST_ROLES = User::STYLIST_ROLES;
 
     private const STEP_MINUTES = 30;
 

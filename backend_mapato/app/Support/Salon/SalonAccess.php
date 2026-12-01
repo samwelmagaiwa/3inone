@@ -46,6 +46,6 @@ final class SalonAccess
     /** Hair stylists, nail technicians, lash and makeup artists: they see only their own diary, results and pay. */
     public static function isStylist(User $user): bool
     {
-        return in_array(strtolower((string) $user->role), ['hair_stylist', 'nail_technician', 'lash_makeup_artist'], true);
+        return in_array(strtolower((string) $user->role), User::STYLIST_ROLES, true);
     }
 }

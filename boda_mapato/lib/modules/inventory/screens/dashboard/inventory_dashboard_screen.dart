@@ -455,6 +455,9 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
       case 'hair_stylist':
       case 'nail_technician':
       case 'lash_makeup_artist':
+      case 'lash_artist':
+      case 'makeup_artist':
+      case 'spa_therapist':
       case 'accountant':
         return LocalizationService.instance.translate(role.toLowerCase());
       default:              return role.replaceAll('_', ' ');

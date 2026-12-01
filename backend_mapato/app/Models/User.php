@@ -89,6 +89,12 @@ class User extends Authenticatable
     }
 
     /**
+     * The salon's people who do the work themselves (hair, nails, lashes, makeup, spa): each sees only their own diary, clients,
+     * results and pay, and a client may book them. One list, used everywhere that question is asked.
+     */
+    public const STYLIST_ROLES = ['hair_stylist', 'nail_technician', 'lash_makeup_artist', 'lash_artist', 'makeup_artist', 'spa_therapist'];
+
+    /**
      * User roles
      */
     const ROLES = [
@@ -99,7 +105,10 @@ class User extends Authenticatable
         // The salon's own roles.
         'hair_stylist'  => 'Hair Stylist',
         'nail_technician' => 'Nail Technician',
-        'lash_makeup_artist' => 'Lash & Makeup Artist',
+        'lash_makeup_artist' => 'Lash & Makeup Artist', // the old joined role: kept for the people who already have it, no longer offered
+        'lash_artist'   => 'Lash Artist',
+        'makeup_artist' => 'Makeup Artist',
+        'spa_therapist' => 'Spa Therapist',
         'accountant'    => 'Accountant',
         'operator'      => 'Operator',
         'viewer'        => 'Viewer',
@@ -391,6 +400,9 @@ class User extends Authenticatable
         'hair_stylist'  => ['salon'],
         'nail_technician' => ['salon'],
         'lash_makeup_artist' => ['salon'],
+        'lash_artist'   => ['salon'],
+        'makeup_artist' => ['salon'],
+        'spa_therapist' => ['salon'],
         'accountant'    => ['salon'],
         'driver'        => ['transport'],
         'landlord'      => ['rental'],
@@ -549,6 +561,9 @@ class User extends Authenticatable
         'hair_stylist' => ['inv_view_products','inv_view_reminders','inv_report_damage', 'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team'],
         'nail_technician' => ['inv_view_products','inv_view_reminders','inv_report_damage', 'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team'],
         'lash_makeup_artist' => ['inv_view_products','inv_view_reminders','inv_report_damage', 'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team'],
+        'lash_artist' => ['inv_view_products','inv_view_reminders','inv_report_damage', 'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team'],
+        'makeup_artist' => ['inv_view_products','inv_view_reminders','inv_report_damage', 'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team'],
+        'spa_therapist' => ['inv_view_products','inv_view_reminders','inv_report_damage', 'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team'],
         // The till and the books: sales, bookings, payments, receipts, returns, the daily cash, clients' credit, expenses,
         // financial reports and payroll.
         // The sections it starts with are the books' own: bookings, the money pages, payroll and the trends. The owner can switch any of

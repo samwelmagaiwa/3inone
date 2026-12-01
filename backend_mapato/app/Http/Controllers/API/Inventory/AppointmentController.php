@@ -141,7 +141,7 @@ class AppointmentController extends Controller
     /** The people who do the work themselves: hair stylists, nail technicians, lash and makeup artists. */
     private function isStylist(Request $request): bool
     {
-        return in_array(strtolower((string) $request->user()->role), ['hair_stylist', 'nail_technician', 'lash_makeup_artist'], true);
+        return in_array(strtolower((string) $request->user()->role), \App\Models\User::STYLIST_ROLES, true);
     }
 
     /** Booking is for the reception and the owner; a stylist works the diary, they do not write it. */
