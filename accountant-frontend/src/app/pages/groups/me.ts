@@ -66,10 +66,10 @@ const SECTIONS: Record<string, Tab[]> = {
 
       @if (member(); as m) {
         <div class="ph-tiles g-tiles-row" data-testid="g-me-tiles">
-          <div class="ph-tile g-t-teal"><span class="ph-muted">{{ i18n.t('g.name') }}</span><b [title]="m['full_name']">{{ m['full_name'] }}</b></div>
-          <div class="ph-tile g-t-gray"><span class="ph-muted">{{ i18n.t('g.number') }}</span><b>{{ m['member_number'] || m['application_ref'] || '—' }}</b></div>
+          <!-- the account: its number and balance first (the name is already at the top of the page) -->
+          <div class="ph-tile g-t-gray" data-testid="g-me-number"><span class="ph-muted">{{ i18n.t('g.me6.number') }}</span><b>{{ m['member_number'] || m['application_ref'] || '—' }}</b></div>
+          <div class="ph-tile g-t-teal" data-testid="g-me-account"><span class="ph-muted">{{ i18n.t('g.me6.balance') }}</span><b class="ph-accent">{{ tsh(account()) }}</b></div>
           <div class="ph-tile g-t-green"><span class="ph-muted">{{ i18n.t('g.status') }}</span><b [class]="tone(m['status'])">{{ status(m['status']) }}</b></div>
-          <div class="ph-tile g-t-teal" data-testid="g-me-account"><span class="ph-muted">{{ i18n.t('g.me.account') }}</span><b class="ph-accent">{{ tsh(account()) }}</b></div>
           <div class="ph-tile g-t-blue"><span class="ph-muted">{{ i18n.t('g.savings') }}</span><b>{{ tsh(n(balances()['savings'])) }}</b></div>
           <div class="ph-tile g-t-purple"><span class="ph-muted">{{ i18n.t('g.shares') }}</span><b>{{ tsh(n(balances()['shares'])) }}</b></div>
           <div class="ph-tile g-t-yellow"><span class="ph-muted">{{ i18n.t('g.cat.joining_fee') }}</span><b>{{ tsh(n(balances()['joining_fee'])) }}</b></div>

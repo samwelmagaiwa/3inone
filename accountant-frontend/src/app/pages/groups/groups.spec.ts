@@ -965,6 +965,12 @@ describe('Groups My account: my receipts and my statement', () => {
     await new Promise((r) => setTimeout(r, 0));
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
+    // the cards: no name card (the name is at the top already); the account number and its balance come first
+    const tiles = byTestId(el, 'g-me-tiles')!;
+    expect(text(tiles)).not.toContain('Name');
+    expect(text(byTestId(el, 'g-me-number')!)).toContain('Account number');
+    expect(text(byTestId(el, 'g-me-number')!)).toContain('UWM-0001');
+    expect(text(byTestId(el, 'g-me-account')!)).toContain('Account balance');
 
     (byTestId(el, 'g-me-tab-receipts') as HTMLButtonElement).click();
     await settle(fixture);

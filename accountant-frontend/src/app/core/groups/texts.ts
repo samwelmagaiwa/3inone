@@ -110,6 +110,8 @@ export const G_TEXTS: Record<string, [sw: string, en: string]> = {
   'g.female': ['Mwanamke', 'Female'],
   // ---- ME and my account
   'nav.g.me': ['Akaunti yangu', 'My account'],
+  'g.me6.number': ['Namba ya akaunti', 'Account number'],
+  'g.me6.balance': ['Salio la akaunti (akiba + hisa)', 'Account balance (savings + shares)'],
   'nav.g.my.loans': ['Mikopo yangu', 'My loans'],
   'nav.g.my.loans.hint': ['Mikopo yangu na niliowadhamini', 'My loans and those I guarantee'],
   'nav.g.my.dividends': ['Gawio langu', 'My dividends'],
