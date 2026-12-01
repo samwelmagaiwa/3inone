@@ -2109,7 +2109,9 @@ body:has(.theme-phone) .swal-bs-pre { background: rgba(255,255,255,.08) !importa
 /* ═══ Groups (Vikundi) pages: the page's controls in ONE row above the table (section tabs, status chips, search, filters, buttons, the
    count at the right). It wraps only when the screen is too narrow, and nothing is cut. ═══ */
 .g-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.g-toolbar .g-seg { display: inline-flex; flex-wrap: nowrap; gap: 4px; padding: 3px; border-radius: 99px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
+.g-toolbar .g-seg { display: inline-flex; flex-wrap: nowrap; gap: 4px; padding: 3px; border-radius: 99px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); max-width: 100%; min-width: 0; }
+/* A row of many tabs (My account has 14) never pushes the page wider than the screen: it goes onto a second line instead */
+.g-toolbar .g-seg:has(> .pill-tab:nth-child(7)) { flex-wrap: wrap; border-radius: 16px; }
 .g-toolbar .g-seg .pill-tab { padding: 6px 10px; border-radius: 99px; font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .g-toolbar .g-sep { width: 1px; align-self: stretch; margin: 2px 2px; background: rgba(255,255,255,.18); }
 .g-toolbar :is(.g-search, .g-select) { height: 38px; padding: 0 12px; border-radius: 10px; font-size: 14px; font-weight: 600; background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.22); }
