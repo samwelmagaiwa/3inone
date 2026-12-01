@@ -27,14 +27,15 @@ class _Server extends ApiService {
           _row(1, 'Braids', 40000, service: true),
           if (!noGoods) _row(2, 'Shampoo', 8000, cost: 3000),
           if (!noGoods) _row(3, 'Dye', 12000, cost: 5000),
+          if (!noGoods) _row(4, 'Wig', 90000, cost: 60000, stock: 0),
         ],
       };
     }
     return <String, dynamic>{'data': <dynamic>[]};
   }
 
-  static Map<String, dynamic> _row(int id, String name, num price, {bool service = false, num cost = 0}) => <String, dynamic>{
-        'id': id, 'name': name, 'sku': 'P-$id', 'cost_price': cost, 'selling_price': price, 'unit': 'pcs', 'quantity': 20, 'min_stock': 0,
+  static Map<String, dynamic> _row(int id, String name, num price, {bool service = false, num cost = 0, int stock = 20}) => <String, dynamic>{
+        'id': id, 'name': name, 'sku': 'P-$id', 'cost_price': cost, 'selling_price': price, 'unit': 'pcs', 'quantity': stock, 'min_stock': 0,
         'status': 'active', 'is_service': service, 'units': <dynamic>[], 'price_options': <dynamic>[], 'staff_ids': <dynamic>[],
       };
 }
@@ -131,6 +132,24 @@ void main() {
     // two braids: twice the goods
     line.qty = 2;
     expect(inv.cartSubtotal, 144000);
+  });
+
+  testWidgets('a good with nothing in stock is refused with a plain message and stays out', (t) async {
+    final InventoryProvider inv = await _open(t);
+
+    await t.tap(find.byType(DropdownButtonFormField<int>));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Wig  (in stock 0) · out of stock'), findsWidgets);
+    await t.tap(find.textContaining('Wig').last);
+    await t.pumpAndSettle();
+
+    expect(find.text('Wig is not available: there is none left in stock. Choose other goods, or add stock first.'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('good_4')), findsNothing);
+    await t.tap(_k('goods_save'));
+    for (int i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 150));
+    }
+    expect(inv.cart.single.usedGoods!.map((InvUsedGood g) => g.name), isNot(contains('Wig')));
   });
 
   testWidgets('choosing nothing is allowed: no goods were used', (t) async {

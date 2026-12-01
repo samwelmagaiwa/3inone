@@ -595,6 +595,43 @@ describe('the till in a salon', () => {
     expect(text(byTestId(el, 'used-qty-9-2')!)).toBe('3');
   });
 
+  it('a good with nothing in stock is refused with a plain message, and the amount never goes past what is in stock', async () => {
+    const { h, fixture, el } = await open({}, [cut], true);
+    byTestId(el, 'good-9')!.click();
+    await settle(fixture);
+    h.http.expectOne((r) => r.url.endsWith('/salon/services/9/usual-goods')).flush({ data: [] });
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products') && r.params.get('is_service') === '0').flush({
+      data: [
+        { id: 4, name: 'Lace Wig', selling_price: 90000, cost_price: 60000, quantity: 0, status: 'active', is_service: 0 },
+        { id: 3, name: 'Oil', selling_price: 9000, cost_price: 4000, quantity: 2, status: 'active', is_service: 0 },
+      ],
+      meta: { last_page: 1 },
+    });
+    await settle(fixture);
+
+    // the list says it is out of stock, and choosing it says it is not available and leaves it out
+    const pick = byTestId(el, 'goods-add') as HTMLSelectElement;
+    expect(Array.from(pick.options).map((o) => o.text.trim())).toContain('Lace Wig (0) · out of stock');
+    pick.value = '4';
+    pick.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(text(byTestId(el, 'goods-error')!)).toBe('Lace Wig is not available: there is none left in stock. Choose other goods, or add stock first.');
+    expect(byTestId(el, 'draft-qty-4')).toBeNull();
+
+    // two oil in stock: a third is refused
+    pick.value = '3';
+    pick.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    expect(byTestId(el, 'goods-error')).toBeNull();
+    byTestId(el, 'draft-more-3')!.click();
+    await settle(fixture);
+    expect((byTestId(el, 'draft-qty-3') as HTMLInputElement).value).toBe('2');
+    byTestId(el, 'draft-more-3')!.click();
+    await settle(fixture);
+    expect((byTestId(el, 'draft-qty-3') as HTMLInputElement).value).toBe('2');
+    expect(text(byTestId(el, 'goods-error')!)).toBe('Only 2 of Oil left in stock, and this service needs 3.');
+  });
+
   it('Enter in the goods search adds the first match', async () => {
     const { h, fixture, el } = await open({}, [cut], true);
     byTestId(el, 'good-9')!.click();

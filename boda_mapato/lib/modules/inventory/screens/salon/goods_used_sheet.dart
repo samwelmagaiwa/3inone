@@ -62,6 +62,36 @@ class _GoodsSheet extends StatefulWidget {
 class _GoodsSheetState extends State<_GoodsSheet> {
   late final Map<int, int> _qty = Map<int, int>.of(widget.start);
 
+  /// Why the last choice was refused: a good with none left, or not enough of it ('' = nothing wrong).
+  String _error = '';
+
+  /// Why [need] of this good cannot be used for this line ('' when it can): none left in stock, or fewer than needed.
+  String _problem(final InvProduct p, final int need) {
+    final bool sw = LocalizationService.instance.isSwahili;
+    if (p.quantity <= 0) {
+      return sw
+          ? '${p.name} haipatikani: hakuna iliyobaki dukani. Chagua bidhaa nyingine, au ongeza stoo kwanza.'
+          : '${p.name} is not available: there is none left in stock. Choose other goods, or add stock first.';
+    }
+    if (need > p.quantity) {
+      final String have = '${p.quantity}';
+      return sw ? 'Zimebaki $have tu za ${p.name}, na huduma hii inahitaji $need.' : 'Only $have of ${p.name} left in stock, and this service needs $need.';
+    }
+    return '';
+  }
+
+  /// How many of the service the goods are for (each is needed that many times).
+  int get _lineQty => widget.item.qty < 1 ? 1 : widget.item.qty;
+
+  /// Use [qty] of a good (for one service), or say plainly why not.
+  void _set(final InvProduct p, final int qty) {
+    final String why = qty > (_qty[p.id] ?? 0) ? _problem(p, qty * _lineQty) : '';
+    setState(() {
+      _error = why;
+      if (why.isEmpty) _qty[p.id] = qty;
+    });
+  }
+
   /// The salon's goods (never its services), as the product list has them now.
   List<InvProduct> get _goods => widget.inv.products.where((InvProduct p) => !p.isService && p.status != 'inactive').toList();
 
@@ -75,6 +105,13 @@ class _GoodsSheetState extends State<_GoodsSheet> {
   }
 
   void _save() {
+    // nothing is saved while a good is short (a service's usual goods may have run out)
+    for (final InvProduct p in _goods) {
+      final int q = _qty[p.id] ?? 0;
+      if (q <= 0) continue;
+      final String why = _problem(p, q * _lineQty);
+      if (why.isNotEmpty) return setState(() => _error = why);
+    }
     widget.item.usedGoods = <InvUsedGood>[
       for (final InvProduct p in _goods)
         // with its price: the client pays the service and these goods together
@@ -101,6 +138,19 @@ class _GoodsSheetState extends State<_GoodsSheet> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
             Text(sw ? 'Chagua bidhaa zote zilizotumika kwa mtindo huu.' : 'Choose every item used for this style.', style: ThemeConstants.captionStyle),
             SizedBox(height: 8.h),
+            if (_error.isNotEmpty)
+              Container(
+                key: const ValueKey<String>('goods_error'),
+                width: double.infinity,
+                margin: EdgeInsets.only(bottom: 8.h),
+                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10.r),
+                  border: Border.all(color: Colors.red.withValues(alpha: 0.5)),
+                ),
+                child: Text(_error, style: TextStyle(color: const Color(0xFFFECACA), fontWeight: FontWeight.w700, fontSize: 13.sp)),
+              ),
             if (goods.isEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 8.h),
@@ -121,9 +171,16 @@ class _GoodsSheetState extends State<_GoodsSheet> {
                 decoration: salonInput(labelText: sw ? 'Chagua bidhaa' : 'Select goods'),
                 items: <DropdownMenuItem<int>>[
                   for (final InvProduct p in rest)
-                    DropdownMenuItem<int>(value: p.id, child: Text('${p.name}  (${sw ? 'zilizopo' : 'in stock'} ${p.quantity})', overflow: TextOverflow.ellipsis)),
+                    DropdownMenuItem<int>(
+                      value: p.id,
+                      child: Text(
+                        '${p.name}  (${sw ? 'zilizopo' : 'in stock'} ${p.quantity})${p.quantity <= 0 ? (sw ? ' · imeisha' : ' · out of stock') : ''}',
+                        overflow: TextOverflow.ellipsis,
+                        style: p.quantity <= 0 ? const TextStyle(color: Color(0xFFFCA5A5)) : null,
+                      ),
+                    ),
                 ],
-                onChanged: rest.isEmpty ? null : (int? id) => setState(() => _qty[id!] = 1),
+                onChanged: rest.isEmpty ? null : (int? id) => _set(goods.firstWhere((InvProduct g) => g.id == id), 1),
               ),
               for (final InvProduct p in chosen)
                 ListTile(
@@ -136,13 +193,16 @@ class _GoodsSheetState extends State<_GoodsSheet> {
                     IconButton(
                       key: ValueKey<String>('good_minus_${p.id}'),
                       icon: const Icon(Icons.remove_circle_outline, color: Colors.white70),
-                      onPressed: () => setState(() => _qty[p.id] = (_qty[p.id] ?? 0) - 1),
+                      onPressed: () => setState(() {
+                        _error = '';
+                        _qty[p.id] = (_qty[p.id] ?? 0) - 1;
+                      }),
                     ),
                     SizedBox(width: 24.w, child: Text('${_qty[p.id] ?? 0}', textAlign: TextAlign.center, style: ThemeConstants.bodyStyle.copyWith(fontWeight: FontWeight.w800))),
                     IconButton(
                       key: ValueKey<String>('good_plus_${p.id}'),
                       icon: const Icon(Icons.add_circle_outline, color: ThemeConstants.invAccent),
-                      onPressed: () => setState(() => _qty[p.id] = (_qty[p.id] ?? 0) + 1),
+                      onPressed: () => _set(p, (_qty[p.id] ?? 0) + 1),
                     ),
                   ]),
                 ),

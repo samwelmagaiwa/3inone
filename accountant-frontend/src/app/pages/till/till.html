@@ -540,6 +540,9 @@
 <app-modal-dialog [show]="!!goodsFor()" [title]="i18n.t('till.goods.title')" [eyebrow]="goodsFor_name()" size="md" (close)="goodsFor.set(null)">
   <div slot="body" class="space-y-3">
     <p class="text-sm text-slate-500">{{ i18n.t('till.goods.hint') }}</p>
+    @if (goodsError()) {
+      <p class="goods-error" role="alert" data-testid="goods-error">{{ goodsError() }}</p>
+    }
     @for (g of goodsDraft(); track g.productId; let i = $index) {
       <div class="flex items-center gap-3">
         <span class="grow font-bold text-slate-800">{{ g.name }}</span>
@@ -560,7 +563,7 @@
       <input class="modal-input search-input" type="search" [ngModel]="goodsQuery()" (ngModelChange)="goodsQuery.set($event)" (keydown.enter)="$event.preventDefault(); addFirstGood()" [placeholder]="i18n.t('till.goods.search')" [attr.aria-label]="i18n.t('till.goods.search')" autocomplete="off" data-testid="goods-search">
       <select class="modal-input" (change)="pickGood($any($event.target).value); $any($event.target).value = ''" [attr.aria-label]="i18n.t('till.goods.add')" data-testid="goods-add">
         <option value="">{{ goodsLoading() ? i18n.t('common.loading') : i18n.t('till.goods.add') }}</option>
-        @for (p of goodsPickList(); track p.id) { <option [value]="p.id">{{ p.name }} ({{ p.quantity }})</option> }
+        @for (p of goodsPickList(); track p.id) { <option [value]="p.id">{{ p.name }} ({{ p.quantity }}){{ p.quantity <= 0 ? ' · ' + i18n.t('till.goods.soldout') : '' }}</option> }
       </select>
       </div>
       @if (goodsQuery().trim()) {
@@ -746,6 +749,8 @@
   .qty-box.is-bad { border-color: #f87171; background: #fff7f7; }
   .used-goods { display: block; width: 100%; font-size: 12px; font-weight: 600; color: #475a8f; }
   .used-goods b { font-weight: 900; color: #1a2f6e; }
+  .goods-error { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(239, 68, 68, .55); background: rgba(239, 68, 68, .12); color: #b91c1c; font-size: 13.5px; font-weight: 800; }
+  :host-context(.theme-phone) .goods-error { color: #fecaca; background: rgba(239, 68, 68, .18); }
   .used-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
   .used-item { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid #dbe4ff; border-radius: 12px; background: #f7f9ff; }
   .used-name { font-size: 13px; font-weight: 700; color: #1e293b; }

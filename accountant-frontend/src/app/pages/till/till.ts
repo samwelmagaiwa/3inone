@@ -695,6 +695,7 @@ export class TillPage implements OnInit, OnDestroy {
     const l = this.till.lines().find((x) => x.key === key);
     if (!l) return;
     this.goodsFor.set(key);
+    this.goodsError.set('');
     this.addGoodId = '';
     this.goodsQuery.set('');
     void this.loadGoodsCache();
@@ -740,6 +741,11 @@ export class TillPage implements OnInit, OnDestroy {
   protected bumpUsed(key: string, i: number, delta: number): void {
     const l = this.till.lines().find((x) => x.key === key);
     if (!l?.materials) return;
+    const m = l.materials[i];
+    if (delta > 0 && m) {
+      const why = this.stockProblem(m.productId, m.name, (m.qty + delta) * l.qty);
+      if (why) return void this.toast.warning(why, this.i18n.t('till.nostock.title'));
+    }
     this.till.setMaterials(key, l.materials.map((m, x) => (x === i ? { ...m, qty: Math.max(1, m.qty + delta) } : m)));
   }
 
@@ -752,6 +758,12 @@ export class TillPage implements OnInit, OnDestroy {
 
   /** One less or one more in the "goods used" window (never below one: Remove takes it off). */
   protected draftBump(i: number, delta: number): void {
+    const g = this.goodsDraft()[i];
+    if (delta > 0 && g) {
+      const why = this.stockProblem(g.productId, g.name, (g.qty + delta) * this.goodsLineQty());
+      if (why) return this.goodsError.set(why);
+    }
+    this.goodsError.set('');
     this.goodsDraft.update((d) => d.map((g, x) => (x === i ? { ...g, qty: Math.max(1, g.qty + delta) } : g)));
   }
 
@@ -760,6 +772,14 @@ export class TillPage implements OnInit, OnDestroy {
 
   protected draftQty(i: number, text: string): void {
     const n = Math.max(0, Math.floor(Number(text)) || 0);
+    const g = this.goodsDraft()[i];
+    const why = g ? this.stockProblem(g.productId, g.name, n * this.goodsLineQty()) : '';
+    this.goodsError.set(why);
+    if (why) {
+      // back to what fits: never more than is in stock
+      const left = Math.floor((this.stockOf(g!.productId) ?? 0) / Math.max(1, this.goodsLineQty()));
+      return this.goodsDraft.update((d) => d.map((x, k) => (k === i ? { ...x, qty: Math.max(1, Math.min(x.qty, left)) } : x)));
+    }
     this.goodsDraft.update((d) => d.map((g, x) => (x === i ? { ...g, qty: n } : g)));
   }
 
@@ -768,7 +788,35 @@ export class TillPage implements OnInit, OnDestroy {
   }
 
   /** Choosing goods among the matches adds them at once, with a quantity of 1 to change; the search is cleared for the next one. */
+  /** What is in stock of a good, as the till's lists know it (null when it is not known: the server still checks). */
+  private stockOf(id: number): number | null {
+    const p = [...this.goodsCache(), ...this.products()].find((x) => x.id === id);
+    return p ? Number(p.quantity) : null;
+  }
+
+  /** How many of the service the goods window is for (its goods are needed that many times). */
+  private goodsLineQty(): number {
+    return this.till.lines().find((l) => l.key === this.goodsFor())?.qty ?? 1;
+  }
+
+  /** Why this many of a good cannot be used: none left, or not enough; '' when it can. */
+  protected stockProblem(id: number, name: string, need: number): string {
+    const have = this.stockOf(id);
+    if (have === null) return '';
+    if (have <= 0) return this.i18n.t('till.goods.out', name);
+    return need > have ? this.i18n.t('till.goods.short', name, String(have), String(need)) : '';
+  }
+
+  /** The goods window's message: a good that is not available, or not enough of it. */
+  protected readonly goodsError = signal('');
+
   protected draftAdd(p: Product): void {
+    // a good with nothing left cannot be used: say so plainly, and leave it out
+    const why = this.stockProblem(p.id, p.name, this.goodsLineQty());
+    this.addGoodId = '';
+    this.goodsQuery.set('');
+    if (why) return this.goodsError.set(why);
+    this.goodsError.set('');
     this.goodsDraft.update((d) => (d.some((g) => g.productId === p.id) ? d : [...d, { productId: p.id, name: p.name, qty: 1, price: p.sellingPrice, cost: p.costPrice }]));
     this.addGoodId = '';
     this.goodsQuery.set('');
@@ -799,6 +847,9 @@ export class TillPage implements OnInit, OnDestroy {
 
   protected saveGoods(): void {
     const key = this.goodsFor();
+    // nothing is saved while a good is short (the usual goods of a service may be out of stock)
+    const short = this.goodsDraft().map((g) => this.stockProblem(g.productId, g.name, g.qty * this.goodsLineQty())).find((w) => !!w);
+    if (short) return this.goodsError.set(short);
     // every good carries its price, so it is charged with the service
     if (key) this.till.setMaterials(key, this.goodsDraft().map((g) => (g.price !== undefined && g.price !== null ? g : { ...g, price: this.priceOf(g.productId)?.sellingPrice ?? null, cost: this.priceOf(g.productId)?.costPrice ?? null })));
     this.goodsFor.set(null);
