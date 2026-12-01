@@ -527,6 +527,10 @@ void main() {
         await t.pump();
       }
       final DateTime tomorrow = _today.add(const Duration(days: 1));
+      // the first month on offer is tomorrow's, and tomorrow can be chosen in it (whatever today's date: on the 1st the dial already
+      // opens in this month, a month from now being the 31st)
+      await t.tap(_key('dial_day_${tomorrow.day}'));
+      await t.pump();
       expect((t.widget(_key('dial_selected')) as Text).data, endsWith(dialDateLabel(tomorrow, sw: true)), reason: 'the first day on offer is tomorrow');
 
       // today and earlier cannot be chosen: a payment buys time from tomorrow

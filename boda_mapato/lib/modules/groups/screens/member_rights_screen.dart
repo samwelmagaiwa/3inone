@@ -9,71 +9,77 @@ import '../models/group_models.dart';
 import '../services/groups_api.dart';
 import 'groups_text.dart';
 
+/// A right: its key, and its words in the language chosen.
+typedef GroupRight = (String, String Function(bool sw));
+
+/// An area of rights: its key, its name in the language chosen, and its rights.
+typedef GroupRightArea = (String, String Function(bool sw), List<GroupRight>);
+
 /// Every right a leader can hold, in the areas this screen shows them in (the same list as the web's core/groups/rights.ts and the
-/// server's GroupOffices::RIGHTS). Each right is [key, Swahili, English].
-const List<(String, String, String, List<(String, String, String)>)> groupRightAreas = <(String, String, String, List<(String, String, String)>)>[
-  ('members', 'Wanachama', 'Members', <(String, String, String)>[
-    ('view_members', 'Kuona wanachama', 'See members'),
-    ('manage_members', 'Kuongeza na kubadili wanachama', 'Add and edit members'),
-    ('approve_members', 'Kuidhinisha, kusimamisha au kuondoa wanachama', 'Approve, suspend or remove members'),
-    ('view_sensitive', 'Kuona NIDA na taarifa binafsi', 'See NIDA and private details'),
-    ('manage_offices', 'Kutoa nafasi za uongozi na ruhusa', 'Give management roles and permissions'),
+/// server's GroupOffices::RIGHTS), each with its words in Swahili and in English.
+final List<GroupRightArea> groupRightAreas = <GroupRightArea>[
+  ('members', (final bool sw) => sw ? 'Wanachama' : 'Members', <GroupRight>[
+    ('view_members', (final bool sw) => sw ? 'Kuona wanachama' : 'See members'),
+    ('manage_members', (final bool sw) => sw ? 'Kuongeza na kubadili wanachama' : 'Add and edit members'),
+    ('approve_members', (final bool sw) => sw ? 'Kuidhinisha, kusimamisha au kuondoa wanachama' : 'Approve, suspend or remove members'),
+    ('view_sensitive', (final bool sw) => sw ? 'Kuona NIDA na taarifa binafsi' : 'See NIDA and private details'),
+    ('manage_offices', (final bool sw) => sw ? 'Kutoa nafasi za uongozi na ruhusa' : 'Give management roles and permissions'),
   ]),
-  ('money', 'Fedha', 'Money', <(String, String, String)>[
-    ('view_finance', 'Kuona fedha za kikundi', "See the group's money"),
-    ('record_payments', 'Kurekodi malipo', 'Record payments'),
-    ('verify_payments', 'Kuhakiki malipo', 'Verify payments'),
-    ('reverse_payments', 'Kurudisha malipo yaliyokosewa', 'Reverse payments made by mistake'),
-    ('record_payouts', 'Kurekodi fedha zilizotolewa', 'Record money paid out'),
-    ('manage_payment_methods', 'Namba za kulipia', 'Payment numbers'),
+  ('money', (final bool sw) => sw ? 'Fedha' : 'Money', <GroupRight>[
+    ('view_finance', (final bool sw) => sw ? 'Kuona fedha za kikundi' : "See the group's money"),
+    ('record_payments', (final bool sw) => sw ? 'Kurekodi malipo' : 'Record payments'),
+    ('verify_payments', (final bool sw) => sw ? 'Kuhakiki malipo' : 'Verify payments'),
+    ('reverse_payments', (final bool sw) => sw ? 'Kurudisha malipo yaliyokosewa' : 'Reverse payments made by mistake'),
+    ('record_payouts', (final bool sw) => sw ? 'Kurekodi fedha zilizotolewa' : 'Record money paid out'),
+    ('manage_payment_methods', (final bool sw) => sw ? 'Namba za kulipia' : 'Payment numbers'),
   ]),
-  ('contributions', 'Michango', 'Contributions', <(String, String, String)>[
-    ('manage_contributions', 'Kuweka na kuitisha michango', 'Set and raise contributions'),
-    ('grant_exemptions', 'Kumpa mwanachama udhuru wa mchango', 'Excuse a member from a contribution'),
+  ('contributions', (final bool sw) => sw ? 'Michango' : 'Contributions', <GroupRight>[
+    ('manage_contributions', (final bool sw) => sw ? 'Kuweka na kuitisha michango' : 'Set and raise contributions'),
+    ('grant_exemptions', (final bool sw) => sw ? 'Kumpa mwanachama udhuru wa mchango' : 'Excuse a member from a contribution'),
   ]),
-  ('loans', 'Mikopo', 'Loans', <(String, String, String)>[
-    ('view_loans', 'Kuona mikopo', 'See loans'),
-    ('recommend_loans', 'Kupendekeza mikopo', 'Recommend loans'),
-    ('approve_loans', 'Kuidhinisha mikopo', 'Approve loans'),
+  ('loans', (final bool sw) => sw ? 'Mikopo' : 'Loans', <GroupRight>[
+    ('view_loans', (final bool sw) => sw ? 'Kuona mikopo' : 'See loans'),
+    ('recommend_loans', (final bool sw) => sw ? 'Kupendekeza mikopo' : 'Recommend loans'),
+    ('approve_loans', (final bool sw) => sw ? 'Kuidhinisha mikopo' : 'Approve loans'),
   ]),
-  ('welfare', 'Msaada', 'Welfare', <(String, String, String)>[
-    ('view_benefits', 'Kuona maombi ya msaada', 'See welfare requests'),
-    ('approve_benefits', 'Kuamua maombi ya msaada', 'Decide welfare requests'),
+  ('welfare', (final bool sw) => sw ? 'Msaada' : 'Welfare', <GroupRight>[
+    ('view_benefits', (final bool sw) => sw ? 'Kuona maombi ya msaada' : 'See welfare requests'),
+    ('approve_benefits', (final bool sw) => sw ? 'Kuamua maombi ya msaada' : 'Decide welfare requests'),
   ]),
-  ('spending', 'Matumizi', 'Spending', <(String, String, String)>[
-    ('request_expenses', 'Kuomba matumizi ya kikundi', 'Request group spending'),
-    ('view_expenses', 'Kuona matumizi ya kikundi', 'See group spending'),
-    ('approve_expenses', 'Kuidhinisha matumizi ya kikundi', 'Approve group spending'),
+  ('spending', (final bool sw) => sw ? 'Matumizi' : 'Spending', <GroupRight>[
+    ('request_expenses', (final bool sw) => sw ? 'Kuomba matumizi ya kikundi' : 'Request group spending'),
+    ('view_expenses', (final bool sw) => sw ? 'Kuona matumizi ya kikundi' : 'See group spending'),
+    ('approve_expenses', (final bool sw) => sw ? 'Kuidhinisha matumizi ya kikundi' : 'Approve group spending'),
   ]),
-  ('assets', 'Mali', 'Assets', <(String, String, String)>[
-    ('manage_assets', 'Kusimamia mali na ukodishaji', 'Look after assets and hire'),
-    ('decide_hire_charges', 'Kuamua gharama za uharibifu wa mali', 'Decide hire damage charges'),
+  ('assets', (final bool sw) => sw ? 'Mali' : 'Assets', <GroupRight>[
+    ('manage_assets', (final bool sw) => sw ? 'Kusimamia mali na ukodishaji' : 'Look after assets and hire'),
+    ('decide_hire_charges', (final bool sw) => sw ? 'Kuamua gharama za uharibifu wa mali' : 'Decide hire damage charges'),
   ]),
-  ('dividends', 'Gawio', 'Dividends', <(String, String, String)>[
-    ('prepare_dividends', 'Kuandaa gawio', 'Prepare dividends'),
-    ('approve_dividends', 'Kuidhinisha gawio', 'Approve dividends'),
+  ('dividends', (final bool sw) => sw ? 'Gawio' : 'Dividends', <GroupRight>[
+    ('prepare_dividends', (final bool sw) => sw ? 'Kuandaa gawio' : 'Prepare dividends'),
+    ('approve_dividends', (final bool sw) => sw ? 'Kuidhinisha gawio' : 'Approve dividends'),
   ]),
-  ('meetings', 'Vikao na matangazo', 'Meetings and notices', <(String, String, String)>[
-    ('call_meetings', 'Kuitisha vikao', 'Call meetings'),
-    ('record_meetings', 'Kurekodi vikao na kumbukumbu', 'Record meetings and minutes'),
-    ('approve_minutes', 'Kuidhinisha kumbukumbu za vikao', 'Approve minutes'),
-    ('post_announcements', 'Kutoa matangazo', 'Post notices'),
-    ('send_texts', 'Kutuma ujumbe mfupi (SMS)', 'Send text messages'),
+  ('meetings', (final bool sw) => sw ? 'Vikao na matangazo' : 'Meetings and notices', <GroupRight>[
+    ('call_meetings', (final bool sw) => sw ? 'Kuitisha vikao' : 'Call meetings'),
+    ('record_meetings', (final bool sw) => sw ? 'Kurekodi vikao na kumbukumbu' : 'Record meetings and minutes'),
+    ('approve_minutes', (final bool sw) => sw ? 'Kuidhinisha kumbukumbu za vikao' : 'Approve minutes'),
+    ('post_announcements', (final bool sw) => sw ? 'Kutoa matangazo' : 'Post notices'),
+    ('send_texts', (final bool sw) => sw ? 'Kutuma ujumbe mfupi (SMS)' : 'Send text messages'),
   ]),
-  ('projects', 'Miradi', 'Projects', <(String, String, String)>[
-    ('view_projects', 'Kuona miradi', 'See projects'),
-    ('manage_projects', 'Kuendesha miradi', 'Run projects'),
-    ('recommend_projects', 'Kupendekeza miradi', 'Recommend projects'),
-    ('approve_projects', 'Kuidhinisha miradi', 'Approve projects'),
+  ('projects', (final bool sw) => sw ? 'Miradi' : 'Projects', <GroupRight>[
+    ('view_projects', (final bool sw) => sw ? 'Kuona miradi' : 'See projects'),
+    ('manage_projects', (final bool sw) => sw ? 'Kuendesha miradi' : 'Run projects'),
+    ('recommend_projects', (final bool sw) => sw ? 'Kupendekeza miradi' : 'Recommend projects'),
+    ('approve_projects', (final bool sw) => sw ? 'Kuidhinisha miradi' : 'Approve projects'),
   ]),
-  ('votings', 'Kura', 'Voting', <(String, String, String)>[
-    ('manage_votings', 'Kuendesha kura', 'Run votes'),
-    ('publish_voting_results', 'Kutangaza matokeo ya kura', 'Publish vote results'),
-    ('view_voting_reports', 'Kuona ripoti za kura', 'See vote reports'),
+  ('votings', (final bool sw) => sw ? 'Kura' : 'Voting', <GroupRight>[
+    ('manage_votings', (final bool sw) => sw ? 'Kuendesha kura' : 'Run votes'),
+    ('publish_voting_results', (final bool sw) => sw ? 'Kutangaza matokeo ya kura' : 'Publish vote results'),
+    ('view_voting_reports', (final bool sw) => sw ? 'Kuona ripoti za kura' : 'See vote reports'),
   ]),
-  ('settings', 'Mipangilio', 'Settings', <(String, String, String)>[
-    ('manage_settings', 'Kubadili kanuni na ada za kikundi', "Change the group's rules and fees"),
-    ('view_audit', 'Kuona historia ya mabadiliko', 'See the history of changes'),
+  ('settings', (final bool sw) => sw ? 'Mipangilio' : 'Settings', <GroupRight>[
+    ('manage_settings', (final bool sw) => sw ? 'Kubadili kanuni na ada za kikundi' : "Change the group's rules and fees"),
+    ('view_audit', (final bool sw) => sw ? 'Kuona historia ya mabadiliko' : 'See the history of changes'),
   ]),
 ];
 
@@ -137,17 +143,17 @@ class _MemberRightsScreenState extends State<MemberRightsScreen> {
             ),
             const SizedBox(height: 12),
             ...joinGlowCards(<Widget>[
-              for (final (String area, String areaSw, String areaEn, List<(String, String, String)> rights) in groupRightAreas)
+              for (final (String area, String Function(bool) areaName, List<GroupRight> rights) in groupRightAreas)
                 GlowCard(
                   key: Key('grp_perm_area_$area'),
-                  title: sw ? areaSw : areaEn,
+                  title: areaName(sw),
                   dividerKey: 'grp_perm_div',
                   children: <Widget>[
-                    for (final (String r, String rSw, String rEn) in rights)
+                    for (final (String r, String Function(bool) rName) in rights)
                       SwitchListTile(
                         key: Key('grp_perm_$r'),
                         contentPadding: EdgeInsets.zero,
-                        title: Text(sw ? rSw : rEn, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                        title: Text(rName(sw), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                         subtitle: Text(
                           _on.contains(r) && !_fromRole.contains(r)
                               ? (sw ? 'Imeongezwa' : 'Added')
