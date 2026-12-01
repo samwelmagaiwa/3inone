@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 
 import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
+import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
 import { PickedMember } from './member-pick';
 import { printSlip } from '../../core/groups/print';
@@ -28,7 +29,7 @@ const SOURCES: Record<More, [path: string, key: string]> = {
 
 @Component({
   selector: 'app-g-me',
-  imports: [FormsModule, ModalDialogComponent],
+  imports: [FormsModule, ModalDialogComponent, RowMenuComponent],
   template: `
     <div class="ad ph-page" data-testid="g-me">
       <!-- the toolbar and the figures stay in place while the list scrolls under them -->
@@ -243,14 +244,7 @@ const SOURCES: Record<More, [path: string, key: string]> = {
                     <td class="text-right">{{ g['outstanding'] === null || g['outstanding'] === undefined ? '—' : tsh(n(g['outstanding'])) }}</td>
                     <td class="text-right"><span [class.ph-bad]="n(g['arrears']) > 0">{{ n(g['arrears']) ? tsh(n(g['arrears'])) : '—' }}</span></td>
                     <td class="text-right">@if (g['paid_percent'] !== null && g['paid_percent'] !== undefined) { <span [class.ph-good]="n(g['paid_percent']) >= 100">{{ g['paid_percent'] }}%</span> } @else { — }</td>
-                    <td class="text-right">
-                      @if (g['can_answer']) {
-                        <div class="g-acts" style="justify-content: flex-end; margin: 0">
-                          <button type="button" class="btn-primary is-success ph-btn" (click)="answer(g, true)" [attr.data-testid]="'g-me-g-yes-' + g['id']">{{ i18n.t('g.me4.accept') }}</button>
-                          <button type="button" class="btn-primary is-danger ph-btn" (click)="answer(g, false)" [attr.data-testid]="'g-me-g-no-' + g['id']">{{ i18n.t('g.me4.decline') }}</button>
-                        </div>
-                      } @else { — }
-                    </td>
+                    <td class="text-right"><app-row-menu [items]="orNone(guaranteeMenu(g))" [testid]="'g-me-g-menu-' + g['id']" (picked)="guaranteePicked($event, g)" /></td>
                   </tr>
                 } @empty { <tr><td colspan="12" class="ph-muted">{{ i18n.t('g.me4.none') }}</td></tr> }
               </tbody>
@@ -698,6 +692,20 @@ export class GMePage extends GBase implements OnInit {
   protected pickGuarantor(id: string): void {
     const m = this.fellows().find((x) => String(x['id']) === id);
     if (m) this.addGuarantor({ id: Number(m['id']), name: String(m['full_name']), number: String(m['member_number'] ?? '') });
+  }
+
+  /** The three dots of a guarantee: accept or decline while it waits for my answer (nothing to do otherwise). */
+  protected guaranteeMenu(g: Row): MenuItem[] {
+    if (!g['can_answer']) return [];
+    return [
+      { id: 'yes', label: this.i18n.t('g.me4.accept'), primary: true, testid: 'g-me-g-yes-' + g['id'] },
+      { id: 'no', label: this.i18n.t('g.me4.decline'), danger: true, testid: 'g-me-g-no-' + g['id'] },
+    ];
+  }
+
+  protected guaranteePicked(id: string, g: Row): void {
+    if (id === 'yes') void this.answer(g, true);
+    if (id === 'no') void this.answer(g, false);
   }
 
   /** My answer to a request to guarantee: yes after a yes/no question; no needs a reason, which the borrower is told. */

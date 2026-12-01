@@ -911,8 +911,13 @@ describe('Groups My account: my guarantees (asked, answered, and how the loans a
     expect(progress).toContain('51,000');
     expect(progress).toContain('25,500');
     expect(progress).toContain('50%');
-    expect(byTestId(el, 'g-me-g-yes-20')).toBeNull(); // already answered
-
+    // the actions sit behind the row's three dots; an answered one has nothing to do
+    (el.querySelector('[data-testid="g-me-g-menu-20"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(byTestId(el, 'g-me-g-yes-20')).toBeNull();
+    (el.querySelector('[data-testid="g-me-g-menu-31"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(byTestId(el, 'g-me-g-no-31')).not.toBeNull();
     (byTestId(el, 'g-me-g-yes-31') as HTMLButtonElement).click();
     await settle(fixture);
     const post = h.http.expectOne(`${API}/guarantees/31/respond`);
