@@ -38,6 +38,9 @@ final class MonthlyReport
             'gross_profit' => MonthlyFigures::compare($figures['gross_profit'], $prevSame['gross_profit']),
             'expenses' => MonthlyFigures::compare($figures['expenses'], $prevSame['expenses']),
             'net_profit' => MonthlyFigures::compare($figures['net_profit'], $prevSame['net_profit']),
+            // a salon's two kinds of sales: its services and its goods
+            'services' => MonthlyFigures::compare($figures['services_sales'], $prevSame['services_sales']),
+            'goods' => MonthlyFigures::compare($figures['goods_sales'], $prevSame['goods_sales']),
         ];
         // For spending, "down" is good: the app says so with `good`, so the screen does not have to know.
         foreach ($compare as $k => &$c) {
@@ -112,6 +115,8 @@ final class MonthlyReport
             'gross_profit' => MonthlyFigures::compare($figures['gross_profit'], $prev['gross_profit']),
             'expenses' => MonthlyFigures::compare($figures['expenses'], $prev['expenses']),
             'net_profit' => MonthlyFigures::compare($figures['net_profit'], $prev['net_profit']),
+            'services' => MonthlyFigures::compare($figures['services_sales'], $prev['services_sales']),
+            'goods' => MonthlyFigures::compare($figures['goods_sales'], $prev['goods_sales']),
         ];
         foreach ($compare as $k => &$c) {
             $c['good'] = $k === 'expenses' ? $c['direction'] !== 'up' : $c['direction'] !== 'down';

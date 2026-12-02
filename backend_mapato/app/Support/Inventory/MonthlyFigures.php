@@ -79,6 +79,21 @@ final class MonthlyFigures
 
         $revenue = (float) $sales()->sum('s.total');
         $count = (int) $sales()->count();
+        // What was sold as services (a salon's work) and as goods (what leaves the shelf), line by line: a salon reads them apart.
+        $kindColumn = Schema::hasColumn('inventory_sale_items', 'is_service') ? 'COALESCE(si.is_service, p.is_service, 0)' : 'COALESCE(p.is_service, 0)';
+        $kinds = DB::table('inventory_sale_items as si')->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
+            ->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
+            ->whereNull('s.cancelled_at')->where('s.payment_status', '!=', 'cancelled')
+            ->whereBetween('s.created_at', [$fromUtc, $toUtc])
+            ->when($branch !== null, fn ($q) => $q->where('s.branch_id', $branch))
+            ->groupBy(DB::raw($kindColumn))
+            ->get([DB::raw($kindColumn . ' as service'), DB::raw('SUM(si.total) as sales'), DB::raw('SUM(COALESCE(si.unit_qty, si.quantity)) as qty')]);
+        $byKind = ['services' => ['sales' => 0.0, 'qty' => 0], 'goods' => ['sales' => 0.0, 'qty' => 0]];
+        foreach ($kinds as $k) {
+            $kind = (int) $k->service === 1 ? 'services' : 'goods';
+            $byKind[$kind]['sales'] += (float) $k->sales;
+            $byKind[$kind]['qty'] += (int) $k->qty;
+        }
         $cogs = (float) DB::table('inventory_sale_items as si')->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
             ->whereNull('s.cancelled_at')->where('s.payment_status', '!=', 'cancelled')
             ->whereBetween('s.created_at', [$fromUtc, $toUtc])
@@ -119,6 +134,10 @@ final class MonthlyFigures
             'days' => $end->day,
             'sales' => round($revenue, 2),
             'sales_count' => $count,
+            'services_sales' => round($byKind['services']['sales'], 2),
+            'services_qty' => $byKind['services']['qty'],
+            'goods_sales' => round($byKind['goods']['sales'], 2),
+            'goods_qty' => $byKind['goods']['qty'],
             'cost_of_goods' => round($cogs, 2),
             'gross_profit' => round($gross, 2),
             'margin_percent' => $revenue > 0 ? round($gross / $revenue * 100, 1) : null,

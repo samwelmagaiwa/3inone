@@ -247,6 +247,18 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
       { label: this.i18n.t('kpi.net'), value: tsh(c.net_profit.now), cmp: c.net_profit, tone: c.net_profit.now < 0 ? 'danger' : 'purple', icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', hint: this.i18n.t('kpi.net.hint') },
     ];
 
+    // A salon reads its two kinds of sales in place of "Sales" and "Business expenses" (both are already in the cards above):
+    // what its services sold and what its goods sold, each against the period before.
+    const f = r.figures;
+    if (this.auth.service() === 'salon' && c.services && c.goods && f.services_sales !== undefined && f.goods_sales !== undefined) {
+      const servicesDone = f.services_qty || 0;
+      const goodsSold = f.goods_qty || 0;
+      all[0] = { label: this.i18n.t('kpi.services'), value: tsh(f.services_sales), cmp: c.services, tone: 'primary', icon: 'M6 9a3 3 0 100-6 3 3 0 000 6zm0 12a3 3 0 100-6 3 3 0 000 6zM20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12', hint: this.i18n.t('kpi.services.hint', servicesDone) };
+      all[2] = { label: this.i18n.t('kpi.goods'), value: tsh(f.goods_sales), cmp: c.goods, tone: 'warning', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10', hint: this.i18n.t('kpi.goods.hint', goodsSold) };
+      // the two kinds of sales side by side, then the profit cards
+      return r.owner_figures === false ? [all[0], all[2]] : [all[0], all[2], all[1], all[3]];
+    }
+
     // Without the owner's rights only what was sold and spent is shown: no profit cards.
     return r.owner_figures === false ? all.filter((_, i) => i === 0 || i === 2) : all;
   });

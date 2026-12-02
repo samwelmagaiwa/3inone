@@ -89,6 +89,11 @@ export interface MonthlyReport {
   figures: {
     sales: number;
     sales_count: number;
+    /** What services and goods sold apart (a salon reads them so); missing from an older server. */
+    services_sales?: number;
+    services_qty?: number;
+    goods_sales?: number;
+    goods_qty?: number;
     cost_of_goods: number;
     gross_profit: number;
     margin_percent: number | null;
@@ -99,7 +104,7 @@ export interface MonthlyReport {
     expenses_by_category: { category: string; total: number }[];
   };
   previous: { month: string; like_for_like: boolean };
-  compare: { sales: Comparison; gross_profit: Comparison; expenses: Comparison; net_profit: Comparison };
+  compare: { sales: Comparison; gross_profit: Comparison; expenses: Comparison; net_profit: Comparison; services?: Comparison; goods?: Comparison };
   overall: { direction: 'up' | 'down' | 'same'; percent: number | null };
   position: { stock_value: number; receivable: number; payable: number; capital: number } | null;
   capital_change: Comparison | null;

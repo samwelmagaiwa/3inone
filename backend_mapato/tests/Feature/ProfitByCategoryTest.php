@@ -300,4 +300,37 @@ class ProfitByCategoryTest extends TestCase
 
         $this->assertSame([], $this->range($other, '?from=2026-11-01&to=2026-11-30')->assertOk()->json('data.categories'));
     }
+    public function test_a_salons_report_gives_what_its_services_and_its_goods_sold_apart_with_the_period_before(): void
+    {
+        // 18 November 2026 in Tanzania
+        Carbon::setTestNow(Carbon::parse('2026-11-18 10:00:00', 'Africa/Dar_es_Salaam')->utc());
+        $owner = $this->owner('salon');
+        $braids = $this->product($owner, 'Knotless', null, 0, 40000, true, 'salon');
+        $oil = $this->product($owner, 'Hair oil', null, 3000, 5000, false, 'salon');
+        $this->sell($owner, $braids, 2, 40000, 0, 'salon');
+        $this->sell($owner, $oil, 3, 5000, 3000, 'salon');
+        // the day before: one service only
+        $old = $this->sell($owner, $braids, 1, 40000, 0, 'salon');
+        TenantContext::runAs($owner, fn () => DB::table('inventory_sales')->where('id', $old)->update(['created_at' => Carbon::parse('2026-11-17 10:00:00', 'Africa/Dar_es_Salaam')->utc()]));
+
+        $month = $this->report($owner, 'salon');
+        $this->assertEquals(120000, $month['figures']['services_sales']);
+        $this->assertSame(3, $month['figures']['services_qty']);
+        $this->assertEquals(15000, $month['figures']['goods_sales']);
+        $this->assertSame(3, $month['figures']['goods_qty']);
+        $this->assertEquals($month['figures']['sales'], $month['figures']['services_sales'] + $month['figures']['goods_sales'], 'the two make the sales');
+        $this->assertArrayHasKey('services', $month['compare']);
+        $this->assertArrayHasKey('goods', $month['compare']);
+
+        $day = $this->api($owner, 'GET', '/api/inventory/monthly-report?day=2026-11-18', [], 'salon')->assertOk()->json('data');
+        $this->assertEquals(80000, $day['figures']['services_sales']);
+        $this->assertEquals(15000, $day['figures']['goods_sales']);
+        $this->assertSame('up', $day['compare']['services']['direction'], '80,000 against 40,000 the day before');
+        $this->assertSame('up', $day['compare']['goods']['direction'], 'no goods the day before');
+
+        // a cancelled sale is not counted
+        $gone = $this->sell($owner, $oil, 10, 5000, 3000, 'salon');
+        TenantContext::runAs($owner, fn () => DB::table('inventory_sales')->where('id', $gone)->update(['cancelled_at' => now()]));
+        $this->assertEquals(15000, $this->report($owner, 'salon')['figures']['goods_sales']);
+    }
 }

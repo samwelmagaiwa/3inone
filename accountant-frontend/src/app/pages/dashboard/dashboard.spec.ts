@@ -322,3 +322,52 @@ describe('the salon dashboard opens on today', () => {
     await settle(fixture);
   });
 });
+
+describe('the salon dashboard: what services and goods sold', () => {
+  async function salon(who: Record<string, unknown>, over: Record<string, unknown>) {
+    const h = configure({ services: ['salon'], ...who });
+    const fixture = TestBed.createComponent(DashboardPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    h.http.expectOne((r) => r.url === `${environment.apiUrl}/inventory/monthly-report`).flush({ data: report(today.slice(0, 7), { day: today, period: 'day', ...over }) });
+    h.http.match(() => true).forEach((r) => r.flush({ data: [] }));
+    await settle(fixture);
+    const cards = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.kpi-card')).map((c) => text(c as HTMLElement));
+
+    return { cards };
+  }
+
+  const split = {
+    figures: { ...report('2026-12').figures, services_sales: 157500, services_qty: 12, goods_sales: 24000, goods_qty: 4, sales: 181500 },
+    compare: { ...report('2026-12').compare, services: cmp(157500, 250000, 'down', -37, false), goods: cmp(24000, 10000, 'up', 140) },
+  };
+
+  it('the two cards are the services sold and the goods sold, each against the day before', async () => {
+    const { cards } = await salon({ role: 'accountant' }, { ...split, owner_figures: false });
+    expect(cards.length).toBe(2);
+    expect(cards[0]).toContain('Services sold');
+    expect(cards[0]).toContain('TSH 157,500');
+    expect(cards[0]).toContain('12 services done');
+    expect(cards[0]).toContain('▼');
+    expect(cards[1]).toContain('Goods sold');
+    expect(cards[1]).toContain('TSH 24,000');
+    expect(cards[1]).toContain('4 items sold');
+    expect(cards.join(' ')).not.toContain('Business expenses');
+  });
+
+  it('the owner sees them first, then the two profit cards', async () => {
+    const { cards } = await salon({}, split);
+    expect(cards.length).toBe(4);
+    expect(cards[0]).toContain('Services sold');
+    expect(cards[1]).toContain('Goods sold');
+    expect(cards[2]).toContain('Gross profit');
+  });
+
+  it('an older server without the split keeps the cards it had', async () => {
+    const { cards } = await salon({}, {});
+    expect(cards[0]).toContain('TSH 300,000');
+    expect(cards.join(' ')).toContain('Business expenses');
+  });
+});
