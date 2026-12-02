@@ -304,3 +304,21 @@ describe('the dashboard: a month or one day', () => {
     expect(h.http.expectOne((r) => r.url === `${environment.apiUrl}/inventory/monthly-report`).request.params.get('month')).toBe(day.slice(0, 7));
   });
 });
+
+describe('the salon dashboard opens on today', () => {
+  it('asks for today’s figures first, with Day and Today chosen; Month is a tap away', async () => {
+    const h = configure({ services: ['salon'] });
+    const fixture = TestBed.createComponent(DashboardPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const first = h.http.match((r) => r.url === `${environment.apiUrl}/inventory/monthly-report`);
+    expect(first.length).toBe(1);
+    expect(first[0].request.params.get('day')).toBe(today);
+    expect(first[0].request.params.has('month')).toBe(false);
+    first[0].flush({ data: report(today.slice(0, 7), { day: today, period: 'day' }) });
+    h.http.match(() => true).forEach((r) => r.flush({ data: [] }));
+    await settle(fixture);
+  });
+});

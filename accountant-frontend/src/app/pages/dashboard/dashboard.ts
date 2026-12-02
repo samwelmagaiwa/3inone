@@ -42,7 +42,8 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
 
   protected readonly month = signal(monthKey(new Date()));
   /** A whole month, or one day (yesterday, any date): chosen in the bar at the top. */
-  protected readonly mode = signal<'month' | 'day'>('month');
+  // a salon opens on today (its sales, cash and spending of the day); the month, or any other day, is a tap away
+  protected readonly mode = signal<'month' | 'day'>(inject(AuthService).service() === 'salon' ? 'day' : 'month');
   protected readonly day = signal(dayOf(new Date()));
   protected readonly today = dayOf(new Date());
   protected readonly yesterday = dayOf(new Date(Date.now() - 86_400_000));
