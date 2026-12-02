@@ -243,6 +243,40 @@ class InventoryMoneyToolsTest extends TestCase
 
     // ------------------------------------------------------------------ the monthly report
 
+    public function test_one_day_can_be_asked_for_yesterday_or_any_date_against_the_day_before(): void
+    {
+        $this->now('2026-11-18 10:00:00');
+        $owner = $this->shop();
+        $p = $this->product($owner, 'Sugar', 100, 1000, 2000);
+        $this->sell($owner, $p, 3, 2000, 1000, null, 'paid', '2026-11-16');   // the day before yesterday: 6,000
+        $this->sell($owner, $p, 2, 2000, 1000, null, 'paid', '2026-11-17');   // yesterday: 4,000
+        $this->sell($owner, $p, 5, 2000, 1000);                               // today: 10,000
+        $this->expense($owner, 'rent', 500, '2026-11-17')->assertCreated();
+
+        $y = $this->api($owner, 'GET', '/api/inventory/monthly-report?day=2026-11-17')->assertOk()->json('data');
+        $this->assertSame(['day', '2026-11-17', '2026-11'], [$y['period'], $y['day'], $y['month']]);
+        $this->assertEquals([4000, 1, 2000, 500, 1500], [$y['figures']['sales'], $y['figures']['sales_count'], $y['figures']['gross_profit'], $y['figures']['expenses'], $y['figures']['net_profit']]);
+        // against the day before (6,000 sold)
+        $this->assertSame('2026-11-16', $y['previous']['day']);
+        $this->assertEquals(6000, $y['previous']['figures']['sales']);
+        $this->assertSame('down', $y['compare']['sales']['direction']);
+        $this->assertNull($y['target']);
+        $this->assertNull($y['position'], 'where the business stood on a past day cannot be told');
+        $this->assertSame('Sugar', $y['top_products'][0]['name']);
+
+        $t = $this->api($owner, 'GET', '/api/inventory/monthly-report?day=2026-11-18')->assertOk()->json('data');
+        $this->assertEquals(10000, $t['figures']['sales']);
+        $this->assertTrue($t['is_current']);
+        $this->assertNotNull($t['position'], 'today: where the business stands now');
+
+        // the month is as it was
+        $this->assertEquals(20000, $this->api($owner, 'GET', '/api/inventory/monthly-report?month=2026-11')->json('data.figures.sales'));
+        foreach (['2026-13-01', 'yesterday', '2026-11-31'] as $bad) {
+            $this->api($owner, 'GET', '/api/inventory/monthly-report?day=' . $bad)->assertStatus(422);
+        }
+    }
+
+
     public function test_the_report_adds_up_the_month_and_compares_it_with_the_month_before(): void
     {
         $this->now('2026-11-30 18:00:00'); // the last day: the whole month is there, so it is compared with all of October

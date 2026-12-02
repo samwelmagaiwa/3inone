@@ -6,7 +6,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AccountantApi } from '../../core/accountant-api.service';
 import { AuthService } from '../../core/auth.service';
-import { dayLabel, monthKey, monthName, offline, parseAmount, serverMessage, shiftMonth, shortMoney, tsh } from '../../core/format';
+import { dayLabel, dayOf, monthKey, monthName, offline, parseAmount, serverMessage, shiftMonth, shortMoney, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { Advice, Comparison, MonthlyReport } from '../../core/models';
 import { HeaderSlotService } from '../../core/services/header-slot.service';
@@ -41,6 +41,11 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('headerBar', { static: true }) private headerBar!: TemplateRef<unknown>;
 
   protected readonly month = signal(monthKey(new Date()));
+  /** A whole month, or one day (yesterday, any date): chosen in the bar at the top. */
+  protected readonly mode = signal<'month' | 'day'>('month');
+  protected readonly day = signal(dayOf(new Date()));
+  protected readonly today = dayOf(new Date());
+  protected readonly yesterday = dayOf(new Date(Date.now() - 86_400_000));
   protected readonly report = signal<MonthlyReport | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -68,7 +73,13 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
 
   /** The latest month the page can show: the month after this one, so a target can be set before it begins. */
   private readonly lastMonth = shiftMonth(monthKey(new Date()), 1);
-  protected readonly canNext = computed(() => this.month() < this.lastMonth);
+  protected readonly canNext = computed(() => (this.mode() === 'day' ? this.day() < this.today : this.month() < this.lastMonth));
+  /** "Tuesday, 1 December 2026" for a day, "December 2026" for a month. */
+  protected readonly periodTitle = computed(() =>
+    this.mode() === 'day'
+      ? new Date(`${this.day()}T12:00:00`).toLocaleDateString(this.i18n.locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+      : this.monthTitle(),
+  );
 
   protected readonly canSetTarget = computed(() => this.auth.can('inv_manage_settings'));
   protected readonly monthTitle = computed(() => monthName(this.month(), this.i18n.locale()));
@@ -86,8 +97,56 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected move(by: number): void {
-    this.month.set(shiftMonth(this.month(), by));
+    if (this.mode() === 'day') {
+      const d = new Date(`${this.day()}T12:00:00`);
+      d.setDate(d.getDate() + by);
+      const next = dayOf(d);
+      this.day.set(next > this.today ? this.today : next);
+      this.month.set(this.day().slice(0, 7));
+    } else {
+      this.month.set(shiftMonth(this.month(), by));
+    }
     void this.load();
+  }
+
+  /** Look at a whole month or at one day; a day starts at today (or the chosen month's last day already gone). */
+  protected setMode(m: 'month' | 'day'): void {
+    if (m === this.mode()) return;
+    if (m === 'day') {
+      const last = dayOf(new Date(Number(this.month().slice(0, 4)), Number(this.month().slice(5, 7)), 0));
+      this.day.set(this.month() === monthKey(new Date()) || last > this.today ? this.today : last);
+      this.month.set(this.day().slice(0, 7));
+    }
+    this.mode.set(m);
+    void this.load();
+  }
+
+  /** Today or yesterday in one tap. */
+  protected goDay(d: string): void {
+    this.mode.set('day');
+    this.day.set(d);
+    this.month.set(d.slice(0, 7));
+    void this.load();
+  }
+
+  /** The month or the day chosen in the calendar that opens when the title is tapped. */
+  protected picked(value: string): void {
+    if (!value) return;
+    if (this.mode() === 'day') {
+      this.goDay(value > this.today ? this.today : value);
+    } else {
+      this.month.set(value.slice(0, 7) > this.lastMonth ? this.lastMonth : value.slice(0, 7));
+      void this.load();
+    }
+  }
+
+  /** Open the calendar of the hidden date or month box (a tap on the title does it). */
+  protected openPicker(input: HTMLInputElement): void {
+    try {
+      (input as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+    } catch {
+      input.focus();
+    }
   }
 
   protected async load(): Promise<void> {
@@ -95,12 +154,13 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
     this.error.set(null);
     this.advice.set(null);
     try {
-      const r = await firstValueFrom(this.api.monthlyReport(this.month()));
+      const r = await firstValueFrom(this.api.monthlyReport(this.month(), this.mode() === 'day' ? this.day() : undefined));
       this.report.set(r);
       this.lastUpdated.set(new Date().toLocaleTimeString(this.i18n.locale(), { hour: '2-digit', minute: '2-digit' }));
       this.motion.tick.update((n) => n + 1);
       this.loading.set(false);
-      if (!r.is_future && this.ownerFigures(r)) void this.loadAdvice(false);
+      // the advice is written for a month
+      if (this.mode() === 'month' && !r.is_future && this.ownerFigures(r)) void this.loadAdvice(false);
     } catch (err) {
       this.error.set(offline(err) ? this.i18n.t('error.offline') : (serverMessage(err) ?? this.i18n.t('error.generic')));
       this.loading.set(false);

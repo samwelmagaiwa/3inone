@@ -2213,3 +2213,8 @@ body:has(.theme-phone) .swal-bs-pre { background: rgba(255,255,255,.08) !importa
 .shell-wrap:not(.theme-phone) .g-form-sub { background: #eef1f6; color: #475569; }
 @media (max-width: 1100px) { .g-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .g-form { grid-template-columns: minmax(0, 1fr); } .g-cell.g-wide { grid-column: auto; } }
+
+/* The dashboard's Month / Day bar in the breadcrumb row, on the dark look (it is drawn in the header, outside the page's own styles) */
+.theme-phone :is(.dash-seg, .dash-nav, .dash-quick, .dash-refresh) { background: rgba(255,255,255,.08) !important; border-color: rgba(255,255,255,.22) !important; }
+.theme-phone :is(.dash-seg, .dash-quick) button.on { background: #20b8ce !important; color: #04202a !important; }
+.theme-phone .dash-title:hover { background: rgba(255,255,255,.12) !important; }

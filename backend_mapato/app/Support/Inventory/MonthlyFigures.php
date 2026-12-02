@@ -57,6 +57,18 @@ final class MonthlyFigures
     {
         [$first, $last] = self::bounds($month);
         $end = $throughDay === null ? $last->copy() : $first->copy()->addDays(max(1, min($throughDay, $first->daysInMonth)) - 1);
+
+        return self::between($first, $end, $branch, $month);
+    }
+
+    /**
+     * The same figures for any run of days in Tanzania, from the start of [$first] to the end of [$end] (one day: the same date twice).
+     *
+     * @return array<string, mixed>
+     */
+    public static function between(Carbon $first, Carbon $end, ?int $branch = null, ?string $month = null): array
+    {
+        $month ??= $first->format('Y-m');
         $fromUtc = $first->copy()->startOfDay()->utc()->format('Y-m-d H:i:s');
         $toUtc = $end->copy()->endOfDay()->utc()->format('Y-m-d H:i:s');
 

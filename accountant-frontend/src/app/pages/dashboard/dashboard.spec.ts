@@ -280,3 +280,27 @@ describe('the month page: profit by category', () => {
     expect(byTestId(without.el, 'category-card')).toBeNull();
   });
 });
+
+describe('the dashboard: a month or one day', () => {
+  it('Yesterday asks for that one day, says which day it is, and leaves out the month-only target and advice; Month goes back', async () => {
+    const { h, fixture, el } = await open();
+    const y = new Date(Date.now() - 86_400_000);
+    const day = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+
+    (el.querySelector('[data-testid="dash-yesterday"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    const req = h.http.expectOne((r) => r.url === `${environment.apiUrl}/inventory/monthly-report` && r.params.get('day') === day);
+    expect(req.request.params.has('month')).toBe(false);
+    req.flush({ data: report(day.slice(0, 7), { day, period: 'day', target: { profit_target: 1, profit: 0, status: 'behind', percent: 0, left: 1, days_left: 1, expected_by_today: 0 } }) });
+    await settle(fixture);
+
+    expect(text(el.querySelector('[data-testid="month-title"]') as HTMLElement)).toContain(String(y.getDate()));
+    expect((el.querySelector('[data-testid="dash-yesterday"]') as HTMLElement).classList.contains('on')).toBe(true);
+    expect(el.querySelector('[data-testid="target"]')).toBeNull();
+    h.http.expectNone((r) => r.url.includes('/advice'));
+
+    (el.querySelector('[data-testid="dash-mode-month"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(h.http.expectOne((r) => r.url === `${environment.apiUrl}/inventory/monthly-report`).request.params.get('month')).toBe(day.slice(0, 7));
+  });
+});

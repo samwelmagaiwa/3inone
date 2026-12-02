@@ -126,7 +126,16 @@ class BusinessMoneyController extends Controller
     #[OA\Get(path: '/inventory/monthly-report', summary: 'A month in full: profit, stock, debts, capital, spending, comparison and target', security: [['bearerAuth' => []]], tags: ['Inventory / Money'], parameters: [new OA\Parameter(name: 'month', in: 'query', schema: new OA\Schema(type: 'string'))], responses: [new OA\Response(response: 200, description: 'Success')])]
     public function report(Request $request): JsonResponse
     {
-        $report = MonthlyReport::build($this->month($request), \App\Support\Salon\SalonBranch::selected($request));
+        // One day (yesterday, any date: ?day=2026-12-01) or a month (?month=2026-12).
+        $day = $request->query('day');
+        if ($day !== null && $day !== '') {
+            $parsed = is_string($day) ? \DateTime::createFromFormat('!Y-m-d', $day) : false;
+            if ($parsed === false || $parsed->format('Y-m-d') !== $day) {
+                throw ValidationException::withMessages(['day' => ['Tarehe si sahihi (mfano 2026-12-01). / The date is not valid (for example 2026-12-01).']]);
+            }
+        }
+        $branch = \App\Support\Salon\SalonBranch::selected($request);
+        $report = $day !== null && $day !== '' ? MonthlyReport::buildDay((string) $day, $branch) : MonthlyReport::build($this->month($request), $branch);
 
         // Profit, the target and what the business is worth are the owner's: the accountant sees what was sold and spent.
         return response()->json(['data' => self::mayAudit($request) ? $report : MonthlyReport::withoutOwnerFigures($report)]);
