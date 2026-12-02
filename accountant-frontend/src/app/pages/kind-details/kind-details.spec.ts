@@ -4,7 +4,7 @@ import { ActivatedRoute } from '@angular/router';
 import { dayOf } from '../../core/format';
 import { NAV } from '../../core/nav';
 import { byTestId, configure, settle, text } from '../../testing';
-import { KindDetailsPage, readKindDetails } from './kind-details';
+import { KindDetailsPage, periodOf, readKindDetails } from './kind-details';
 
 const GOODS = { data: {
   kind: 'goods', from: '2026-12-01', to: '2026-12-03', shop_unit_id: 17, profit_hidden: false,
@@ -38,6 +38,14 @@ async function open(kind: 'services' | 'goods', body: object) {
 }
 
 describe('salon services / goods details', () => {
+  it('one date read as its day, week (Monday to Sunday), month or year', () => {
+    expect(periodOf('day', '2026-12-03')).toEqual(['2026-12-03', '2026-12-03']);
+    expect(periodOf('week', '2026-12-03')).toEqual(['2026-11-30', '2026-12-06']);
+    expect(periodOf('week', '2026-12-06')).toEqual(['2026-11-30', '2026-12-06']);
+    expect(periodOf('month', '2026-02-10')).toEqual(['2026-02-01', '2026-02-28']);
+    expect(periodOf('year', '2026-07-01')).toEqual(['2026-01-01', '2026-12-31']);
+  });
+
   it('reads the answer; without the profit right the costs and the profit are none', () => {
     const g = readKindDetails(GOODS);
     expect(g.kind).toBe('goods');
@@ -81,11 +89,21 @@ describe('salon services / goods details', () => {
 
   it('a whole month asks for the month up to today; the search and the unit filter narrow the table and its total', async () => {
     const { h, fixture, el } = await open('goods', GOODS);
-    const page = fixture.componentInstance as unknown as { setMode: (m: 'month' | 'day') => void; query: { set: (v: string) => void }; onlySold: { set: (v: boolean) => void } };
-    page.setMode('month');
+    const page = fixture.componentInstance as unknown as { onPick: (p: { mode: 'day' | 'week' | 'month' | 'year'; date: string }) => void; query: { set: (v: string) => void }; onlySold: { set: (v: boolean) => void } };
     const now = new Date();
-    const first = dayOf(new Date(now.getFullYear(), now.getMonth(), 1));
-    h.http.expectOne((r) => r.url.endsWith('/inventory/salon/kind-details') && r.params.get('from') === first && r.params.get('to') === dayOf(now)).flush(GOODS);
+    const ask = (from: string, to: string) => h.http.expectOne((r) => r.url.endsWith('/inventory/salon/kind-details') && r.params.get('from') === from && r.params.get('to') === to).flush(GOODS);
+    // this month: up to today
+    page.onPick({ mode: 'month', date: dayOf(now) });
+    ask(dayOf(new Date(now.getFullYear(), now.getMonth(), 1)), dayOf(now));
+    // a past year: the whole of it
+    page.onPick({ mode: 'year', date: `${now.getFullYear() - 1}-05-05` });
+    ask(`${now.getFullYear() - 1}-01-01`, `${now.getFullYear() - 1}-12-31`);
+    // any week: Monday to Sunday
+    page.onPick({ mode: 'week', date: '2026-03-11' });
+    ask('2026-03-09', '2026-03-15');
+    // one day
+    page.onPick({ mode: 'day', date: '2026-03-11' });
+    ask('2026-03-11', '2026-03-11');
     await settle(fixture);
 
     page.onlySold.set(true);

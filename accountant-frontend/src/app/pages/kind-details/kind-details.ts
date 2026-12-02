@@ -6,15 +6,18 @@ import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { DepartmentsService } from '../../core/departments.service';
-import { dayOf, monthKey, monthName, offline, serverMessage, shiftMonth, tsh } from '../../core/format';
+import { dayOf, offline, serverMessage, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { HeaderSlotService } from '../../core/services/header-slot.service';
 import { MotionService } from '../../core/services/motion.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 
 const API = environment.apiUrl;
 
 export type Kind = 'services' | 'goods';
 type Tab = 'items' | 'lines' | 'expenses' | 'units';
+export type Mode = PeriodMode;
+export { periodOf };
 
 export interface KindUnit { id: number; code: string | null; name: string | null; label: string; sales: number; qty: number; expenses: number; balance: number; profit: number | null }
 export interface KindItem {
@@ -84,12 +87,12 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
  * "All service details" and "All goods details" (the salon, beside its dashboard, which stays as it is): what the services, or the goods,
  * sold, what was spent on them (an expense in the Shop unit is the goods', any other the services'), and the cash in hand (the cash
  * received less the expenses paid in cash). Every service or product with its figures, each line sold, each expense, and each unit.
- * The period is chosen as on the dashboard (a whole month or one day, opening on today), in the bar at the top of the page; the table
+ * The period is one simple filter in the bar at the top of the page (Day, Week, Month or Year around one date picked, opening on today); the table
  * scrolls inside its own box, the page itself stays put.
  */
 @Component({
   selector: 'app-kind-details',
-  imports: [FormsModule],
+  imports: [FormsModule, PeriodPickerComponent],
   template: `
     @for (k of [motion.tick()]; track k) {
     <div class="kd-page animate-fade-in-up">
@@ -285,27 +288,10 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     </div>
     }
 
-    <!-- The period, chosen as on the dashboard: a whole Month or one Day, the calendar, ‹ ›, Today / Yesterday (in the breadcrumb row) -->
+    <!-- The period: ONE date field; its calendar picks a day, a week, a month or a year (it opens on today) -->
     <ng-template #headerBar>
       <div class="dash-bar" data-testid="kd-bar">
-        <div class="dash-seg" role="group" [attr.aria-label]="i18n.t('dash.mode')">
-          <button type="button" [class.on]="mode() === 'month'" (click)="setMode('month')" data-testid="kd-mode-month">{{ i18n.t('dash.mode.month') }}</button>
-          <button type="button" [class.on]="mode() === 'day'" (click)="setMode('day')" data-testid="kd-mode-day">{{ i18n.t('dash.mode.day') }}</button>
-        </div>
-        <div class="dash-nav">
-          <button type="button" (click)="move(-1)" [disabled]="loading()" class="month-arrow" [attr.aria-label]="i18n.t(mode() === 'day' ? 'day.prev' : 'month.prev')" [title]="i18n.t(mode() === 'day' ? 'day.prev' : 'month.prev')">‹</button>
-          <button type="button" class="dash-title" (click)="openPicker(pick)" [title]="i18n.t(mode() === 'day' ? 'dash.pick.day' : 'dash.pick.month')" data-testid="kd-title">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-            {{ periodTitle() }}
-          </button>
-          <input #pick class="dash-pick" [type]="mode() === 'day' ? 'date' : 'month'" [value]="mode() === 'day' ? day() : month()" [max]="mode() === 'day' ? today : thisMonth"
-            (change)="picked($any($event.target).value)" [attr.aria-label]="i18n.t(mode() === 'day' ? 'dash.pick.day' : 'dash.pick.month')" data-testid="kd-pick" tabindex="-1">
-          <button type="button" (click)="move(1)" [disabled]="loading() || !canNext()" class="month-arrow" [attr.aria-label]="i18n.t(mode() === 'day' ? 'day.next' : 'month.next')" [title]="i18n.t(mode() === 'day' ? 'day.next' : 'month.next')">›</button>
-        </div>
-        <div class="dash-quick">
-          <button type="button" [class.on]="mode() === 'day' && day() === today" (click)="goDay(today)" data-testid="kd-today">{{ i18n.t('dash.today') }}</button>
-          <button type="button" [class.on]="mode() === 'day' && day() === yesterday" (click)="goDay(yesterday)" data-testid="kd-yesterday">{{ i18n.t('dash.yesterday') }}</button>
-        </div>
+        <app-period-picker [mode]="mode()" [date]="anchor()" (picked)="onPick($event)" />
         <button type="button" (click)="load()" [disabled]="loading()" class="dash-refresh" [title]="i18n.t('common.refresh')" [attr.aria-label]="i18n.t('common.refresh')">
           <svg class="w-4 h-4" [class.animate-spin]="loading()" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
         </button>
@@ -329,17 +315,8 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     .kd-scroll thead th { position: sticky; top: 0; z-index: 2; }
     .kd-scroll tfoot td { position: sticky; bottom: 0; z-index: 2; background: inherit; }
     .dash-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .dash-seg, .dash-nav, .dash-quick { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
-    .dash-seg button, .dash-quick button { padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; color: #475569; cursor: pointer; }
-    .dash-seg button.on, .dash-quick button.on { background: #1d4ed8; color: #fff; }
-    .dash-title { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 900; color: #0f172a; cursor: pointer; white-space: nowrap; }
-    .dash-title:hover { background: #eef2ff; }
-    .dash-pick { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-    .dash-nav { position: relative; }
-    .dash-refresh { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; cursor: pointer; }
+    .dash-refresh { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; cursor: pointer; }
     .dash-refresh:disabled { opacity: .6; cursor: not-allowed; }
-    .month-arrow { width: 36px; height: 34px; font-size: 22px; font-weight: 900; line-height: 1; color: #1a2f6e; border-radius: 8px; cursor: pointer; }
-    .month-arrow:disabled { opacity: .35; cursor: not-allowed; }
   `],
 })
 export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
@@ -360,25 +337,14 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   protected readonly tabs: Tab[] = ['items', 'lines', 'expenses', 'units'];
   protected readonly tab = signal<Tab>('items');
 
-  // the period, as on the dashboard: a salon opens on today; a whole month (up to today) or any other day is a tap away
+  // the period: a day, a week (Monday to Sunday), a month or a year, around one date; it opens on today, as the dashboard
   protected readonly today = dayOf(new Date());
-  protected readonly yesterday = dayOf(new Date(Date.now() - 86_400_000));
-  protected readonly thisMonth = monthKey(new Date());
-  protected readonly mode = signal<'month' | 'day'>('day');
-  protected readonly day = signal(this.today);
-  protected readonly month = signal(this.thisMonth);
-  protected readonly canNext = computed(() => (this.mode() === 'day' ? this.day() < this.today : this.month() < this.thisMonth));
-  protected readonly periodTitle = computed(() =>
-    this.mode() === 'day'
-      ? new Date(`${this.day()}T12:00:00`).toLocaleDateString(this.i18n.locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-      : monthName(this.month(), this.i18n.locale()),
-  );
-  /** The days asked for: the day, or the month up to today. */
+  protected readonly mode = signal<Mode>('day');
+  protected readonly anchor = signal(this.today);
+  /** The days asked for: the whole period the date falls in, never past today. */
   protected readonly range = computed<[string, string]>(() => {
-    if (this.mode() === 'day') return [this.day(), this.day()];
-    const m = this.month();
-    const last = dayOf(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0));
-    return [`${m}-01`, last > this.today ? this.today : last];
+    const [from, to] = periodOf(this.mode(), this.anchor());
+    return [from, to > this.today ? this.today : to];
   });
 
   // the filters
@@ -463,55 +429,11 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
     setTimeout(this.fit);
   }
 
-  protected move(by: number): void {
-    if (this.mode() === 'day') {
-      const d = new Date(`${this.day()}T12:00:00`);
-      d.setDate(d.getDate() + by);
-      const next = dayOf(d);
-      this.day.set(next > this.today ? this.today : next);
-      this.month.set(this.day().slice(0, 7));
-    } else {
-      const next = shiftMonth(this.month(), by);
-      this.month.set(next > this.thisMonth ? this.thisMonth : next);
-    }
+  /** What was picked in the date field: that day, week, month or year. */
+  protected onPick(p: PeriodPick): void {
+    this.mode.set(p.mode);
+    this.anchor.set(p.date > this.today ? this.today : p.date);
     void this.load();
-  }
-
-  /** A whole month or one day; a day starts at today (or the chosen month's last day already gone). */
-  protected setMode(m: 'month' | 'day'): void {
-    if (m === this.mode()) return;
-    if (m === 'day') {
-      const last = dayOf(new Date(Number(this.month().slice(0, 4)), Number(this.month().slice(5, 7)), 0));
-      this.day.set(last > this.today ? this.today : last);
-      this.month.set(this.day().slice(0, 7));
-    }
-    this.mode.set(m);
-    void this.load();
-  }
-
-  protected goDay(d: string): void {
-    this.mode.set('day');
-    this.day.set(d);
-    this.month.set(d.slice(0, 7));
-    void this.load();
-  }
-
-  protected picked(value: string): void {
-    if (!value) return;
-    if (this.mode() === 'day') {
-      this.goDay(value > this.today ? this.today : value);
-    } else {
-      this.month.set(value.slice(0, 7) > this.thisMonth ? this.thisMonth : value.slice(0, 7));
-      void this.load();
-    }
-  }
-
-  protected openPicker(input: HTMLInputElement): void {
-    try {
-      (input as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
-    } catch {
-      input.focus();
-    }
   }
 
   protected async load(): Promise<void> {
