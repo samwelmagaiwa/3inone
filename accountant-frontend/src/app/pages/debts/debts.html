@@ -192,6 +192,8 @@
   .tab-total { font-size: 11px; font-weight: 900; padding: 1px 9px; border-radius: 99px; background: rgba(26,47,110,.1); }
   .pill-tab.is-active .tab-total { background: rgba(255,255,255,.22); }
   .kpi-row { position: sticky; top: 0; z-index: 30; padding: 10px 0 4px; background: #f8fafc; }
+  /* on the dark look the pinned strip is the page's own dark teal (it was white under the see-through cards) */
+  :host-context(.theme-phone) .kpi-row { background: #0b2f3a; box-shadow: 0 8px 12px -10px rgba(0, 0, 0, 0.6); }
   .kpi-slim { padding: 8px 16px; }
   .kpi-slim .label-eyebrow { font-size: 10.5px; line-height: 1.3; }
   .kpi-hint { font-weight: 700; letter-spacing: 0; text-transform: none; color: #94a3b8; }

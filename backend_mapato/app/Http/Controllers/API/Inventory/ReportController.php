@@ -310,15 +310,20 @@ class ReportController extends Controller
             ->join('inventory_sales as s', 's.id', '=', 'p.sale_id')
             ->when($this->branch() !== null, fn ($q) => $q->where('s.branch_id', $this->branch()))
             ->leftJoin('inventory_customers as c', 'c.id', '=', 's.customer_id')
-            ->where('p.paid_at', '>=', $from . ' 00:00:00')
-            ->where('p.paid_at', '<=', $to   . ' 23:59:59')
+            ->whereBetween('p.paid_at', \App\Support\ClientTime::days($from, $to))
             ->orderByDesc('p.paid_at')
             ->limit(1000)
             ->get([
                 'p.paid_at as date', 's.number as sale', 'c.name as customer',
                 'p.amount', DB::raw('COALESCE(p.method_extended, p.method) as method'),
                 'p.reference',
-            ]);
+            ])
+            // the time in Tanzania, as the report shows it
+            ->map(function ($r) {
+                $r->date = \App\Support\ClientTime::local($r->date);
+
+                return $r;
+            });
 
         return [
             ['date' => 'Date', 'sale' => 'Sale', 'customer' => 'Customer',

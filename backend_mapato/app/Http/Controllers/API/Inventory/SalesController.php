@@ -154,7 +154,8 @@ class SalesController extends Controller
                     'amount' => (int) $p->amount,
                     'method' => $p->method_extended ?? $p->method,
                     'reference' => $p->reference,
-                    'paid_at' => $p->paid_at,
+                    // the time in Tanzania, as the apps show it
+                    'paid_at' => ClientTime::local($p->paid_at),
                 ];
             })->values()->all();
             return $sArray;
@@ -246,7 +247,7 @@ class SalesController extends Controller
                 'amount' => (int) $p->amount,
                 'method' => $p->method_extended ?? $p->method,
                 'reference' => $p->reference,
-                'paid_at' => $p->paid_at,
+                'paid_at' => ClientTime::local($p->paid_at),
             ];
         })->values()->all();
 

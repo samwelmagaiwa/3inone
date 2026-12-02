@@ -85,13 +85,17 @@ REGEX;
         $this->assertSame('2026-10-13 13:49:20', ClientTime::parse('2026-10-13T13:49:20Z')->copy()->utc()->format('Y-m-d H:i:s'));
     }
 
-    public function test_a_local_time_with_microseconds_is_read_in_the_application_zone(): void
+    public function test_a_local_time_with_microseconds_is_read_as_tanzanian_time(): void
     {
-        // what the app sends: DateTime.now().toIso8601String() has no zone and microseconds
+        // what the app sends: DateTime.now().toIso8601String() has no zone and microseconds; the phone's clock is in Tanzania (UTC+3)
         $parsed = ClientTime::parse('2026-10-13T16:49:20.123456');
 
-        $this->assertSame('2026-10-13 16:49:20', $parsed->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-13 13:49:20', $parsed->format('Y-m-d H:i:s'), 'the same instant, kept in UTC');
         $this->assertSame(config('app.timezone'), $parsed->getTimezone()->getName());
+        // a payment taken at 23:09 in Dar es Salaam stays on that day
+        $this->assertSame('2026-11-25 23:09', ClientTime::parse('2026-11-25T23:09:45.000')->setTimezone('Africa/Dar_es_Salaam')->format('Y-m-d H:i'));
+        $this->assertSame('2026-11-25 20:09:45', ClientTime::parse('2026-11-25T20:09:45+00:00')->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-11-25 20:09:45', ClientTime::parse('2026-11-25T23:09:45+03:00')->format('Y-m-d H:i:s'));
     }
 
     public function test_no_time_means_now(): void

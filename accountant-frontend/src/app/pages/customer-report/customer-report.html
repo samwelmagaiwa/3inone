@@ -201,6 +201,8 @@
   :host { display: block; }
   /* The four figures stay put while the lists below them scroll. */
   .crr-kpis { position: sticky; top: 0; z-index: 30; padding: 12px 0 10px; background: #f8fafc; }
+  /* on the dark look the pinned strip is the page's own dark teal (it was white under the see-through cards) */
+  :host-context(.theme-phone) .crr-kpis { background: #0b2f3a; box-shadow: 0 8px 12px -10px rgba(0, 0, 0, 0.6); }
   /* Same column widths in every grid of the card, so a figure sits under the same heading edge in each. */
   .crr-fixed { table-layout: fixed; }
   .crr-fixed th, .crr-fixed td { overflow-wrap: anywhere; }

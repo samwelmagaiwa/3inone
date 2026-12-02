@@ -208,7 +208,7 @@ final class CustomerDebt
 
         $creditSales = $saleRows->map(function ($s) use ($salePayments, &$timeline) {
             $payments = ($salePayments[$s->id] ?? collect())->map(function ($p) use ($s, &$timeline) {
-                $row = ['id' => (int) $p->id, 'amount' => (float) $p->amount, 'method' => $p->method_extended ?: $p->method, 'reference' => $p->reference, 'paid_on' => substr((string) $p->paid_at, 0, 10)];
+                $row = ['id' => (int) $p->id, 'amount' => (float) $p->amount, 'method' => $p->method_extended ?: $p->method, 'reference' => $p->reference, 'paid_on' => substr((string) \App\Support\ClientTime::local($p->paid_at), 0, 10)];
                 $timeline[] = $row + ['kind' => 'new', 'label' => (string) $s->number];
 
                 return $row;

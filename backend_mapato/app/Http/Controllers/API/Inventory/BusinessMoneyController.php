@@ -213,11 +213,12 @@ class BusinessMoneyController extends Controller
         if ($branch !== null) {
             $base->where('s.branch_id', $branch);
         }
+        // the days are days in Tanzania; the moments are stored in UTC
         if (!empty($data['from'])) {
-            $base->where('p.paid_at', '>=', $data['from'] . ' 00:00:00');
+            $base->where('p.paid_at', '>=', \App\Support\ClientTime::days($data['from'], $data['from'])[0]);
         }
         if (!empty($data['to'])) {
-            $base->where('p.paid_at', '<=', $data['to'] . ' 23:59:59');
+            $base->where('p.paid_at', '<=', \App\Support\ClientTime::days($data['to'], $data['to'])[1]);
         }
         if (!empty($data['channel'])) {
             [$method, $channel] = \App\Support\PaymentChannels::split($data['channel']);
@@ -244,7 +245,7 @@ class BusinessMoneyController extends Controller
                 'reference' => (string) $r->reference,
                 'channel' => $r->method_extended ?? $r->method,
                 'amount' => (float) $r->amount,
-                'paid_at' => $r->paid_at,
+                'paid_at' => \App\Support\ClientTime::local($r->paid_at),
                 'customer_name' => $r->customer_name,
                 'sale_total' => (float) $r->sale_total,
                 'payment_status' => $r->payment_status,
