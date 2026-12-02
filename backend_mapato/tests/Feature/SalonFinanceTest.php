@@ -418,6 +418,30 @@ class SalonFinanceTest extends TestCase
         $this->assertNotNull($parts['asha']);
     }
 
+    public function test_a_day_is_a_day_in_tanzania_and_personal_spending_is_not_a_business_cost(): void
+    {
+        $owner = $this->salon();
+        $asha = (string) $this->person($owner, 'Asha')->id;
+        $wash = $this->service($owner, 'Wash', 20000);
+
+        // 22:30 UTC on the 5th is 01:30 on the 6th in Dar es Salaam: a sale of the 6th
+        $this->at('2026-10-05 22:30:00');
+        $this->sell($owner, [[$wash, 1, 20000, $asha]], ['payments' => [['amount' => 20000, 'method' => 'cash']]])->assertCreated();
+        $this->at('2026-10-06 10:00:00');
+        $this->expense($owner, ['amount' => 5000, 'category' => 'transport', 'expense_date' => '2026-10-06'])->assertCreated();
+        $this->expense($owner, ['amount' => 3000, 'category' => 'other', 'expense_date' => '2026-10-06', 'is_personal' => true])->assertCreated();
+        $this->at('2026-10-08 09:00:00');
+
+        $fifth = $this->api($owner, 'GET', '/api/inventory/salon/overview?from=2026-10-05&to=2026-10-05')->json('data');
+        $sixth = $this->api($owner, 'GET', '/api/inventory/salon/overview?from=2026-10-06&to=2026-10-06')->json('data');
+        $this->assertSame([0, 0], [$fifth['selected']['revenue'], $fifth['selected']['sales']]);
+        $this->assertSame([20000, 1], [$sixth['selected']['revenue'], $sixth['selected']['sales']]);
+        $this->assertSame('cash', $sixth['month']['collections'][0]['method']);
+        // the 3,000 the owner spent on himself is not taken off: 5,000 of business spending only
+        $this->assertSame(5000, $sixth['selected']['expenses']);
+        $this->assertSame(5000, $this->api($owner, 'GET', '/api/inventory/salon/profit-loss?from=2026-10-06&to=2026-10-06')->json('data.expenses'));
+    }
+
     public function test_the_overview_follows_the_day_or_month_chosen_on_the_dashboard(): void
     {
         $owner = $this->salon();

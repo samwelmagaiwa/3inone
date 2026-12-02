@@ -35,8 +35,7 @@ final class SalonFinance
         $lines = $onSales(DB::table('inventory_sale_items as si')
             ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
             ->whereNull('s.cancelled_at')
-            ->whereDate('s.created_at', '>=', $f)
-            ->whereDate('s.created_at', '<=', $t))
+            ->whereBetween('s.created_at', self::utcDays($f, $t)))
             ->groupBy('si.is_service')
             ->selectRaw('si.is_service as is_service, COALESCE(SUM(' . self::NET . '), 0) as net, COALESCE(SUM(' . self::SHARE . '), 0) as discount, '
                 . 'COALESCE(SUM(si.unit_cost_snapshot * si.quantity), 0) as cost')
@@ -60,8 +59,7 @@ final class SalonFinance
             ? (float) $onSales(DB::table('inventory_sale_items as si')
                 ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
                 ->whereNull('s.cancelled_at')
-                ->whereDate('s.created_at', '>=', $f)
-                ->whereDate('s.created_at', '<=', $t))
+                ->whereBetween('s.created_at', self::utcDays($f, $t)))
                 ->sum('si.commission_amount')
             : 0.0;
         $salaries = Schema::hasTable('inventory_staff_payouts')
@@ -78,8 +76,7 @@ final class SalonFinance
             ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
             ->whereNull('s.cancelled_at')
             ->where('si.tax_amount', '>', 0)
-            ->whereDate('s.created_at', '>=', $f)
-            ->whereDate('s.created_at', '<=', $t))
+            ->whereBetween('s.created_at', self::utcDays($f, $t)))
             ->groupBy('si.tax_percent')
             ->orderBy('si.tax_percent')
             ->selectRaw('si.tax_percent as rate, SUM(si.total) as gross, SUM(si.tax_amount) as vat')
@@ -98,8 +95,7 @@ final class SalonFinance
             $onAppointments = fn ($q) => $b && Schema::hasColumn('inventory_appointments', 'branch_id') ? $q->where('branch_id', $branch) : $q;
             $keptDeposits = $onAppointments(DB::table('inventory_appointments')
                 ->where('deposit_status', 'forfeited')
-                ->whereDate('deposit_resolved_at', '>=', $f)
-                ->whereDate('deposit_resolved_at', '<=', $t))
+                ->whereBetween('deposit_resolved_at', self::utcDays($f, $t)))
                 ->groupBy('deposit_method')
                 ->selectRaw('deposit_method as method, SUM(deposit_amount) as amount')
                 ->pluck('amount', 'method');
@@ -110,8 +106,7 @@ final class SalonFinance
         $collections = $onSales(DB::table('inventory_sale_payments as p')
             ->join('inventory_sales as s', 's.id', '=', 'p.sale_id')
             ->whereNull('s.cancelled_at')
-            ->whereDate('p.paid_at', '>=', $f)
-            ->whereDate('p.paid_at', '<=', $t))
+            ->whereBetween('p.paid_at', self::utcDays($f, $t)))
             ->groupBy(DB::raw('COALESCE(p.method_extended, p.method)'))
             ->selectRaw('COALESCE(p.method_extended, p.method) as method, SUM(p.amount) as amount')
             ->orderByRaw('SUM(p.amount) DESC')
@@ -126,21 +121,18 @@ final class SalonFinance
 
         $sales = $onSales(DB::table('inventory_sales')
             ->whereNull('cancelled_at')
-            ->whereDate('created_at', '>=', $f)
-            ->whereDate('created_at', '<=', $t), 'branch_id');
+            ->whereBetween('created_at', self::utcDays($f, $t)), 'branch_id');
         $outstanding = (float) ((clone $sales)->whereIn('payment_status', ['debt', 'partial'])->selectRaw('COALESCE(SUM(total - paid_total), 0) as due')->first()->due ?? 0);
         $cancelled = $onSales(DB::table('inventory_sales')
             ->whereNotNull('cancelled_at')
-            ->whereDate('created_at', '>=', $f)
-            ->whereDate('created_at', '<=', $t), 'branch_id')
+            ->whereBetween('created_at', self::utcDays($f, $t)), 'branch_id')
             ->selectRaw('COUNT(*) as n, COALESCE(SUM(total), 0) as total')
             ->first();
 
         // Clients served: each different client once, plus each walk-in sale (nobody to count twice).
         $servedSales = $onSales(DB::table('inventory_sales as s')
             ->whereNull('s.cancelled_at')
-            ->whereDate('s.created_at', '>=', $f)
-            ->whereDate('s.created_at', '<=', $t))
+            ->whereBetween('s.created_at', self::utcDays($f, $t)))
             ->whereExists(fn ($q) => $q->select(DB::raw(1))->from('inventory_sale_items as si')->whereColumn('si.sale_id', 's.id')->where('si.is_service', true));
         $clients = (int) (clone $servedSales)->whereNotNull('s.customer_id')->distinct()->count('s.customer_id')
             + (int) (clone $servedSales)->whereNull('s.customer_id')->count();
@@ -256,8 +248,7 @@ final class SalonFinance
             ->whereNull('s.cancelled_at')
             ->where('si.is_service', true)
             ->when($b, fn ($q) => $q->where('s.branch_id', $branch))
-            ->whereDate('s.created_at', '>=', $monthFrom)
-            ->whereDate('s.created_at', '<=', $monthTo)
+            ->whereBetween('s.created_at', self::utcDays($monthFrom, $monthTo))
             ->groupBy('si.product_id', 'p.name')
             ->selectRaw('p.name as name, SUM(COALESCE(si.unit_qty, si.quantity)) as times, SUM(' . self::NET . ') as revenue')
             ->orderByRaw('SUM(' . self::NET . ') DESC')
@@ -271,8 +262,7 @@ final class SalonFinance
             ->whereNull('s.cancelled_at')
             ->where('si.is_service', true)
             ->when($b, fn ($q) => $q->where('s.branch_id', $branch))
-            ->whereDate('s.created_at', '>=', $monthFrom)
-            ->whereDate('s.created_at', '<=', $monthTo)
+            ->whereBetween('s.created_at', self::utcDays($monthFrom, $monthTo))
             ->groupBy('si.staff_id')
             ->selectRaw('si.staff_id as staff_id, MAX(si.staff_name) as name, SUM(' . self::NET . ') as revenue')
             ->orderByRaw('SUM(' . self::NET . ') DESC')
@@ -352,8 +342,7 @@ final class SalonFinance
             ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
             ->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
             ->whereNull('s.cancelled_at')
-            ->whereDate('s.created_at', '>=', $f)
-            ->whereDate('s.created_at', '<=', $t))
+            ->whereBetween('s.created_at', self::utcDays($f, $t)))
             ->groupBy('p.department_id')
             ->selectRaw('p.department_id as dep, COUNT(*) as n, COALESCE(SUM(' . self::NET . '), 0) as net, '
                 . 'COALESCE(SUM(CASE WHEN si.is_service = 0 THEN si.unit_cost_snapshot * si.quantity ELSE 0 END), 0) as cost, '
@@ -374,8 +363,7 @@ final class SalonFinance
                 ->leftJoin('inventory_sale_items as si', 'si.id', '=', 'u.sale_item_id')
                 ->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
                 ->whereNull('s.cancelled_at')
-                ->whereDate('s.created_at', '>=', $f)
-                ->whereDate('s.created_at', '<=', $t))
+                ->whereBetween('s.created_at', self::utcDays($f, $t)))
                 ->groupBy('p.department_id')
                 ->selectRaw('p.department_id as dep, COALESCE(SUM(u.quantity * u.unit_cost), 0) as cost')
                 ->get();
@@ -388,6 +376,8 @@ final class SalonFinance
         $spent = DB::table('inventory_expenses')->whereBetween('expense_date', [$f, $t])
             ->when($b && Schema::hasColumn('inventory_expenses', 'branch_id'), fn ($q) => $q->where('branch_id', $branch))
             ->when(Schema::hasColumn('inventory_expenses', 'status'), fn ($q) => $q->where('status', 'approved'))
+            // the owner's personal spending is not a unit's cost (as in the profit and loss)
+            ->when(Schema::hasColumn('inventory_expenses', 'is_personal'), fn ($q) => $q->where('is_personal', false))
             ->groupBy('department_id')
             ->selectRaw('department_id as dep, COALESCE(SUM(amount), 0) as total, COUNT(*) as n')
             ->get();
@@ -439,6 +429,22 @@ final class SalonFinance
         ];
     }
 
+    /**
+     * [$from]..[$to] (`2026-12-01`, days in Tanzania) as the two UTC moments sales and payments are stored in: a sale at 01:00 on
+     * 2 December in Dar es Salaam is a sale of the 2nd, not of the 1st (the UTC date).
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function utcDays(string $from, string $to): array
+    {
+        $tz = AppointmentPlanner::TIMEZONE;
+
+        return [
+            Carbon::parse($from, $tz)->startOfDay()->utc()->format('Y-m-d H:i:s'),
+            Carbon::parse($to, $tz)->endOfDay()->utc()->format('Y-m-d H:i:s'),
+        ];
+    }
+
     private static function expensesBetween(string $from, string $to, ?int $branch = null): array
     {
         $q = DB::table('inventory_expenses')->whereBetween('expense_date', [$from, $to])
@@ -446,6 +452,10 @@ final class SalonFinance
         if (Schema::hasColumn('inventory_expenses', 'status')) {
             // Waiting for approval or turned down is not yet a cost.
             $q->where('status', 'approved');
+        }
+        if (Schema::hasColumn('inventory_expenses', 'is_personal')) {
+            // The owner's personal spending is not the business's: it is not taken off the profit (as in the monthly report).
+            $q->where('is_personal', false);
         }
         $rows = $q->groupBy('category')
             ->orderByRaw('SUM(amount) DESC')
