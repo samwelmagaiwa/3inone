@@ -106,6 +106,9 @@ class SalonKindDetailsTest extends TestCase
         $this->assertEquals(40000, $s['cards']['cash_received']);
         $this->assertEquals(5000, $s['cards']['cash_expenses']);
         $this->assertEquals(35000, $s['cards']['cash_in_hand']);
+        // everything received, by how it was paid: the cash card opens it
+        $this->assertEquals([['method' => 'cash', 'amount' => 40000], ['method' => 'mpesa', 'amount' => 20000]], $s['received']);
+        $this->assertEquals(60000, $s['cards']['received_total']);
         $this->assertSame(['Braids', 'Gel nails'], array_column($s['items'], 'name'));
         $this->assertCount(2, $s['lines']);
         $this->assertCount(2, $s['expenses']);
@@ -119,6 +122,7 @@ class SalonKindDetailsTest extends TestCase
         $this->assertEquals(2000, $g['cards']['expenses']);
         $this->assertEquals(10000, $g['cards']['cash_received']);
         $this->assertEquals(8000, $g['cards']['cash_in_hand']);
+        $this->assertEquals([['method' => 'cash', 'amount' => 10000]], $g['received']);
         $this->assertEquals(6000, $g['cards']['cost']);
         $this->assertEquals(2000, $g['cards']['profit']);
         $this->assertSame(['Shampoo'], array_column($g['items'], 'name'), 'only what was sold');

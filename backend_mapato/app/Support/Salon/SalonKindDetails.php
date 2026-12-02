@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Schema;
  *   sales       the lines of that kind sold in the period (by the Tanzanian day of the sale), cancelled sales left out
  *   expenses    the approved business expenses of that kind: one recorded in the Shop unit (duka) is a cost of the goods, one in any
  *               other unit (or none, which is "general") a cost of the services. The owner's personal spending is not counted.
+ *   received    all the money received in the period, by how it was paid (cash, bank, M-Pesa ...); the cash part is
  *   cash        cash received in the period (by the day it was paid, old debts too), each payment shared between services and goods by
  *               what its sale held of each; the expenses paid in cash are taken off it, and what is left is the cash in hand.
  *
@@ -170,7 +171,8 @@ final class SalonKindDetails
             ->sum('amount');
 
         // ── cash received: each cash payment shared by what its sale held of this kind
-        $cashReceived = self::cashReceived($window, $b ? $branch : null, $isService, $service);
+        $received = self::receivedByMethod($window, $b ? $branch : null, $isService, $service);
+        $cashReceived = $received['cash'] ?? 0.0;
 
         $unitRows = [];
         foreach ($units as $u) {
@@ -193,6 +195,7 @@ final class SalonKindDetails
             'expenses' => SalonFinance::money($spent),
             'expense_count' => (int) $byUnit->sum('n'),
             'cash_received' => SalonFinance::money($cashReceived),
+            'received_total' => SalonFinance::money(array_sum($received)),
             'cash_expenses' => SalonFinance::money($cashSpent),
             'cash_in_hand' => SalonFinance::money($cashReceived - $cashSpent),
         ];
@@ -215,6 +218,8 @@ final class SalonKindDetails
             'shop_unit_id' => $shop,
             'cards' => $cards,
             'units' => $unitRows,
+            // all the money received, by how it was paid (the cash card opens it)
+            'received' => array_values(array_filter(array_map(fn ($way, $amount) => ['method' => $way, 'amount' => SalonFinance::money($amount)], array_keys($received), $received), fn ($r) => $r['amount'] != 0)),
             'items' => $items,
             'lines' => $lines,
             'expenses' => $expenseRows->map(fn ($e) => [
@@ -254,19 +259,24 @@ final class SalonKindDetails
             ->when(Schema::hasColumn('inventory_expenses', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'));
     }
 
-    private static function cashReceived(array $window, ?int $branch, string $isService, bool $service): float
+    /**
+     * The money received in the period (by the day it was paid, old debts too) for this kind, by how it was paid: cash, bank, M-Pesa,
+     * Mixx ... (the channel when one was named, else the method). Each payment is shared by what its sale held of each kind.
+     *
+     * @return array<string, float> way => amount
+     */
+    private static function receivedByMethod(array $window, ?int $branch, string $isService, bool $service): array
     {
+        $channel = Schema::hasColumn('inventory_sale_payments', 'method_extended') ? "COALESCE(NULLIF(pay.method_extended, ''), pay.method)" : 'pay.method';
         $payments = DB::table('inventory_sale_payments as pay')->join('inventory_sales as s', 's.id', '=', 'pay.sale_id')
-            ->whereNull('s.cancelled_at')->whereBetween('pay.paid_at', $window)->where('pay.method', 'cash')
+            ->whereNull('s.cancelled_at')->whereBetween('pay.paid_at', $window)
             ->when($branch !== null, fn ($q) => $q->where('s.branch_id', $branch))
-            ->groupBy('pay.sale_id')->selectRaw('pay.sale_id as sid, SUM(pay.amount) as amount')->get();
-        if ($payments->isEmpty()) {
-            return 0.0;
-        }
-        $total = 0.0;
+            ->groupBy('pay.sale_id', DB::raw($channel))
+            ->selectRaw('pay.sale_id as sid, ' . $channel . ' as way, SUM(pay.amount) as amount')->get();
+        $by = [];
         foreach ($payments->chunk(500) as $chunk) {
             $shares = DB::table('inventory_sale_items as si')->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
-                ->whereIn('si.sale_id', $chunk->pluck('sid')->all())->groupBy('si.sale_id')
+                ->whereIn('si.sale_id', $chunk->pluck('sid')->unique()->all())->groupBy('si.sale_id')
                 ->selectRaw('si.sale_id as sid, SUM(si.total) as all_total, SUM(CASE WHEN ' . $isService . ' = 1 THEN si.total ELSE 0 END) as svc_total')
                 ->get()->keyBy('sid');
             foreach ($chunk as $p) {
@@ -275,11 +285,13 @@ final class SalonKindDetails
                     continue;
                 }
                 $svc = (float) $s->svc_total / (float) $s->all_total;
-                $total += (float) $p->amount * ($service ? $svc : 1 - $svc);
+                $way = (string) ($p->way ?: 'cash');
+                $by[$way] = ($by[$way] ?? 0.0) + (float) $p->amount * ($service ? $svc : 1 - $svc);
             }
         }
+        arsort($by);
 
-        return $total;
+        return $by;
     }
 
     private static function utcDays(string $from, string $to): array

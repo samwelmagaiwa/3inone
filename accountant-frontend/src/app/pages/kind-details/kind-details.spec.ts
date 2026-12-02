@@ -8,7 +8,8 @@ import { KindDetailsPage, periodOf, readKindDetails } from './kind-details';
 
 const GOODS = { data: {
   kind: 'goods', from: '2026-12-01', to: '2026-12-03', shop_unit_id: 17, profit_hidden: false,
-  cards: { sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, cash_received: 10000, cash_expenses: 2000, cash_in_hand: 8000, products_count: 2, low_stock: 0, stock_value: 485000, cost: 6000, profit: 2000 },
+  received: [{ method: 'cash', amount: 10000 }, { method: 'mpesa', amount: 5000 }, { method: 'bank_transfer', amount: 5000 }],
+  cards: { received_total: 20000, sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, cash_received: 10000, cash_expenses: 2000, cash_in_hand: 8000, products_count: 2, low_stock: 0, stock_value: 485000, cost: 6000, profit: 2000 },
   units: [{ id: 17, code: 'shop', name: null, label: 'Duka / Shop', active: true, sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, balance: 8000, cost: 6000, profit: 2000 }],
   items: [
     { id: 5, name: 'Shampoo', sku: 'S1', category: null, department_id: 17, unit_label: 'Duka / Shop', price: 10000, active: true, qty: 1, sales: 10000, stock: 49, min_stock: 0, measure: 'pcs', cost_price: 6000, stock_value: 294000, cost: 6000, profit: 4000 },
@@ -110,5 +111,16 @@ describe('salon services / goods details', () => {
     await settle(fixture);
     expect(byTestId(el, 'kd-item-5')).toBeNull();
     expect(text(byTestId(el, 'kd-items-total')!)).toContain('TSH 0');
+  });
+
+  it('the cash card opens the money received by payment method, with its total', async () => {
+    const { fixture, el } = await open('goods', GOODS);
+    (byTestId(el, 'kd-methods-open') as HTMLButtonElement).click();
+    await settle(fixture);
+    const body = document.body;
+    expect(text(body.querySelector('[data-testid="kd-method-mpesa"]') as HTMLElement)).toContain('M-Pesa');
+    expect(text(body.querySelector('[data-testid="kd-method-bank_transfer"]') as HTMLElement)).toContain('5,000');
+    expect(text(body.querySelector('[data-testid="kd-method-cash"]') as HTMLElement)).toContain('50%');
+    expect(text(body.querySelector('[data-testid="kd-methods-total"]') as HTMLElement)).toContain('20,000');
   });
 });

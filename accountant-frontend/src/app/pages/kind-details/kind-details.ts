@@ -9,6 +9,7 @@ import { DepartmentsService } from '../../core/departments.service';
 import { dayOf, offline, serverMessage, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { MotionService } from '../../core/services/motion.service';
+import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 
 const API = environment.apiUrl;
@@ -26,11 +27,13 @@ export interface KindItem {
 export interface KindLine { id: number; departmentId: number | null; receipt: string; at: string; client: string | null; item: string; staff: string | null; qty: number; price: number; amount: number; status: string; cost: number | null; profit: number | null }
 export interface KindExpense { id: number; date: string; category: string; description: string; amount: number; method: string; departmentId: number | null; unitLabel: string | null }
 export interface KindCards {
-  sales: number; qty: number; lines: number; expenses: number; expenseCount: number; cashReceived: number; cashExpenses: number; cashInHand: number;
+  sales: number; qty: number; lines: number; expenses: number; expenseCount: number; cashReceived: number; cashExpenses: number; cashInHand: number; receivedTotal: number;
   count: number; lowStock: number; stockValue: number | null; cost: number | null; profit: number | null;
 }
 export interface KindDetails {
   kind: Kind; from: string; to: string; cards: KindCards; units: KindUnit[]; items: KindItem[]; lines: KindLine[]; expenses: KindExpense[];
+  /** All the money received in the period, by how it was paid (cash, bank, M-Pesa ...). */
+  received: { method: string; amount: number }[];
   profitHidden: boolean; truncatedLines: boolean; truncatedExpenses: boolean;
 }
 
@@ -51,7 +54,7 @@ export function readKindDetails(j: unknown): KindDetails {
     to: String(d['to'] ?? ''),
     cards: {
       sales: num(c['sales']), qty: num(c['qty']), lines: num(c['lines']), expenses: num(c['expenses']), expenseCount: num(c['expense_count']),
-      cashReceived: num(c['cash_received']), cashExpenses: num(c['cash_expenses']), cashInHand: num(c['cash_in_hand']),
+      cashReceived: num(c['cash_received']), cashExpenses: num(c['cash_expenses']), cashInHand: num(c['cash_in_hand']), receivedTotal: num(c['received_total']),
       count: num(kind === 'goods' ? c['products_count'] : c['services_count']), lowStock: num(c['low_stock']),
       stockValue: numOrNull(c['stock_value']), cost: numOrNull(c['cost']), profit: numOrNull(c['profit']),
     },
@@ -74,13 +77,14 @@ export function readKindDetails(j: unknown): KindDetails {
       id: num(e['id']), date: String(e['date'] ?? ''), category: String(e['category'] ?? ''), description: String(e['description'] ?? ''), amount: num(e['amount']),
       method: String(e['method'] ?? 'cash'), departmentId: numOrNull(e['department_id']), unitLabel: strOrNull(e['unit_label']),
     })),
+    received: list(d['received']).map((m) => ({ method: String(m['method'] ?? 'cash'), amount: num(m['amount']) })),
     profitHidden: d['profit_hidden'] === true,
     truncatedLines: obj(d['truncated'])['lines'] === true,
     truncatedExpenses: obj(d['truncated'])['expenses'] === true,
   };
 }
 
-interface Card { key: string; label: string; value: string; hint: string; tone: string; bad?: boolean }
+interface Card { key: string; label: string; value: string; hint: string; tone: string; bad?: boolean; byMethod?: boolean }
 
 /**
  * "All service details" and "All goods details" (the salon, beside its dashboard, which stays as it is): what the services, or the goods,
@@ -91,7 +95,7 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
  */
 @Component({
   selector: 'app-kind-details',
-  imports: [FormsModule, PeriodPickerComponent],
+  imports: [FormsModule, PeriodPickerComponent, ModalDialogComponent],
   template: `
     @for (k of [motion.tick()]; track k) {
     <div class="kd-page animate-fade-in-up">
@@ -107,6 +111,13 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
               <p class="label-eyebrow">{{ c.label }}</p>
               <h3 class="font-black tracking-tight kd-num" [class.kd-bad]="c.bad">{{ c.value }}</h3>
               <p class="kd-hint" [title]="c.hint">{{ c.hint }}</p>
+              @if (c.byMethod) {
+                <!-- all the money received, by how it was paid (cash, bank, M-Pesa ...) -->
+                <button type="button" class="kd-card-btn" (click)="methodsOpen.set(true)" [title]="i18n.t('kd.methods.open')" [attr.aria-label]="i18n.t('kd.methods.open')" data-testid="kd-methods-open">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4M15 15h3"/></svg>
+                  <span>{{ i18n.t('kd.methods.btn') }}</span>
+                </button>
+              }
             </div>
           }
         </div>
@@ -284,12 +295,41 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     </div>
     }
 
+    <app-modal-dialog [show]="methodsOpen()" [eyebrow]="i18n.t(goods() ? 'kd.tab.goods' : 'kd.tab.services')" [title]="i18n.t('kd.methods.title')" size="sm" (close)="methodsOpen.set(false)">
+      <div slot="body" class="space-y-2" data-testid="kd-methods">
+        <p class="ph-muted text-xs">{{ i18n.t('kd.methods.note', methodsPeriod()) }}</p>
+        <table class="grid-table g-grid kd-methods">
+          <thead><tr><th class="no-col">#</th><th>{{ i18n.t('kd.col.method') }}</th><th class="text-right">{{ i18n.t('kd.col.amount') }}</th><th class="text-right">%</th></tr></thead>
+          <tbody>
+            @for (m of data()?.received ?? []; track m.method) {
+              <tr [attr.data-testid]="'kd-method-' + m.method">
+                <td class="no-col">{{ $index + 1 }}</td>
+                <td class="font-bold">{{ methodName(m.method) }}</td>
+                <td class="text-right font-black">{{ tsh(m.amount) }}</td>
+                <td class="text-right">{{ share(m.amount) }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="4" class="ph-muted">{{ i18n.t('kd.methods.none') }}</td></tr>
+            }
+          </tbody>
+          <tfoot><tr class="font-black"><td></td><td>{{ i18n.t('export.total') }}</td><td class="text-right" data-testid="kd-methods-total">{{ tsh(data()?.cards?.receivedTotal ?? 0) }}</td><td class="text-right">100%</td></tr></tfoot>
+        </table>
+      </div>
+      <div slot="footer" class="flex justify-end">
+        <button type="button" class="modal-cancel-btn" (click)="methodsOpen.set(false)">{{ i18n.t('common.close') }}</button>
+      </div>
+    </app-modal-dialog>
   `,
   styles: [`
     .kd-page { display: flex; flex-direction: column; gap: 12px; }
     .kd-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; position: static; padding: 0; }
     @media (min-width: 900px) { .kd-cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
-    .kd-card { min-width: 0; border-top: 3px solid var(--g-t, #cbd5e1); }
+    .kd-card { position: relative; min-width: 0; border-top: 3px solid var(--g-t, #cbd5e1); }
+    .kd-card-btn { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 8px; border: 1.5px solid var(--g-t, #14b8a6); background: color-mix(in srgb, var(--g-t, #14b8a6) 18%, transparent); color: var(--g-tl, #0f766e); font-size: 11px; font-weight: 800; cursor: pointer; }
+    .kd-card-btn:hover { background: color-mix(in srgb, var(--g-t, #14b8a6) 32%, transparent); }
+    .kd-card-btn:focus-visible { outline: 2px solid var(--g-t, #14b8a6); outline-offset: 2px; }
+    .kd-methods { width: 100%; }
+    .kd-card:has(.kd-card-btn) .kd-hint { padding-right: 92px; }
     .kd-num { font-size: clamp(14px, 1.15vw, 20px); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .kd-hint { font-size: 10.5px; opacity: .7; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .kd-bad { color: #dc2626 !important; }
@@ -334,6 +374,8 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
 
   /** The period bar lives in the breadcrumb row at the top of the page, as on the dashboard. */
   @ViewChild('box') private box?: ElementRef<HTMLElement>;
+  /** The window with the money received by how it was paid. */
+  protected readonly methodsOpen = signal(false);
 
   protected readonly kind = signal<Kind>('services');
   protected readonly goods = computed(() => this.kind() === 'goods');
@@ -391,7 +433,7 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
     const out: Card[] = [
       { key: 'sales', label: this.i18n.t(goods ? 'kd.card.goods_sales' : 'kd.card.services_sales'), value: tsh(c.sales), hint: this.i18n.t(goods ? 'kd.hint.items_sold' : 'kd.hint.services_done', c.qty), tone: 'g-t-green' },
       { key: 'expenses', label: this.i18n.t('kd.card.expenses'), value: tsh(c.expenses), hint: this.i18n.t('kd.hint.expenses', c.expenseCount), tone: 'g-t-red' },
-      { key: 'cash_received', label: this.i18n.t('kd.card.cash_received'), value: tsh(c.cashReceived), hint: this.i18n.t('kd.hint.cash_received'), tone: 'g-t-teal' },
+      { key: 'cash_received', label: this.i18n.t('kd.card.cash_received'), value: tsh(c.cashReceived), hint: this.i18n.t('kd.hint.cash_received'), tone: 'g-t-teal', byMethod: true },
       { key: 'cash_expenses', label: this.i18n.t('kd.card.cash_expenses'), value: tsh(c.cashExpenses), hint: this.i18n.t('kd.hint.cash_expenses'), tone: 'g-t-yellow' },
       { key: 'cash_in_hand', label: this.i18n.t('kd.card.cash_in_hand'), value: tsh(c.cashInHand), hint: this.i18n.t('kd.hint.cash_in_hand'), tone: 'g-t-purple', bad: c.cashInHand < 0 },
     ];
@@ -471,6 +513,23 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
     // a unit with nothing in the period: the server's own "sw / en" name, in the language on screen
     const parts = (fallback ?? '').split(' / ');
     return parts.length === 2 ? parts[this.i18n.lang() === 'sw' ? 0 : 1] : (fallback ?? '—');
+  }
+
+  /** A way of paying in the reader's language: cash, bank, M-Pesa, Mixx by Yas, Airtel Money ... */
+  protected methodName(m: string): string {
+    const key = 'pay.' + m;
+    const t = this.i18n.t(key);
+    return t === key ? m : t;
+  }
+
+  protected share(amount: number): string {
+    const total = this.data()?.cards.receivedTotal ?? 0;
+    return total > 0 ? `${Math.round((amount / total) * 100)}%` : '—';
+  }
+
+  protected methodsPeriod(): string {
+    const [from, to] = this.range();
+    return from === to ? from : `${from} – ${to}`;
   }
 
   protected methodLabel(m: string): string {
