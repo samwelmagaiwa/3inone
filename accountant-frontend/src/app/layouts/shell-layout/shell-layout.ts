@@ -19,6 +19,7 @@ import { HeaderSlotService } from '../../core/services/header-slot.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AppNotification, ServiceName } from '../../core/models';
 import { NAV, NavItem, allowedPages, phoneOnlyPages } from '../../core/nav';
+import { PHONE_ONLY_NOTIFICATIONS, notificationTarget } from '../../core/notification-target';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 
 /** Narrower than this is a phone: the only width where the menu slides OVER the page (see the 767px rules in the template). */
@@ -347,8 +348,12 @@ export class ShellLayout implements OnDestroy {
     if (this.bellOpen()) void this.loadNotifications();
   }
 
+  /** A message opens the page where what it asks for is done (an expense to approve, a sale to undo ...), marked read on the way. */
   protected async openNotification(n: AppNotification): Promise<void> {
     this.bellOpen.set(false);
+    const target = notificationTarget(n);
+    if (target) void this.router.navigate([target.path], { queryParams: target.query ?? {} });
+    else if (PHONE_ONLY_NOTIFICATIONS.has(n.type)) this.toastService.info(this.i18n.t('bell.phone.only'));
     if (n.read_at) return;
     this.notifications.update((l) => l.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
     this.unreadCount.update((c) => Math.max(0, c - 1));

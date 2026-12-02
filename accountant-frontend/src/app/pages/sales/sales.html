@@ -158,7 +158,7 @@
       <section class="panel" data-testid="returns">
         <p class="label-eyebrow mb-2">{{ i18n.t('sales.returns.title') }}</p>
         @for (r of returns(); track r.id) {
-          <div class="flex flex-wrap items-center gap-3 py-2 border-b border-slate-100">
+          <div class="flex flex-wrap items-center gap-3 py-2 border-b border-slate-100" [attr.data-testid]="'ret-row-' + r.id">
             <div class="grow min-w-0"><p class="font-black text-slate-900">{{ requestKind(r) }} · {{ r.sale_number }} · {{ tsh(r.amount) }}</p><p class="text-xs font-semibold text-slate-400">{{ r.reason }} @if (r.requested_by_name) { · {{ r.requested_by_name }} }</p></div>
             @if (mayDecide(r)) {
               <button type="button" class="btn-primary is-success" (click)="decide(r, 'approved')" [attr.data-testid]="'approve-' + r.id">{{ i18n.t('sales.return.approve') }}</button>

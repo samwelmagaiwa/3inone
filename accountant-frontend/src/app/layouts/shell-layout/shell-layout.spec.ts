@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 
 import { environment } from '../../../environments/environment';
 import { GroupsContext } from '../../core/groups/groups-context.service';
-import { byTestId, configure, settle, text } from '../../testing';
+import { byTestId, configure, settle, text, toasts } from '../../testing';
 import { ShellLayout } from './shell-layout';
 
 async function open(who = {}, notifications: { id: number; title: string; body: string; read_at: string | null; created_at: string; type: string }[] = []) {
@@ -139,6 +139,34 @@ describe('the frame', () => {
     expect(h.http.expectOne(`${environment.apiUrl}/inventory/notifications/1/read`).request.method).toBe('POST');
     await settle(fixture);
     expect(el.querySelector('.bell-badge')).toBeNull();
+  });
+
+  it('a message opens the page where it is acted on: an expense to approve opens Expenses at that expense', async () => {
+    const now = new Date().toISOString();
+    const items = [
+      { id: 7, type: 'salon_expense_pending', title: 'An expense is waiting', body: 'Daudi: 3,000 TSh', read_at: null, created_at: now, data: { expense_id: 33 } },
+      { id: 8, type: 'salon_dayoff_request', title: 'A day off is asked for', body: 'Amos', read_at: null, created_at: now, data: { request_id: 4 } },
+    ];
+    const { h, navigate, fixture, el } = await open({}, items);
+    (el.querySelector('.bell-btn') as HTMLButtonElement).click();
+    h.http.expectOne(`${environment.apiUrl}/inventory/notifications`).flush({ data: items, meta: { unread_count: 2 } });
+    await settle(fixture);
+
+    (el.querySelectorAll('.bell-item--unread')[0] as HTMLButtonElement).click();
+    expect(navigate).toHaveBeenCalledWith(['/expenses'], { queryParams: { focus: '33' } });
+    h.http.expectOne(`${environment.apiUrl}/inventory/notifications/7/read`).flush({});
+    await settle(fixture);
+
+    // one only the phone app handles says so, and is still marked read
+    navigate.mockClear();
+    (el.querySelector('.bell-btn') as HTMLButtonElement).click();
+    h.http.match(`${environment.apiUrl}/inventory/notifications`).forEach((r) => r.flush({ data: items.map((n) => (n.id === 7 ? { ...n, read_at: now } : n)), meta: { unread_count: 1 } }));
+    await settle(fixture);
+    (el.querySelector('.bell-item--unread') as HTMLButtonElement).click();
+    expect(navigate).not.toHaveBeenCalled();
+    h.http.expectOne(`${environment.apiUrl}/inventory/notifications/8/read`).flush({});
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('phone app');
   });
 
   it('signing out asks first; "no" keeps the person signed in', async () => {

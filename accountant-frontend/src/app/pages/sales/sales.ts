@@ -1,4 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
+import { focusRow } from '../../core/notification-target';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -372,6 +374,8 @@ export class SalesPage implements OnInit {
     }
   }
 
+  private readonly route = inject(ActivatedRoute);
+
   protected async loadReturns(): Promise<void> {
     if (!this.canSell()) return;
     try {
@@ -379,6 +383,9 @@ export class SalesPage implements OnInit {
     } catch {
       this.returns.set([]);
     }
+    // the request a message of the bell was about (?focus=): brought into view and marked
+    const focus = this.route.snapshot.queryParamMap.get('focus');
+    if (focus) setTimeout(() => focusRow(`[data-testid="ret-row-${focus}"]`), 60);
   }
 
   /** May this person decide the request (each kind needs its own right)? */

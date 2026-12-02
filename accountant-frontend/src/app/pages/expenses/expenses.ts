@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { AccountantApi } from '../../core/accountant-api.service';
@@ -19,6 +20,7 @@ import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal
 import { ExportMenuComponent } from '../../shared/components/export-menu/export-menu';
 import { ListBarComponent } from '../../shared/components/list-bar/list-bar';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
+import { focusRow } from '../../core/notification-target';
 import { StickyRowDirective } from '../../shared/ui/sticky-row.directive';
 import { TableToolbarComponent } from '../../shared/components/table-toolbar/table-toolbar';
 import { BsDateDirective } from '../../shared/ui/bs-date.directive';
@@ -117,10 +119,29 @@ export class ExpensesPage implements OnInit {
   protected readonly addError = signal('');
   protected readonly saving = signal(false);
 
+  private readonly route = inject(ActivatedRoute);
+  /** The expense a message of the bell was about (?focus=): its page is shown and the row marked once the list is in. */
+  private focusId: string | null = null;
+
   ngOnInit(): void {
     void this.loadCategories();
     void this.loadUnits();
     void this.load();
+    // a message clicked while this page is open asks again with another expense
+    this.route.queryParamMap.subscribe((q) => {
+      this.focusId = q.get('focus');
+      if (this.focusId && this.rowsAll().length) this.showFocus();
+    });
+  }
+
+  /** Go to the page of the list that holds the expense the message was about, and mark it. */
+  private showFocus(): void {
+    const id = this.focusId;
+    if (!id) return;
+    const i = this.rows().findIndex((r) => String(r.id) === id);
+    if (i < 0) return;
+    this.page.set(Math.floor(i / this.pageSize()) + 1);
+    setTimeout(() => focusRow(`[data-testid="exp-row-${id}"]`), 60);
   }
 
   private async loadUnits(): Promise<void> {
@@ -232,6 +253,7 @@ export class ExpensesPage implements OnInit {
       this.rowsAll.set(rows);
       this.summary.set(summary);
       this.motion.tick.update((n) => n + 1);
+      this.showFocus();
     } catch (err) {
       this.error.set(offline(err) ? this.i18n.t('error.offline') : (serverMessage(err) ?? this.i18n.t('error.generic')));
     } finally {

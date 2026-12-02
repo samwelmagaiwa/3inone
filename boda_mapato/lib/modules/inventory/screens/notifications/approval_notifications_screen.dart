@@ -8,6 +8,7 @@ import '../../../../services/localization_service.dart';
 import '../../models/inv_notification.dart';
 import '../../providers/notifications_provider.dart';
 import '../widgets/inventory_widgets.dart';
+import 'notification_targets.dart';
 
 /// A submitter's write-off/return finding out it was decided, and an
 /// approver finding out one is waiting on them -- both were previously
@@ -90,12 +91,14 @@ class _ApprovalNotificationsScreenState
                         separatorBuilder: (_, __) => SizedBox(height: 8.h),
                         itemBuilder: (_, int i) => _NotificationTile(
                           item: items[i],
+                          // marked read, then the screen where what it asks for is done (an expense to approve, a sale to undo ...)
                           onTap: () {
                             if (items[i].isUnread) {
                               context
                                   .read<NotificationsProvider>()
                                   .markRead(items[i].id);
                             }
+                            openNotificationTarget(context, items[i], sw: loc.isSwahili);
                           },
                         ),
                       ),

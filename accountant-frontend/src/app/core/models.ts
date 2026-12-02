@@ -230,6 +230,8 @@ export interface AppNotification {
   body: string;
   read_at: string | null;
   created_at: string;
+  /** What the message is about (an expense, a sale, a booking ...), to open its page. */
+  data?: Record<string, unknown> | null;
 }
 
 /** The AI assistant: what this person may ask about, and the answers (with the records they rest on). */
