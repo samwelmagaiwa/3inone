@@ -26,6 +26,19 @@ String monthName(final String key, {required final bool sw}) {
   return '${(sw ? _monthsSw : _monthsEn)[(m - 1).clamp(0, 11)]} ${p.first}';
 }
 
+const List<String> _daysEn = <String>['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const List<String> _daysSw = <String>['Jumatatu', 'Jumanne', 'Jumatano', 'Alhamisi', 'Ijumaa', 'Jumamosi', 'Jumapili'];
+
+/// "2026-12-01" (a date) -> "Tuesday, 1 December 2026" / "Jumanne, 1 Desemba 2026"; [short] leaves out the weekday and the year.
+String dayName(final DateTime d, {required final bool sw, final bool short = false}) {
+  final String month = (sw ? _monthsSw : _monthsEn)[d.month - 1];
+  if (short) return '${d.day} $month';
+  return '${(sw ? _daysSw : _daysEn)[d.weekday - 1]}, ${d.day} $month ${d.year}';
+}
+
+/// "2026-12-01" for a date.
+String dayKey(final DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 /// Money in short form for a headline: 1,250,000 -> "1.25M", 45,000 -> "45K".
 String shortMoney(final num n) {
   final double a = n.abs().toDouble();
@@ -59,6 +72,11 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
   late final MoneyApi _api = widget.api ?? MoneyApi();
   late final DateTime _today = widget.today ?? DateTime.now();
   late String _month = widget.month ?? MoneyApi.monthKey(_today);
+
+  /// A whole month, or one day (yesterday, any date): chosen in the bar at the top.
+  bool _dayMode = false;
+  late DateTime _day = DateTime(_today.year, _today.month, _today.day);
+  DateTime get _todayDate => DateTime(_today.year, _today.month, _today.day);
   Map<String, dynamic> _r = <String, dynamic>{};
   Map<String, dynamic>? _advice;
   String? _error;
@@ -97,14 +115,14 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
       _adviceError = null;
     });
     try {
-      final Map<String, dynamic> r = await _api.monthlyReport(_month);
+      final Map<String, dynamic> r = await _api.monthlyReport(_month, _dayMode ? dayKey(_day) : null);
       if (!mounted) return;
       setState(() {
         _r = r;
         _loading = false;
       });
-      // Advice is written from the profit, so it is the owner's: the server refuses it to anyone else.
-      if (r['owner_figures'] != false) _loadAdvice();
+      // Advice is written from the profit, so it is the owner's: the server refuses it to anyone else. It is written for a month.
+      if (r['owner_figures'] != false && !_dayMode) _loadAdvice();
     } on Exception catch (e) {
       if (!mounted) return;
       setState(() {
@@ -148,10 +166,10 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
   Widget build(BuildContext context) {
     final bool sw = context.watch<LocalizationService>().isSwahili;
     // The report can be read up to the next month, so a target can be set before it begins.
-    final bool canNext = _month.compareTo(MoneyApi.monthKey(DateTime(_today.year, _today.month + 1))) < 0;
+    final bool canNext = _dayMode ? _day.isBefore(_todayDate) : _month.compareTo(MoneyApi.monthKey(DateTime(_today.year, _today.month + 1))) < 0;
 
     return Scaffold(
-      appBar: AppBar(title: Text(sw ? 'Ripoti ya mwezi' : 'Monthly report')),
+      appBar: AppBar(title: Text(_dayMode ? (sw ? 'Ripoti ya siku' : 'Daily report') : (sw ? 'Ripoti ya mwezi' : 'Monthly report'))),
       body: Column(children: <Widget>[
         _monthBar(sw, canNext),
         Expanded(
@@ -165,21 +183,137 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
     );
   }
 
-  Widget _monthBar(final bool sw, final bool canNext) => Container(
-        color: Colors.black12,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(children: <Widget>[
-          IconButton(key: const Key('month_prev'), icon: const Icon(Icons.chevron_left), onPressed: _loading ? null : () {
-            setState(() => _month = _shift(-1));
-            _load();
-          }),
-          Expanded(child: Text(monthName(_month, sw: sw), key: const Key('month_title'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white))),
-          IconButton(key: const Key('month_next'), icon: const Icon(Icons.chevron_right), onPressed: _loading || !canNext ? null : () {
-            setState(() => _month = _shift(1));
-            _load();
-          }),
-        ]),
+  /// Show another day or month: one step back or forward, never past today (a month: up to the next one, for its target).
+  void _step(final int by) {
+    setState(() {
+      if (_dayMode) {
+        final DateTime next = _day.add(Duration(days: by));
+        _day = next.isAfter(_todayDate) ? _todayDate : next;
+        _month = MoneyApi.monthKey(_day);
+      } else {
+        _month = _shift(by);
+      }
+    });
+    _load();
+  }
+
+  /// A whole month or one day; a day starts at today (or the chosen month's last day, when that month is over).
+  void _setDayMode(final bool day) {
+    if (day == _dayMode) return;
+    setState(() {
+      if (day) {
+        final List<String> p = _month.split('-');
+        final DateTime last = DateTime(int.parse(p[0]), int.parse(p[1]) + 1, 0);
+        _day = last.isAfter(_todayDate) ? _todayDate : last;
+        _month = MoneyApi.monthKey(_day);
+      }
+      _dayMode = day;
+    });
+    _load();
+  }
+
+  void _goDay(final DateTime d) {
+    setState(() {
+      _dayMode = true;
+      _day = DateTime(d.year, d.month, d.day);
+      _month = MoneyApi.monthKey(_day);
+    });
+    _load();
+  }
+
+  /// A tap on the date or the month opens a calendar to choose it.
+  Future<void> _pick(final bool sw) async {
+    if (_dayMode) {
+      final DateTime? d = await showDatePicker(
+        context: context,
+        initialDate: _day,
+        firstDate: DateTime(_today.year - 5),
+        lastDate: _todayDate,
+        helpText: sw ? 'Chagua siku' : 'Choose a day',
+        cancelText: sw ? 'Ghairi' : 'Cancel',
+        confirmText: sw ? 'Sawa' : 'OK',
       );
+      if (d != null && mounted) _goDay(d);
+      return;
+    }
+    final String? m = await showDialog<String>(
+      context: context,
+      builder: (BuildContext c) => _MonthPicker(month: _month, last: MoneyApi.monthKey(DateTime(_today.year, _today.month + 1)), sw: sw),
+    );
+    if (m != null && mounted) {
+      setState(() => _month = m);
+      _load();
+    }
+  }
+
+  Widget _chip(final String key, final String label, final bool on, final VoidCallback? tap) => Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: ChoiceChip(
+          key: Key(key),
+          label: Text(label),
+          selected: on,
+          onSelected: tap == null ? null : (_) => tap(),
+          showCheckmark: false,
+          selectedColor: ThemeConstants.invAccent,
+          backgroundColor: Colors.white.withValues(alpha: 0.08),
+          labelStyle: TextStyle(color: on ? const Color(0xFF04202A) : Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
+          side: BorderSide(color: on ? ThemeConstants.invAccent : Colors.white24),
+          visualDensity: VisualDensity.compact,
+        ),
+      );
+
+  /// One bar, in plain words: Month or Day, Today and Yesterday in one tap, and the month or date itself (a tap opens a calendar)
+  /// between the back and forward arrows.
+  Widget _monthBar(final bool sw, final bool canNext) {
+    final DateTime yesterday = _todayDate.subtract(const Duration(days: 1));
+    final String title = _dayMode ? dayName(_day, sw: sw) : monthName(_month, sw: sw);
+
+    return Container(
+      color: Colors.black12,
+      padding: const EdgeInsets.fromLTRB(10, 6, 4, 2),
+      child: Column(children: <Widget>[
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: <Widget>[
+            _chip('mode_month', sw ? 'Mwezi' : 'Month', !_dayMode, _loading ? null : () => _setDayMode(false)),
+            _chip('mode_day', sw ? 'Siku' : 'Day', _dayMode, _loading ? null : () => _setDayMode(true)),
+            const SizedBox(width: 10),
+            _chip('day_today', sw ? 'Leo' : 'Today', _dayMode && _day == _todayDate, _loading ? null : () => _goDay(_todayDate)),
+            _chip('day_yesterday', sw ? 'Jana' : 'Yesterday', _dayMode && _day == yesterday, _loading ? null : () => _goDay(yesterday)),
+          ]),
+        ),
+        Row(children: <Widget>[
+          IconButton(
+            key: const Key('month_prev'),
+            tooltip: _dayMode ? (sw ? 'Siku iliyopita' : 'Previous day') : (sw ? 'Mwezi uliopita' : 'Previous month'),
+            icon: const Icon(Icons.chevron_left),
+            onPressed: _loading ? null : () => _step(-1),
+          ),
+          Expanded(
+            child: InkWell(
+              key: const Key('month_pick'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: _loading ? null : () => _pick(sw),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+                  const Icon(Icons.calendar_month_outlined, size: 18, color: ThemeConstants.invAccent),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(title, key: const Key('month_title'), textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white))),
+                ]),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('month_next'),
+            tooltip: _dayMode ? (sw ? 'Siku inayofuata' : 'Next day') : (sw ? 'Mwezi unaofuata' : 'Next month'),
+            icon: const Icon(Icons.chevron_right),
+            onPressed: _loading || !canNext ? null : () => _step(1),
+          ),
+        ]),
+      ]),
+    );
+  }
 
   Widget _body(final bool sw) {
     final Map<String, dynamic> f = _m(_r['figures']);
@@ -193,6 +327,9 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
     final List<Map<String, dynamic>> cats = _list(f['expenses_by_category']);
     final num spendTotal = _n(f['expenses']);
     final String prevMonth = '${_m(_r['previous'])['month'] ?? ''}';
+    // what this is compared with: the month before, or (a day) the day before
+    final DateTime? prevDay = DateTime.tryParse('${_m(_r['previous'])['day'] ?? ''}');
+    final String prevLabel = _dayMode && prevDay != null ? dayName(prevDay, sw: sw, short: true) : monthName(prevMonth, sw: sw);
 
     // The five best customers, the biggest first.
     final List<Map<String, dynamic>> best = _list(_r['top_customers'])..sort((Map<String, dynamic> a, Map<String, dynamic> b) => _n(b['spent']).compareTo(_n(a['spent'])));
@@ -202,12 +339,13 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
     final int owingCount = _r['debtors_count'] is num ? _n(_r['debtors_count']).toInt() : owing.length;
 
     final List<Widget> sections = <Widget>[
-      if (!future) _headline(sw, prevMonth),
-      if (owner)
+      if (!future) _headline(sw, prevLabel),
+      // a day has no profit target: it is the month's
+      if (owner && !_dayMode)
         if (_targetCard(sw) case final Widget target when target is! SizedBox) target,
       _flush(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-          _section(sw ? 'Hesabu za mwezi' : 'The month in numbers'),
+          _section(_dayMode ? (sw ? 'Hesabu za siku' : 'The day in numbers') : (sw ? 'Hesabu za mwezi' : 'The month in numbers')),
           if (!owner)
             _pair(
               _figure('fig_sales', sw ? 'Mauzo' : 'Sales', _n(f['sales']), cmp['sales'] is Map ? _m(cmp['sales']) : null),
@@ -373,8 +511,8 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
             if (owingCount > owing.length) _more('debtors_more', sw ? 'Zaidi ($owingCount)' : 'More ($owingCount)', _openDebtors),
           ]),
         ),
-      if (!future && owner) _adviceHeader(sw),
-      if (!future && owner) ..._adviceSections(sw),
+      if (!future && owner && !_dayMode) _adviceHeader(sw),
+      if (!future && owner && !_dayMode) ..._adviceSections(sw),
     ];
 
     return ListView(
@@ -543,7 +681,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
   }
 
   /// The headline: better, the same or worse than the month before, big and coloured, with the numbers under it.
-  Widget _headline(final bool sw, final String prevMonth) {
+  Widget _headline(final bool sw, final String prevLabel) {
     final Map<String, dynamic> o = _m(_r['overall']);
     final String dir = '${o['direction']}';
     final num? pct = o['percent'] is num ? o['percent'] as num : null;
@@ -552,7 +690,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
     final Map<String, dynamic> profit = _m(_m(_r['compare'])[owner ? 'net_profit' : 'sales']);
     final bool inProgress = _r['is_current'] == true;
     final bool like = _m(_r['previous'])['like_for_like'] == true;
-    final String prev = monthName(prevMonth, sw: sw);
+    final String prev = prevLabel;
     final Color color = dir == 'up' ? ThemeConstants.successGreen : (dir == 'down' ? ThemeConstants.errorRed : Colors.blueGrey);
     final IconData icon = dir == 'up' ? Icons.trending_up_rounded : (dir == 'down' ? Icons.trending_down_rounded : Icons.trending_flat_rounded);
     final String pctText = pct == null ? '' : ' ${pct.abs().toStringAsFixed(pct.abs() >= 10 ? 0 : 1)}%';
@@ -578,7 +716,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                 '${owner ? (sw ? 'Faida' : 'Profit') : (sw ? 'Mauzo' : 'Sales')}: ${tsh(_n(profit['now']))} ${sw ? 'dhidi ya' : 'against'} ${tsh(_n(profit['before']))}${inProgress && like ? (sw ? ' (siku zilezile za $prev)' : ' (same days of $prev)') : ''}',
                 style: kMoneyCaption,
               ),
-              if (inProgress) Text(sw ? 'Mwezi bado unaendelea.' : 'The month is still in progress.', style: kMoneyCaption),
+              if (inProgress) Text(_dayMode ? (sw ? 'Siku bado inaendelea.' : 'The day is still in progress.') : (sw ? 'Mwezi bado unaendelea.' : 'The month is still in progress.'), style: kMoneyCaption),
             ]),
           ),
         ]),
@@ -828,6 +966,71 @@ class _TargetDialogState extends State<_TargetDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: Text(sw ? 'Ghairi' : 'Cancel')),
         FilledButton(key: const Key('target_save'), onPressed: () => Navigator.pop(context, double.tryParse(_c.text.replaceAll(',', '').trim()) ?? -1), child: Text(sw ? 'Hifadhi' : 'Save')),
       ],
+    );
+  }
+}
+
+/// A plain month calendar: the year with back and forward, and its twelve months to tap (none after [last]).
+class _MonthPicker extends StatefulWidget {
+  const _MonthPicker({required this.month, required this.last, required this.sw});
+
+  final String month;
+  final String last;
+  final bool sw;
+
+  @override
+  State<_MonthPicker> createState() => _MonthPickerState();
+}
+
+class _MonthPickerState extends State<_MonthPicker> {
+  late int _year = int.parse(widget.month.split('-').first);
+
+  @override
+  Widget build(BuildContext context) {
+    final int lastYear = int.parse(widget.last.split('-').first);
+
+    return AlertDialog(
+      backgroundColor: ThemeConstants.primaryBlue,
+      title: Text(widget.sw ? 'Chagua mwezi' : 'Choose a month', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+      content: SizedBox(
+        width: 320,
+        child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+          Row(children: <Widget>[
+            IconButton(key: const Key('picker_year_prev'), icon: const Icon(Icons.chevron_left, color: Colors.white), onPressed: () => setState(() => _year--)),
+            Expanded(child: Text('$_year', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900))),
+            IconButton(key: const Key('picker_year_next'), icon: const Icon(Icons.chevron_right, color: Colors.white), onPressed: _year >= lastYear ? null : () => setState(() => _year++)),
+          ]),
+          const SizedBox(height: 8),
+          GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 2.2,
+            physics: const NeverScrollableScrollPhysics(),
+            children: <Widget>[
+              for (int m = 1; m <= 12; m++)
+                Builder(builder: (BuildContext c) {
+                  final String key = '$_year-${m.toString().padLeft(2, '0')}';
+                  final bool on = key == widget.month;
+                  final bool allowed = key.compareTo(widget.last) <= 0;
+                  return OutlinedButton(
+                    key: Key('picker_month_$key'),
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      backgroundColor: on ? ThemeConstants.invAccent : Colors.transparent,
+                      foregroundColor: on ? const Color(0xFF04202A) : Colors.white,
+                      side: BorderSide(color: on ? ThemeConstants.invAccent : Colors.white24),
+                    ),
+                    onPressed: allowed ? () => Navigator.pop(context, key) : null,
+                    child: Text((widget.sw ? _monthsSw : _monthsEn)[m - 1].substring(0, 3), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  );
+                }),
+            ],
+          ),
+        ]),
+      ),
+      actions: <Widget>[TextButton(onPressed: () => Navigator.pop(context), child: Text(widget.sw ? 'Ghairi' : 'Cancel'))],
     );
   }
 }

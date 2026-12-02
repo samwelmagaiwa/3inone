@@ -86,8 +86,9 @@ class MoneyApi {
   }
 
   /// A month in full ([month] is `2026-11`; null = this month).
-  Future<Map<String, dynamic>> monthlyReport([final String? month]) async =>
-      _data(await _api.get('/inventory/monthly-report${month == null ? '' : '?month=$month'}'));
+  /// A month's report (`2026-11`), or one day's (`2026-11-17`: that day against the day before) in the same shape.
+  Future<Map<String, dynamic>> monthlyReport([final String? month, final String? day]) async =>
+      _data(await _api.get('/inventory/monthly-report${day != null ? '?day=$day' : month == null ? '' : '?month=$month'}'));
 
   /// What each category sold between two days ([from], [to] as `2026-11-01`): goods and services, subtotals, totals.
   Future<Map<String, dynamic>> salesByCategory(final String from, final String to) async =>

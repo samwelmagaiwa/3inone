@@ -38,8 +38,12 @@ class _FakeMoney extends MoneyApi {
   final List<(String, double)> targets = <(String, double)>[];
   final List<bool> adviceRefresh = <bool>[];
 
+  /// The days asked for (the Day view), in order.
+  final List<String> askedDays = <String>[];
+
   @override
-  Future<Map<String, dynamic>> monthlyReport([String? month]) async {
+  Future<Map<String, dynamic>> monthlyReport([String? month, String? day]) async {
+    if (day != null) askedDays.add(day);
     asked.add(month);
     if (failReport) throw Exception('No connection');
     final int pct = dir == 'up' ? 50 : (dir == 'down' ? -30 : 0);
@@ -52,7 +56,7 @@ class _FakeMoney extends MoneyApi {
         'expenses_by_category': <Map<String, dynamic>>[<String, dynamic>{'category': 'rent', 'total': 20000}, <String, dynamic>{'category': 'transport', 'total': 10000}],
         'personal_spending': 7000, 'write_offs': 0, 'net_profit': 120000,
       },
-      'previous': <String, dynamic>{'month': _before(month ?? '2026-11'), 'like_for_like': current, 'figures': <String, dynamic>{}},
+      'previous': <String, dynamic>{'month': _before(month ?? '2026-11'), if (day != null) 'day': '2026-11-18', 'like_for_like': current, 'figures': <String, dynamic>{}},
       'compare': <String, dynamic>{
         'sales': _cmp(300000, 200000, 'up', 50),
         'gross_profit': _cmp(150000, 100000, 'up', 50),
@@ -761,5 +765,54 @@ void main() {
     expect(shortMoney(45000), 'TSH 45K');
     expect(shortMoney(9500), 'TSH 9,500');
     expect(shortMoney(-2000000), '-TSH 2M');
+  });
+
+  group('a month or one day', () {
+    testWidgets('Yesterday asks for that one day, names it, and leaves out the month-only target and advice; Month goes back', (t) async {
+      final _FakeMoney api = _FakeMoney();
+      await _open(t, api);
+      expect(find.text('Monthly report'), findsOneWidget);
+
+      await t.tap(_k('day_yesterday'));
+      await t.pump();
+      await t.pump();
+      await t.pump();
+      expect(api.askedDays, <String>['2026-11-19']);
+      expect(t.widget<Text>(_k('month_title')).data, 'Thursday, 19 November 2026');
+      expect(find.text('Daily report'), findsOneWidget);
+      expect(find.text('The day in numbers'), findsOneWidget);
+      expect(_k('target_set'), findsNothing);
+      expect(_k('target_status'), findsNothing);
+      expect(find.byIcon(Icons.auto_awesome), findsNothing, reason: 'the advice is for a month');
+
+      // back one day, and forward again (never past today)
+      await t.tap(_k('month_prev'));
+      await t.pump();
+      await t.pump();
+      expect(api.askedDays.last, '2026-11-18');
+      await t.tap(_k('day_today'));
+      await t.pump();
+      await t.pump();
+      expect(api.askedDays.last, '2026-11-20');
+      expect(t.widget<IconButton>(_k('month_next')).onPressed, isNull);
+
+      await t.tap(_k('mode_month'));
+      await t.pump();
+      await t.pump();
+      expect(t.widget<Text>(_k('month_title')).data, 'November 2026');
+      expect(api.asked.last, '2026-11');
+    });
+
+    testWidgets('a tap on the month opens a month calendar', (t) async {
+      final _FakeMoney api = _FakeMoney();
+      await _open(t, api);
+      await t.tap(_k('month_pick'));
+      await t.pumpAndSettle();
+      await t.tap(_k('picker_month_2026-09'));
+      await t.pump();
+      await t.pump();
+      expect(api.asked.last, '2026-09');
+      expect(t.widget<Text>(_k('month_title')).data, 'September 2026');
+    });
   });
 }

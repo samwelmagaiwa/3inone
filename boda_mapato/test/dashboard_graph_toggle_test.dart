@@ -33,7 +33,7 @@ class _Money extends MoneyApi {
   final List<String?> asked = <String?>[];
 
   @override
-  Future<Map<String, dynamic>> monthlyReport([final String? month]) async {
+  Future<Map<String, dynamic>> monthlyReport([final String? month, final String? day]) async {
     asked.add(month);
     if (fail) throw Exception('no');
 
