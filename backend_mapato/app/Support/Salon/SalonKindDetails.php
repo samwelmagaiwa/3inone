@@ -127,10 +127,11 @@ final class SalonKindDetails
         $overrideCol = Schema::hasColumn('inventory_sales', 'customer_name_override') ? 's.customer_name_override' : DB::raw('NULL as customer_name_override');
         $lines = $lineQuery()->leftJoin('inventory_customers as c', 'c.id', '=', 's.customer_id')
             ->orderByDesc('s.created_at')->orderByDesc('si.id')->limit(self::LIST_LIMIT)
-            ->get(['si.id', 's.id as sale_id', 's.number', 's.created_at', 's.payment_status', 'p.name as item', 'si.quantity', DB::raw($qtyExpr . ' as qty'), 'si.unit_price', 'si.total', 'si.unit_cost_snapshot', $staffCol, 'c.name as client', $overrideCol])
+            ->get(['si.id', 's.id as sale_id', 's.number', 's.created_at', 's.payment_status', 'p.name as item', 'si.quantity', DB::raw($qtyExpr . ' as qty'), 'si.unit_price', 'si.total', 'si.unit_cost_snapshot', $staffCol, 'c.name as client', $overrideCol, $hasDeps ? 'p.department_id' : DB::raw('NULL as department_id')])
             ->map(fn ($l) => [
                 'id' => (int) $l->id,
                 'sale_id' => (int) $l->sale_id,
+                'department_id' => $unitOf($l->department_id),
                 'receipt' => $l->number,
                 'at' => Carbon::parse($l->created_at, 'UTC')->setTimezone(AppointmentPlanner::TIMEZONE)->format('Y-m-d H:i'),
                 'client' => $l->client ?: ($l->customer_name_override ?: null),

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 
+import { dayOf } from '../../core/format';
 import { NAV } from '../../core/nav';
 import { byTestId, configure, settle, text } from '../../testing';
 import { KindDetailsPage, readKindDetails } from './kind-details';
@@ -13,7 +14,7 @@ const GOODS = { data: {
     { id: 5, name: 'Shampoo', sku: 'S1', category: null, department_id: 17, unit_label: 'Duka / Shop', price: 10000, active: true, qty: 1, sales: 10000, stock: 49, min_stock: 0, measure: 'pcs', cost_price: 6000, stock_value: 294000, cost: 6000, profit: 4000 },
     { id: 6, name: 'Hair oil', sku: 'S2', category: null, department_id: 17, unit_label: 'Duka / Shop', price: 8000, active: true, qty: 0, sales: 0, stock: 50, min_stock: 0, measure: 'pcs', cost_price: 5000, stock_value: 250000, cost: 0, profit: 0 },
   ],
-  lines: [{ id: 1, sale_id: 1, receipt: 'S-001', at: '2026-12-03 10:00', client: 'Asha', item: 'Shampoo', staff: null, qty: 1, price: 10000, amount: 10000, status: 'paid', cost: 6000, profit: 4000 }],
+  lines: [{ id: 1, sale_id: 1, department_id: 17, receipt: 'S-001', at: '2026-12-03 10:00', client: 'Asha', item: 'Shampoo', staff: null, qty: 1, price: 10000, amount: 10000, status: 'paid', cost: 6000, profit: 4000 }],
   expenses: [{ id: 9, date: '2026-12-03', category: 'supplies', description: 'Bags', amount: 2000, method: 'cash', department_id: 17, unit_label: 'Duka / Shop' }],
   truncated: { lines: false, expenses: false },
 } };
@@ -28,7 +29,9 @@ async function open(kind: 'services' | 'goods', body: object) {
   const h = configure({ role: 'admin', services: ['salon'], permissions: ['inv_view_reports'] }, [{ provide: ActivatedRoute, useValue: { snapshot: { data: { kind } } } }]);
   const fixture = TestBed.createComponent(KindDetailsPage);
   fixture.detectChanges();
-  h.http.expectOne((r) => r.url.endsWith('/inventory/salon/kind-details') && r.params.get('kind') === kind).flush(body);
+  const today = dayOf(new Date());
+  // like the salon dashboard, it opens on today
+  h.http.expectOne((r) => r.url.endsWith('/inventory/salon/kind-details') && r.params.get('kind') === kind && r.params.get('from') === today && r.params.get('to') === today).flush(body);
   await settle(fixture);
 
   return { h, fixture, el: fixture.nativeElement as HTMLElement };
@@ -74,5 +77,25 @@ describe('salon services / goods details', () => {
     expect(byTestId(el, 'kd-card-profit')).toBeNull();
     expect(text(byTestId(el, 'kd-card-cash_in_hand')!)).toContain('35,000');
     expect(text(byTestId(el, 'kd-card-sales')!)).toContain('60,000');
+  });
+
+  it('a whole month asks for the month up to today; the search and the unit filter narrow the table and its total', async () => {
+    const { h, fixture, el } = await open('goods', GOODS);
+    const page = fixture.componentInstance as unknown as { setMode: (m: 'month' | 'day') => void; query: { set: (v: string) => void }; onlySold: { set: (v: boolean) => void } };
+    page.setMode('month');
+    const now = new Date();
+    const first = dayOf(new Date(now.getFullYear(), now.getMonth(), 1));
+    h.http.expectOne((r) => r.url.endsWith('/inventory/salon/kind-details') && r.params.get('from') === first && r.params.get('to') === dayOf(now)).flush(GOODS);
+    await settle(fixture);
+
+    page.onlySold.set(true);
+    await settle(fixture);
+    expect(byTestId(el, 'kd-item-6')).toBeNull();
+    expect(byTestId(el, 'kd-item-5')).toBeTruthy();
+    page.onlySold.set(false);
+    page.query.set('oil');
+    await settle(fixture);
+    expect(byTestId(el, 'kd-item-5')).toBeNull();
+    expect(text(byTestId(el, 'kd-items-total')!)).toContain('TSH 0');
   });
 });

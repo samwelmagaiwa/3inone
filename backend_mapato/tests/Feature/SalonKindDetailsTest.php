@@ -124,11 +124,36 @@ class SalonKindDetailsTest extends TestCase
         $this->assertSame(['Shampoo', 'Hair oil'], array_column($g['items'], 'name'));
         $this->assertSame(49, $g['items'][0]['stock']);
         $this->assertSame('Asha', $g['lines'][0]['client']);
+        $this->assertSame($u['shop'], $g['lines'][0]['department_id'], 'each line sold names its unit (the page filters by it)');
         $this->assertSame($u['shop'], $g['expenses'][0]['department_id']);
         $this->assertFalse($g['profit_hidden']);
 
         // the two pages add up to what came in
         $this->assertEquals(70000, $s['cards']['sales'] + $g['cards']['sales']);
+    }
+
+    public function test_one_day_shows_only_that_day(): void
+    {
+        $mary = $this->salon();
+        $u = $this->units($mary);
+        $braids = $this->item($mary, 'Braids', 40000, true, $u['hair']);
+        $this->sell($mary, [[$braids, 40000]]);
+        $this->spend($mary, 5000, $u['hair']);
+        $today = now('Africa/Dar_es_Salaam')->toDateString();
+        $yesterday = now('Africa/Dar_es_Salaam')->subDay()->toDateString();
+
+        $s = $this->api($mary, 'GET', "/api/inventory/salon/kind-details?kind=services&from={$today}&to={$today}")->assertOk()->json('data');
+        $this->assertEquals(40000, $s['cards']['sales']);
+        $this->assertEquals(35000, $s['cards']['cash_in_hand']);
+
+        // a day with nothing done reads nothing: no sales, no cash, no spending
+        $y = $this->api($mary, 'GET', "/api/inventory/salon/kind-details?kind=services&from={$yesterday}&to={$yesterday}")->assertOk()->json('data');
+        $this->assertEquals(0, $y['cards']['sales']);
+        $this->assertEquals(0, $y['cards']['expenses']);
+        $this->assertEquals(0, $y['cards']['cash_in_hand']);
+        $this->assertSame([], $y['lines']);
+        $this->assertSame(1, count($y['items']), 'the price list is still shown, with nothing sold');
+        $this->assertSame(0, $y['items'][0]['qty']);
     }
 
     public function test_cost_and_profit_need_the_profit_right_and_a_stylist_sees_nothing(): void
