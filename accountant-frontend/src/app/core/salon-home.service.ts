@@ -24,7 +24,7 @@ export interface RankedItem {
 export interface SalonOverview {
   periods: { today: PeriodFigures; week: PeriodFigures; month: PeriodFigures; year: PeriodFigures };
   /** The period chosen on the dashboard (this month when none was), and its figures. */
-  selected: PeriodFigures;
+  selected: PeriodFigures | null;
   month: { collections: { method: string; amount: number }[]; outstanding: number };
   top_services: RankedItem[];
   top_staff: RankedItem[];
@@ -77,7 +77,8 @@ export class SalonHomeApi {
 
         return {
           periods: { today: period(periods['today']), week: period(periods['week']), month: period(periods['month']), year: period(periods['year']) },
-          selected: period(d['selected'] ?? periods['month']),
+          // only a server that knows the dashboard's period sends it; an older one leaves it out
+          selected: d['selected'] ? period(d['selected']) : null,
           month: {
             collections: (Array.isArray(month['collections']) ? (month['collections'] as Record<string, unknown>[]) : []).map((c) => ({ method: String(c['method'] ?? ''), amount: num(c['amount']) })),
             outstanding: num(month['outstanding']),

@@ -38,7 +38,7 @@ const SERVICES = [
   { id: 2, name: 'Haircut', sku: 'S2', is_service: true, selling_price: 10000, duration_minutes: null, quantity: 0, min_stock: 0, unit: 'pcs', status: 'active', cost_price: 0, staff_ids: [], price_options: [] },
 ];
 
-interface Answers { overview?: unknown | 'deny'; report?: unknown | 'deny' }
+interface Answers { overview?: unknown | 'deny'; report?: unknown | 'deny'; overviewFor?: (from: string | null, to: string | null) => unknown }
 
 /** Answer every request the dashboard makes, by what it asks for. */
 function answer(h: ReturnType<typeof configure>, a: Answers = {}) {
@@ -46,6 +46,7 @@ function answer(h: ReturnType<typeof configure>, a: Answers = {}) {
     const url = r.request.url;
     const p = r.request.params;
     if (url === `${API}/inventory/kpis`) r.flush({ data: { today: { total: 156000, cash: 90000, expenses: 12000 }, outstanding_debt: 1064991 } });
+    else if (url === `${API}/inventory/salon/overview` && a.overviewFor) r.flush({ data: a.overviewFor(p.get('from'), p.get('to')) });
     else if (url === `${API}/inventory/salon/overview`) a.overview === 'deny' ? r.flush({ message: 'no' }, { status: 403, statusText: 'Forbidden' }) : r.flush({ data: a.overview ?? OVERVIEW });
     else if (url === `${API}/inventory/sales/summary`) r.flush({ data: { count: 3, total: 100000, paid: 100000, debt: 0 } });
     else if (url === `${API}/inventory/monthly-report`) a.report === 'deny' ? r.flush({ message: 'no' }, { status: 403, statusText: 'Forbidden' }) : r.flush({ data: a.report ?? REPORT });
@@ -205,5 +206,52 @@ describe('which dashboard opens', () => {
     const el = await entry('accountant');
     expect(byTestId(el, 'admin-home')).toBeNull();
     expect(byTestId(el, 'salon-home')).not.toBeNull();
+  });
+});
+
+describe('every part of the owner’s dashboard follows the filter', () => {
+  it('yesterday: sales, count, cash, spending, clients, profit against the day before, and the lists are all for that day', async () => {
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const y = new Date(Date.now() - 86_400_000);
+    const yesterday = iso(y);
+    const sel = (revenue: number, sales: number, expenses: number, clients: number, net: number) => ({ revenue, sales, expenses, clients, net_profit: net });
+    const overviewFor = (from: string | null) => {
+      const base = OVERVIEW as Record<string, unknown>;
+      if (from === yesterday) {
+        return { ...base, selected: sel(327500, 18, 7000, 9, 61724), month: { collections: [{ method: 'cash', amount: 120000 }, { method: 'mpesa', amount: 207500 }], outstanding: 0 }, top_staff: [{ staff_id: '1', name: 'Arafa', revenue: 84500 }], top_services: [{ name: 'Knotless', times: 1, revenue: 42500 }] };
+      }
+      if (from !== null && from < yesterday) return { ...base, selected: sel(100000, 4, 0, 2, 20000) };
+      return { ...base, selected: sel(33000, 2, 0, 1, 24410), month: { collections: [{ method: 'cash', amount: 33000 }], outstanding: 0 } };
+    };
+    const { h, fixture, el } = await open(RIGHTS, { overviewFor });
+    expect(text(byTestId(el, 'ad-cash-value')!)).toBe('TSH 33,000');
+
+    byTestId(el, 'ad-filter')!.click();
+    await settle(fixture);
+    byTestId(el, 'ad-opt-custom')!.click();
+    await settle(fixture);
+    for (const id of ['ad-from', 'ad-to']) {
+      const box = byTestId(el, id) as HTMLInputElement;
+      box.value = yesterday;
+      box.dispatchEvent(new Event('input'));
+    }
+    await settle(fixture);
+    byTestId(el, 'ad-apply')!.click();
+    answer(h, { overviewFor });
+    await settle(fixture);
+    answer(h, { overviewFor });
+    await settle(fixture);
+
+    expect(text(byTestId(el, 'ad-sales')!)).toBe('TSH 327,500');
+    expect(text(byTestId(el, 'ad-count')!)).toBe('18');
+    expect(text(byTestId(el, 'ad-cash-value')!)).toBe('TSH 120,000');
+    expect(text(byTestId(el, 'ad-expenses-value')!)).toBe('TSH 7,000');
+    expect(text(byTestId(el, 'ad-clients-value')!)).toBe('9');
+    // the profit card is the day's, against the day before (20,000)
+    expect(text(byTestId(el, 'ad-month-profit')!)).toBe('TSH 61,724');
+    expect(text(byTestId(el, 'ad-month-cmp')!)).toContain('TSH 20,000');
+    expect(text(byTestId(el, 'ad-staff-0')!)).toContain('Arafa');
+    expect(text(byTestId(el, 'ad-service-0')!)).toContain('Knotless');
+    expect(text(byTestId(el, 'ad-collect-cash')!)).toContain('TSH 120,000');
   });
 });

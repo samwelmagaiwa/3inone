@@ -75,15 +75,15 @@ export class SalonHomeComponent {
   });
 
   protected readonly todaySales = computed(() =>
-    this.range() ? (this.overview()?.selected.revenue ?? 0) : (this.kpis()?.total ?? this.overview()?.periods.today.revenue ?? 0),
+    this.range() && this.overview()?.selected ? (this.overview()!.selected!.revenue) : (this.kpis()?.total ?? this.overview()?.periods.today.revenue ?? 0),
   );
-  protected readonly todayCount = computed(() => (this.range() ? this.overview()?.selected.sales : this.overview()?.periods.today.sales) ?? null);
+  protected readonly todayCount = computed(() => (this.range() && this.overview()?.selected ? this.overview()!.selected!.sales : this.overview()?.periods.today.sales) ?? null);
   /** The cash received: in the chosen period, or today's. */
   protected readonly cash = computed(() =>
-    this.range() ? (this.overview()?.month.collections.find((c) => c.method === 'cash')?.amount ?? 0) : (this.kpis()?.cash ?? 0),
+    this.range() && this.overview()?.selected ? (this.overview()!.month.collections.find((c) => c.method === 'cash')?.amount ?? 0) : (this.kpis()?.cash ?? 0),
   );
   /** The spending: in the chosen period, or today's. */
-  protected readonly spent = computed(() => (this.range() ? (this.overview()?.selected.expenses ?? 0) : (this.kpis()?.expenses ?? 0)));
+  protected readonly spent = computed(() => (this.range() && this.overview()?.selected ? this.overview()!.selected!.expenses : (this.kpis()?.expenses ?? 0)));
   /** The heading over the sales: the day or month chosen, or "Today". */
   protected readonly heading = computed(() => this.range()?.label ?? this.i18n.t('home.today'));
 

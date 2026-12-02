@@ -8,7 +8,7 @@ import { AccountantApi } from '../../core/accountant-api.service';
 import { AuthService } from '../../core/auth.service';
 import { dayLabel, dayOf, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
-import { MonthlyReport } from '../../core/models';
+import { ByCategoryData, MonthlyReport } from '../../core/models';
 import { Product } from '../../core/products.models';
 import { ProductsApi } from '../../core/products-api.service';
 import { SalonHomeApi, SalonOverview, TodayKpis } from '../../core/salon-home.service';
@@ -48,6 +48,12 @@ export class AdminHomeComponent implements OnInit {
   protected readonly days = signal<number[]>([]);
   protected readonly chartLoading = signal(false);
   protected readonly custom = signal<{ total: number; count: number } | null>(null);
+  /** The chosen period's figures (the overview for its dates) and the same length of time just before it, for the comparison. */
+  protected readonly before = signal<SalonOverview | null>(null);
+  /** What each category earned in the chosen period. */
+  protected readonly cats = signal<ByCategoryData | null>(null);
+  /** Answers for an older choice are dropped (the filter can change before they come back). */
+  private periodRun = 0;
 
   // the filter
   protected readonly period = signal<Period>('today');
@@ -65,10 +71,45 @@ export class AdminHomeComponent implements OnInit {
   protected readonly can = (k: string): boolean => this.auth.can(k);
   protected readonly name = computed(() => this.auth.user()?.name ?? '');
 
-  /** The figures of the chosen period: the overview's own periods, or the sales of the dates picked. */
+  /** The dates of the chosen period: today, this week (from Monday), this month, this year, or the dates picked. */
+  protected readonly range = computed(() => {
+    const p = this.period();
+    const now = new Date();
+    const today = dayOf(now);
+    if (p === 'custom') return { from: this.from, to: this.to };
+    if (p === 'week') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+      return { from: dayOf(d), to: today };
+    }
+    if (p === 'month') return { from: `${today.slice(0, 7)}-01`, to: today };
+    if (p === 'year') return { from: `${today.slice(0, 4)}-01-01`, to: today };
+    return { from: today, to: today };
+  });
+
+  /** The same number of days just before the chosen period (yesterday for today, the same days of last month for this month ...). */
+  private previousRange(r: { from: string; to: string }): { from: string; to: string } {
+    const at = (s: string) => new Date(`${s}T12:00:00`);
+    const p = this.period();
+    if (p === 'month' || p === 'year') {
+      const f = at(r.from);
+      const t = at(r.to);
+      const back = p === 'month' ? (d: Date) => new Date(d.getFullYear(), d.getMonth() - 1, Math.min(d.getDate(), new Date(d.getFullYear(), d.getMonth(), 0).getDate()), 12) : (d: Date) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), 12);
+      return { from: dayOf(back(f)), to: dayOf(back(t)) };
+    }
+    const days = Math.round((at(r.to).getTime() - at(r.from).getTime()) / 86_400_000) + 1;
+    const end = at(r.from);
+    end.setDate(end.getDate() - 1);
+    const start = new Date(end);
+    start.setDate(start.getDate() - (days - 1));
+    return { from: dayOf(start), to: dayOf(end) };
+  }
+
+  /** The figures of the chosen period, from the overview for its dates. */
   protected readonly figures = computed(() => {
     const p = this.period();
     const o = this.overview();
+    if (o?.selected) return { sales: o.selected.revenue, count: o.selected.sales, profit: o.selected.net_profit ?? null };
     if (p === 'custom') {
       const c = this.custom();
 
@@ -82,10 +123,9 @@ export class AdminHomeComponent implements OnInit {
     return null;
   });
 
-  /** Today against yesterday, for the bar and its words ("↑", "↓ 40%", "0%"). */
+  /** The period against the one just before it (today against yesterday ...), for the bar and its words ("↑", "↓ 40%", "0%"). */
   protected readonly versus = computed(() => {
-    if (this.period() !== 'today') return null;
-    const y = this.yesterday();
+    const y = this.before()?.selected?.revenue ?? (this.period() === 'today' ? this.yesterday() : null);
     const today = this.figures()?.sales ?? 0;
     if (y === null) return null;
     const pct = y === 0 ? (today > 0 ? 1 : 0) : Math.max(0, Math.min(1, today / y));
@@ -102,15 +142,37 @@ export class AdminHomeComponent implements OnInit {
     return this.i18n.t(`period.${p}`);
   });
 
-  /** The month's profit against the last month: the owner's own card on the phone (only with the profit right). */
-  protected readonly monthCard = computed(() => {
-    const r = this.report();
-    if (!r || r.owner_figures === false) return null;
-    const c = r.compare.net_profit;
-    const sign = c.direction === 'same' ? '' : c.direction === 'up' ? '▲' : '▼';
-    const pct = c.direction === 'same' ? this.i18n.t('trend.same') : c.percent === null ? this.i18n.t('trend.new') : `${Math.abs(c.percent).toFixed(Math.abs(c.percent) >= 10 ? 0 : 1)}%`;
+  /** The cash received and the spending in the chosen period (today's when the overview cannot be read). */
+  protected readonly cash = computed(() => {
+    const o = this.overview();
+    return o?.selected ? (o.month.collections.find((c) => c.method === 'cash')?.amount ?? 0) : (this.kpis()?.cash ?? 0);
+  });
+  protected readonly spent = computed(() => this.overview()?.selected?.expenses ?? this.kpis()?.expenses ?? 0);
 
-    return { profit: c.now, before: c.before, sign, pct, good: c.good, target: r.target };
+  /**
+   * The profit card: this month's (with the target) on "This month", otherwise the chosen period's profit against the same length of
+   * time just before it. Only with the profit right.
+   */
+  protected readonly monthCard = computed(() => {
+    const words = (now: number, before: number) => {
+      const dir = now === before ? 'same' : now > before ? 'up' : 'down';
+      const pct = dir === 'same' ? this.i18n.t('trend.same') : before === 0 ? this.i18n.t('trend.new') : `${Math.abs(((now - before) / Math.abs(before)) * 100).toFixed(Math.abs(((now - before) / Math.abs(before)) * 100) >= 10 ? 0 : 1)}%`;
+      return { sign: dir === 'same' ? '' : dir === 'up' ? '▲' : '▼', pct, good: dir !== 'down' };
+    };
+    const r = this.report();
+    // this month (with its target), or any period on a server that cannot tell a period's figures
+    if ((this.period() === 'month' || !this.overview()?.selected) && r && r.owner_figures !== false) {
+      const c = r.compare.net_profit;
+      const sign = c.direction === 'same' ? '' : c.direction === 'up' ? '▲' : '▼';
+      const pct = c.direction === 'same' ? this.i18n.t('trend.same') : c.percent === null ? this.i18n.t('trend.new') : `${Math.abs(c.percent).toFixed(Math.abs(c.percent) >= 10 ? 0 : 1)}%`;
+
+      return { title: this.i18n.t('ad.month.title'), profit: c.now, before: c.before, beforeText: this.i18n.t('ad.month.before', tsh(c.before)), sign, pct, good: c.good, target: r.target };
+    }
+    const now = this.overview()?.selected?.net_profit;
+    if (now === null || now === undefined) return null;
+    const before = this.before()?.selected?.net_profit ?? 0;
+
+    return { title: this.periodLabel(), profit: now, before, beforeText: this.i18n.t('ad.p.before', tsh(before)), ...words(now, before), target: null };
   });
 
   /** The four periods of the overview, in the order the phone shows them. */
@@ -151,7 +213,7 @@ export class AdminHomeComponent implements OnInit {
     const month = `${this.year}-${String(this.month()).padStart(2, '0')}`;
     await Promise.all([
       this.part(() => firstValueFrom(this.api.kpis()), (v) => this.kpis.set(v)),
-      this.part(() => firstValueFrom(this.api.overview()), (v) => this.overview.set(v)),
+      this.loadPeriod(),
       this.part(() => firstValueFrom(this.accountant.salesSummary({ from: day, to: day })), (v) => this.yesterday.set(v.total)),
       this.part(() => firstValueFrom(this.api.count({ kind: 'services' })), (v) => this.services.set(v)),
       this.part(() => firstValueFrom(this.api.count({ kind: 'goods' })), (v) => this.goods.set(v)),
@@ -159,6 +221,24 @@ export class AdminHomeComponent implements OnInit {
       this.part(() => firstValueFrom(this.accountant.monthlyReport(month)), (v) => this.report.set(v)),
       this.part(() => firstValueFrom(this.products.products({ q: '', status: 'active', kind: 'services', lowStock: false, categoryId: null, page: 1 })), (v) => this.serviceList.set(v.items.slice(0, 5))),
       this.loadChart(),
+    ]);
+  }
+
+  /** Everything that follows the filter: the period's figures, cash, spending, clients, best stylists and services, money received,
+   *  categories, and the period just before it for the comparisons. */
+  private async loadPeriod(): Promise<void> {
+    const run = ++this.periodRun;
+    const r = this.range();
+    const p = this.previousRange(r);
+    const mine = <T>(put: (v: T) => void) => (v: T) => {
+      if (run === this.periodRun) put(v);
+    };
+    this.before.set(null);
+    this.cats.set(null);
+    await Promise.all([
+      this.part(() => firstValueFrom(this.api.overview(r)), mine((v: SalonOverview) => this.overview.set(v))),
+      this.part(() => firstValueFrom(this.api.overview(p)), mine((v: SalonOverview) => this.before.set(v))),
+      this.part(() => firstValueFrom(this.accountant.salesByCategory(r.from, r.to)), mine((v: ByCategoryData) => this.cats.set(v))),
     ]);
   }
 
@@ -179,7 +259,10 @@ export class AdminHomeComponent implements OnInit {
   // ------------------------------------------------------------------ the filter
   protected pick(p: Period): void {
     this.period.set(p);
-    if (p !== 'custom') this.sheet.set(false);
+    if (p !== 'custom') {
+      this.sheet.set(false);
+      void this.loadPeriod();
+    }
   }
 
   protected async applyCustom(): Promise<void> {
@@ -187,6 +270,7 @@ export class AdminHomeComponent implements OnInit {
     if (this.to < this.from) [this.from, this.to] = [this.to, this.from];
     this.period.set('custom');
     this.sheet.set(false);
+    void this.loadPeriod();
     await this.part(
       () => firstValueFrom(this.accountant.salesSummary({ from: this.from, to: this.to })),
       (v) => this.custom.set({ total: v.total, count: v.count }),
