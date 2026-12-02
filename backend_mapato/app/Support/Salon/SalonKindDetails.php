@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Schema;
  *   cash        cash received in the period (by the day it was paid, old debts too), each payment shared between services and goods by
  *               what its sale held of each; the expenses paid in cash are taken off it, and what is left is the cash in hand.
  *
- * Tables: by unit, every service or product of that kind (sold in the period or not), each line sold, each expense.
+ * Tables: by unit, each service or product of that kind sold in the period (with its figures), each line sold, each expense.
  */
 final class SalonKindDetails
 {
@@ -121,6 +121,8 @@ final class SalonKindDetails
             $items[] = $item;
         }
         // sold first (the most first), then the rest by name
+        // only what was sold in the period (the pages are about sales, not the price list), the most first
+        $items = array_values(array_filter($items, fn ($i) => $i['qty'] > 0 || $i['sales'] != 0));
         usort($items, fn ($a, $c) => [$c['sales'], $a['name']] <=> [$a['sales'], $c['name']]);
 
         $staffCol = Schema::hasColumn('inventory_sale_items', 'staff_name') ? 'si.staff_name' : DB::raw('NULL as staff_name');

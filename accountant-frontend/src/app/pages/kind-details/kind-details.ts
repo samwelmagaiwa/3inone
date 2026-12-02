@@ -110,10 +110,7 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
           </select>
         }
         @if (goods() && tab() === 'items') {
-          <label class="kd-check"><input type="checkbox" [ngModel]="onlySold()" (ngModelChange)="onlySold.set($event)" data-testid="kd-only-sold"> {{ i18n.t('kd.only.sold') }}</label>
           <label class="kd-check"><input type="checkbox" [ngModel]="onlyLow()" (ngModelChange)="onlyLow.set($event)" data-testid="kd-only-low"> {{ i18n.t('kd.only.low') }}</label>
-        } @else if (tab() === 'items') {
-          <label class="kd-check"><input type="checkbox" [ngModel]="onlySold()" (ngModelChange)="onlySold.set($event)" data-testid="kd-only-sold"> {{ i18n.t('kd.only.done') }}</label>
         }
         <span class="g-grow"></span>
         <span class="ph-muted text-xs" data-testid="kd-count">{{ i18n.t('kd.count', shownCount()) }}</span>
@@ -313,7 +310,9 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     /* only the table scrolls: its box reaches the bottom of the window, the header row stays on top */
     .table-scroll-container.kd-scroll { overflow: auto !important; min-height: 160px; }
     .kd-scroll thead th { position: sticky; top: 0; z-index: 2; }
-    .kd-scroll tfoot td { position: sticky; bottom: 0; z-index: 2; background: inherit; }
+    /* the totals row stays at the bottom of the box, on a solid ground so the rows scroll under it, not through it */
+    .kd-scroll tfoot td { position: sticky; bottom: 0; z-index: 2; background: #eef1f6; border-top: 2px solid #cbd5e1; }
+    :host-context(.theme-phone) .kd-scroll tfoot td { background: #0d3a4a !important; border-top-color: rgba(255,255,255,.3); }
     .dash-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .dash-refresh { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; cursor: pointer; }
     .dash-refresh:disabled { opacity: .6; cursor: not-allowed; }
@@ -350,7 +349,6 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   // the filters
   protected readonly query = signal('');
   protected readonly unitFilter = signal('');
-  protected readonly onlySold = signal(false);
   protected readonly onlyLow = signal(false);
 
   protected readonly data = signal<KindDetails | null>(null);
@@ -365,7 +363,7 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   private readonly has = (...parts: (string | null | undefined)[]) => !this.q() || parts.some((p) => (p ?? '').toLowerCase().includes(this.q()));
 
   protected readonly items = computed(() => (this.data()?.items ?? []).filter((i) =>
-    (this.unitId() === null || i.departmentId === this.unitId()) && (!this.onlySold() || i.qty > 0)
+    (this.unitId() === null || i.departmentId === this.unitId())
     && (!this.onlyLow() || (i.active && (i.stock ?? 0) <= (i.minStock ?? 0))) && this.has(i.name, i.category)));
   protected readonly lines = computed(() => (this.data()?.lines ?? []).filter((l) =>
     (this.unitId() === null || l.departmentId === this.unitId()) && this.has(l.item, l.client, l.staff, l.receipt)));
@@ -399,7 +397,7 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
       out.push({ key: 'stock', label: this.i18n.t('kd.card.products'), value: String(c.count), hint: this.i18n.t('kd.hint.low_stock', c.lowStock), tone: 'g-t-blue' });
       if (c.profit !== null) out.push({ key: 'profit', label: this.i18n.t('kd.card.profit'), value: tsh(c.profit), hint: this.i18n.t('kd.hint.profit'), tone: 'g-t-violet', bad: c.profit < 0 });
     } else {
-      out.push({ key: 'count', label: this.i18n.t('kd.card.services'), value: String(c.count), hint: this.i18n.t('kd.hint.services'), tone: 'g-t-blue' });
+      out.push({ key: 'count', label: this.i18n.t('kd.card.services'), value: String(c.count), hint: this.i18n.t('kd.hint.kinds'), tone: 'g-t-blue' });
     }
     return out;
   });

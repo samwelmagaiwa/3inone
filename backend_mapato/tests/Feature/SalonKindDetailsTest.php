@@ -88,7 +88,7 @@ class SalonKindDetailsTest extends TestCase
         $braids = $this->item($mary, 'Braids', 40000, true, $u['hair']);
         $nails = $this->item($mary, 'Gel nails', 20000, true, $u['nails']);
         $shampoo = $this->item($mary, 'Shampoo', 10000, false, $u['shop'], 6000);
-        $this->item($mary, 'Hair oil', 8000, false, $u['shop'], 5000); // not sold: still listed
+        $this->item($mary, 'Hair oil', 8000, false, $u['shop'], 5000); // not sold: not listed
 
         // one visit: a service and a bottle, 50,000 in cash -> 40,000 is the services', 10,000 the goods'
         $this->sell($mary, [[$braids, 40000], [$shampoo, 10000]]);
@@ -121,7 +121,8 @@ class SalonKindDetailsTest extends TestCase
         $this->assertEquals(8000, $g['cards']['cash_in_hand']);
         $this->assertEquals(6000, $g['cards']['cost']);
         $this->assertEquals(2000, $g['cards']['profit']);
-        $this->assertSame(['Shampoo', 'Hair oil'], array_column($g['items'], 'name'));
+        $this->assertSame(['Shampoo'], array_column($g['items'], 'name'), 'only what was sold');
+        $this->assertSame(1, $g['cards']['products_count']);
         $this->assertSame(49, $g['items'][0]['stock']);
         $this->assertSame('Asha', $g['lines'][0]['client']);
         $this->assertSame($u['shop'], $g['lines'][0]['department_id'], 'each line sold names its unit (the page filters by it)');
@@ -152,8 +153,7 @@ class SalonKindDetailsTest extends TestCase
         $this->assertEquals(0, $y['cards']['expenses']);
         $this->assertEquals(0, $y['cards']['cash_in_hand']);
         $this->assertSame([], $y['lines']);
-        $this->assertSame(1, count($y['items']), 'the price list is still shown, with nothing sold');
-        $this->assertSame(0, $y['items'][0]['qty']);
+        $this->assertSame([], $y['items'], 'nothing sold, nothing listed');
     }
 
     public function test_cost_and_profit_need_the_profit_right_and_a_stylist_sees_nothing(): void

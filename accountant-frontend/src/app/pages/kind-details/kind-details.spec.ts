@@ -89,7 +89,7 @@ describe('salon services / goods details', () => {
 
   it('a whole month asks for the month up to today; the search and the unit filter narrow the table and its total', async () => {
     const { h, fixture, el } = await open('goods', GOODS);
-    const page = fixture.componentInstance as unknown as { onPick: (p: { mode: 'day' | 'week' | 'month' | 'year'; date: string }) => void; query: { set: (v: string) => void }; onlySold: { set: (v: boolean) => void } };
+    const page = fixture.componentInstance as unknown as { onPick: (p: { mode: 'day' | 'week' | 'month' | 'year'; date: string }) => void; query: { set: (v: string) => void } };
     const now = new Date();
     const ask = (from: string, to: string) => h.http.expectOne((r) => r.url.endsWith('/inventory/salon/kind-details') && r.params.get('from') === from && r.params.get('to') === to).flush(GOODS);
     // this month: up to today
@@ -106,11 +106,6 @@ describe('salon services / goods details', () => {
     ask('2026-03-11', '2026-03-11');
     await settle(fixture);
 
-    page.onlySold.set(true);
-    await settle(fixture);
-    expect(byTestId(el, 'kd-item-6')).toBeNull();
-    expect(byTestId(el, 'kd-item-5')).toBeTruthy();
-    page.onlySold.set(false);
     page.query.set('oil');
     await settle(fixture);
     expect(byTestId(el, 'kd-item-5')).toBeNull();
