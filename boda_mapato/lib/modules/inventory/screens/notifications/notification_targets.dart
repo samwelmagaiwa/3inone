@@ -17,10 +17,10 @@ import '../stock/write_offs_screen.dart';
 
 /// Where a message leads: the screen on which what it asks for is done, and its title.
 class NotificationTarget {
-  const NotificationTarget(this.titleSw, this.titleEn, this.build);
+  const NotificationTarget(this.title, this.build);
 
-  final String titleSw;
-  final String titleEn;
+  /// The title in the language chosen.
+  final String Function(bool sw) title;
   final Widget Function() build;
 }
 
@@ -30,34 +30,34 @@ NotificationTarget? notificationTarget(final InvNotification n) {
   final String? month = n.data['month']?.toString();
   switch (n.type) {
     case 'salon_expense_pending':
-      return NotificationTarget('Matumizi', 'Expenses', () => const SalonExpensesScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Matumizi' : 'Expenses', () => const SalonExpensesScreen());
     case 'return_pending':
     case 'return_decided':
-      return NotificationTarget('Maombi ya mauzo', 'Sale requests', () => const ReturnsScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Maombi ya mauzo' : 'Sale requests', () => const ReturnsScreen());
     case 'write_off_pending':
     case 'write_off_decided':
-      return NotificationTarget('Bidhaa zilizoharibika', 'Write-offs', () => const WriteOffsScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Bidhaa zilizoharibika' : 'Write-offs', () => const WriteOffsScreen());
     case 'salon_new_booking':
     case 'salon_online_booking':
-      return NotificationTarget('Miadi', 'Appointments', () => const AppointmentsScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Miadi' : 'Appointments', () => const AppointmentsScreen());
     case 'salon_payout':
-      return NotificationTarget('Mishahara', 'Payroll', () => const PayrollScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Mishahara' : 'Payroll', () => const PayrollScreen());
     case 'salon_branch_low_stock':
-      return NotificationTarget('Bidhaa kwa tawi', 'Goods by branch', () => const BranchStockScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Bidhaa kwa tawi' : 'Goods by branch', () => const BranchStockScreen());
     case 'salon_cash_discrepancy':
-      return NotificationTarget('Zamu', 'Shifts', () => const ShiftsScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Zamu' : 'Shifts', () => const ShiftsScreen());
     case 'salon_book_difference':
-      return NotificationTarget('Daftari la fedha', 'Cash book', () => const CashbookScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Daftari la fedha' : 'Cash book', () => const CashbookScreen());
     case 'salon_dayoff_request':
-      return NotificationTarget('Ratiba', 'Schedule', () => const ScheduleScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Ratiba' : 'Schedule', () => const ScheduleScreen());
     case 'salon_device_request':
     case 'salon_device_mismatch':
-      return NotificationTarget('Vifaa', 'Devices', () => const DevicesAdminScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Vifaa' : 'Devices', () => const DevicesAdminScreen());
     case 'salon_complaint':
-      return NotificationTarget('Maoni ya wateja', 'Client feedback', () => const FeedbackScreen());
+      return NotificationTarget((final bool sw) => sw ? 'Maoni ya wateja' : 'Client feedback', () => const FeedbackScreen());
     case 'inventory_month_report':
     case 'inventory_target_result':
-      return NotificationTarget('Ripoti ya mwezi', 'Monthly report', () => MonthlyReportScreen(month: month));
+      return NotificationTarget((final bool sw) => sw ? 'Ripoti ya mwezi' : 'Monthly report', () => MonthlyReportScreen(month: month));
     default:
       return null;
   }
@@ -71,6 +71,6 @@ Future<void> openNotificationTarget(final BuildContext context, final InvNotific
   // these draw their own bar; the screens taken from the hubs' tabs do not
   final bool ownBar = screen is MonthlyReportScreen || screen is DevicesAdminScreen || screen is FeedbackScreen;
   await Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => ownBar ? screen : ThemeConstants.buildScaffold(flat: true, title: sw ? t.titleSw : t.titleEn, body: screen),
+    builder: (_) => ownBar ? screen : ThemeConstants.buildScaffold(flat: true, title: t.title(sw), body: screen),
   ));
 }

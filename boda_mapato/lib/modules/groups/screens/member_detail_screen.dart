@@ -12,6 +12,7 @@ import 'group_dashboard_screen.dart';
 import 'groups_text.dart';
 import 'member_form_screen.dart';
 import 'member_rights_screen.dart';
+import 'old_member_approve_sheet.dart';
 import 'payment_form.dart';
 import 'statement_screen.dart';
 import 'widgets/groups_ui.dart';
@@ -408,6 +409,21 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
               ),
             ),
           ]),
+        // the business admin approves someone who was a member before the app, with the day they joined and the fee paid back then
+        if (mayDecide && widget.me.isOwner)
+          OutlinedButton.icon(
+            key: const Key('grp_app_old'),
+            style: OutlinedButton.styleFrom(foregroundColor: ThemeConstants.successGreen, side: const BorderSide(color: ThemeConstants.successGreen)),
+            onPressed: () async {
+              if (await showOldMemberApprove(context, api: widget.api, member: m)) {
+                if (!mounted) return;
+                ThemeConstants.showSuccessSnackBar(context, sw ? 'Uanachama umeidhinishwa.' : 'Membership approved.');
+                await _load();
+              }
+            },
+            icon: const Icon(Icons.history_rounded),
+            label: Text(sw ? 'Alikuwa mwanachama kabla ya programu' : 'A member from before the app'),
+          ),
       ],
     );
   }

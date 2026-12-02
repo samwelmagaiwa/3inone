@@ -133,8 +133,10 @@ class GroupsMembershipTest extends TestCase
         $this->api($owner, 'POST', '/members/approve', ['ids' => [$a, $b]])->assertOk()
             ->assertJsonCount(0, 'data.approved')->assertJsonCount(2, 'data.skipped')->assertJsonPath('data.skipped.0.blockers', ['joining_fee_unpaid']);
 
-        // they were members before the app: both approved, numbered, and the events say why
-        $this->api($owner, 'POST', '/members/approve', ['ids' => [$a, $b], 'existing' => true])->assertOk()
+        // they were members before the app: each comes with the day they joined and the joining fee they paid back then
+        $this->api($owner, 'POST', '/members/approve', ['ids' => [$a, $b], 'existing' => true])->assertStatus(422)->assertJsonPath('code', 'old_details_required');
+        $paid = ['joined_on' => '2024-03-01', 'joining_paid' => true, 'joining_amount' => 50000, 'joining_paid_on' => '2024-03-01', 'joining_method' => 'cash'];
+        $this->api($owner, 'POST', '/members/approve', ['ids' => [$a, $b], 'existing' => true, 'members' => [['id' => $a] + $paid, ['id' => $b] + $paid]])->assertOk()
             ->assertJsonCount(2, 'data.approved')->assertJsonCount(0, 'data.skipped');
         $this->assertSame(['active', 'active'], DB::table('group_members')->whereIn('id', [$a, $b])->orderBy('id')->pluck('status')->all());
         $this->assertSame(2, DB::table('group_members')->whereIn('id', [$a, $b])->whereNotNull('member_number')->count());
@@ -143,6 +145,52 @@ class GroupsMembershipTest extends TestCase
         // a second time: already approved, said so; someone who may not approve is refused
         $this->api($owner, 'POST', '/members/approve', ['ids' => [$a]])->assertOk()->assertJsonPath('data.skipped.0.code', 'already_approved');
         $this->api($plain, 'POST', '/members/approve', ['ids' => [$a]])->assertForbidden();
+    }
+
+    public function test_only_the_business_admin_approves_an_old_member_with_the_joining_fee_paid_back_then(): void
+    {
+        $owner = $this->owner();
+        $this->setFees($owner);
+        [, $chair] = $this->leader($owner, 'Mwenyekiti', '0712000010', 'mwenyekiti');
+        [, $plain] = $this->leader($owner, 'Mjumbe', '0712000009', null);
+        $ids = [];
+        foreach (['0713000031', '0713000032', '0713000033'] as $i => $phone) {
+            $ids[] = $this->api($plain, 'POST', '/members/register', ['full_name' => 'Old ' . $i, 'phone' => $phone])->json('data.member.id');
+        }
+        [$a, $b, $c] = $ids;
+        $paid = ['existing' => true, 'joined_on' => '2024-02-10', 'joining_paid' => true, 'joining_amount' => 50000, 'joining_paid_on' => '2024-02-12', 'joining_method' => 'mpesa', 'joining_ref' => 'QX12AB'];
+
+        // a chair may approve members, but an old member only the business admin
+        $this->api($chair, 'POST', "/members/{$a}/status", ['action' => 'approve'] + $paid)->assertForbidden()->assertJsonPath('code', 'owner_only');
+
+        // the joined day is needed; paid: amount, day and method, and a reference for mobile money
+        $this->api($owner, 'POST', "/members/{$a}/status", ['action' => 'approve', 'existing' => true, 'joining_paid' => false])->assertStatus(422)->assertJsonValidationErrors('joined_on');
+        $this->api($owner, 'POST', "/members/{$a}/status", ['action' => 'approve', 'joining_amount' => null] + $paid)->assertStatus(422)->assertJsonPath('code', 'payment_details_required');
+        $this->api($owner, 'POST', "/members/{$a}/status", ['action' => 'approve', 'joining_ref' => ''] + $paid)->assertStatus(422)->assertJsonPath('code', 'reference_required');
+        $this->api($owner, 'POST', "/members/{$a}/status", ['action' => 'approve', 'joining_paid_on' => now()->addDay()->toDateString()] + $paid)->assertStatus(422)->assertJsonValidationErrors('joining_paid_on');
+
+        // approved: the joined day kept, the old payment recorded as verified joining fee of the past (not cash now)
+        $this->api($owner, 'POST', "/members/{$a}/status", ['action' => 'approve', 'member_number' => 'MEG-0100'] + $paid)->assertOk()
+            ->assertJsonPath('data.member.status', 'active')->assertJsonPath('data.member.member_number', 'MEG-0100');
+        $this->assertSame('2024-02-10', substr((string) DB::table('group_members')->where('id', $a)->value('joined_on'), 0, 10));
+        $tx = DB::table('group_transactions')->where('member_id', $a)->first();
+        $this->assertSame(['joining_fee', 'verified', 'mpesa', 'QX12AB', 1], [$tx->category, $tx->status, $tx->method, $tx->external_ref, (int) $tx->brought_forward]);
+        $this->assertSame('2024-02-12', substr((string) $tx->paid_on, 0, 10));
+        $this->assertEquals(0, \App\Support\Groups\GroupLedger::cash());
+
+        // the same reference is never used twice; not paid back then: the joining fee is asked for as for anyone
+        $this->api($owner, 'POST', "/members/{$b}/status", ['action' => 'approve'] + $paid)->assertStatus(422)->assertJsonPath('code', 'duplicate_reference');
+        $this->api($owner, 'POST', "/members/{$b}/status", ['action' => 'approve', 'existing' => true, 'joined_on' => '2024-02-10', 'joining_paid' => false])
+            ->assertStatus(422)->assertJsonPath('code', 'approval_blocked');
+
+        // many at once: each with their own details; the one who did not pay waits, the rest are approved
+        $this->api($owner, 'POST', '/members/approve', ['ids' => [$b, $c], 'existing' => true, 'members' => [
+            ['id' => $b, 'joined_on' => '2023-05-01', 'joining_paid' => true, 'joining_amount' => 30000, 'joining_paid_on' => '2023-05-01', 'joining_method' => 'cash'],
+            ['id' => $c, 'joined_on' => '2023-05-01', 'joining_paid' => false],
+        ]])->assertOk()->assertJsonPath('data.approved.0.id', $b)->assertJsonPath('data.skipped.0.id', $c)->assertJsonPath('data.skipped.0.blockers', ['joining_fee_unpaid']);
+        $this->assertSame('active', DB::table('group_members')->where('id', $b)->value('status'));
+        $this->assertSame('submitted', DB::table('group_members')->where('id', $c)->value('status'));
+        $this->assertSame(0, DB::table('group_transactions')->where('member_id', $c)->count());
     }
 
     public function test_the_shares_must_be_paid_before_membership_only_when_the_group_says_so(): void

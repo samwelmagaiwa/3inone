@@ -590,11 +590,38 @@ describe('Groups: approve many at once, and receipts on paper (Shirima, 2026-11-
     await settle(fixture);
     (byTestId(el, 'g-m-bulk-existing') as HTMLInputElement).click();
     await settle(fixture);
+    // old members: the day joined is needed, and a paid fee needs amount, day, method and (not cash) a reference
+    (byTestId(el, 'g-m-bulk-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone(`${API}/members/approve`);
+    expect(byTestId(el, 'g-m-old-joined-7')!.classList).toContain('is-bad');
+
+    const type = async (id: string, v: string) => {
+      const i = byTestId(el, id) as HTMLInputElement | HTMLSelectElement;
+      i.value = v;
+      i.dispatchEvent(new Event(i.tagName === 'SELECT' ? 'change' : 'input'));
+      await settle(fixture);
+    };
+    await type('g-m-old-joined-7', '2024-03-01');
+    (byTestId(el, 'g-m-old-paid-7') as HTMLInputElement).click();
+    await settle(fixture);
+    await type('g-m-old-amount-7', '50,000');
+    await type('g-m-old-on-7', '2024-03-02');
+    await type('g-m-old-method-7', 'mpesa');
+    (byTestId(el, 'g-m-old-copy') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-m-bulk-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone(`${API}/members/approve`);
+    expect(byTestId(el, 'g-m-old-ref-7')!.classList).toContain('is-bad');
+    await type('g-m-old-ref-7', 'QX1');
+    await type('g-m-old-ref-8', 'QX2');
     (byTestId(el, 'g-m-bulk-save') as HTMLButtonElement).click();
     await settle(fixture);
 
     const req = h.http.expectOne(`${API}/members/approve`);
-    expect(req.request.body).toEqual({ ids: [7, 8], existing: true });
+    const paid = { joined_on: '2024-03-01', joining_paid: true, joining_amount: 50000, joining_paid_on: '2024-03-02', joining_method: 'mpesa' };
+    expect(req.request.body).toEqual({ ids: [7, 8], existing: true, members: [{ id: 7, ...paid, joining_ref: 'QX1' }, { id: 8, ...paid, joining_ref: 'QX2' }] });
     req.flush({ data: { approved: [{ id: 7, name: 'Juma Ali' }], skipped: [{ id: 8, name: 'Neema Said', code: 'approval_blocked', blockers: ['joining_fee_unpaid'] }] } });
     await settle(fixture);
     h.http.match((r) => r.url === `${API}/members`).forEach((r) => r.flush({ data: { members: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));

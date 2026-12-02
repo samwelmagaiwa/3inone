@@ -19,7 +19,7 @@ void main() {
     expect(notificationTarget(_n('salon_dayoff_request', <String, dynamic>{'request_id': 4}))!.build(), isA<ScheduleScreen>());
     final MonthlyReportScreen report = notificationTarget(_n('inventory_month_report', <String, dynamic>{'month': '2026-11'}))!.build() as MonthlyReportScreen;
     expect(report.month, '2026-11');
-    expect(notificationTarget(_n('salon_expense_pending'))!.titleSw, 'Matumizi');
+    expect(notificationTarget(_n('salon_expense_pending'))!.title(false), 'Expenses');
     expect(notificationTarget(_n('something_new')), isNull);
   });
 }

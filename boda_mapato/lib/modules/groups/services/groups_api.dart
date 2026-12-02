@@ -69,6 +69,10 @@ class GroupsApi {
   Future<GroupMemberFile> moveMember(final int id, final String action, {final String? reason}) async =>
       GroupMemberFile.fromJson(_data(await _api.post('$_base/members/$id/status', <String, dynamic>{'action': action, if (reason != null) 'reason': reason})));
 
+  /// A move with more than a reason: approving a member from before the app (the day they joined, the joining fee paid back then).
+  Future<GroupMemberFile> moveMemberWith(final int id, final Map<String, dynamic> body) async =>
+      GroupMemberFile.fromJson(_data(await _api.post('$_base/members/$id/status', body)));
+
   Future<GroupMemberFile> setOffice(final int id, final String? office, {final bool replace = false}) async =>
       GroupMemberFile.fromJson(_data(await _api.put('$_base/members/$id/office', <String, dynamic>{'office': office, 'replace': replace})));
 

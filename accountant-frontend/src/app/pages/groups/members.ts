@@ -22,6 +22,20 @@ const MOVES: Record<string, string[]> = {
   deceased: ['active', 'suspended'],
 };
 const RELATIONSHIPS = ['parent', 'spouse', 'child', 'parent_in_law', 'other'];
+
+/** A member approved as one from before the app, as typed in the approve window ([bad]: the boxes still wrong). */
+interface OldMember {
+  id: number;
+  name: string;
+  joined_on: string;
+  member_number: string;
+  paid: boolean;
+  amount: string;
+  paid_on: string;
+  method: string;
+  ref: string;
+  bad: string[];
+}
 const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_birth', 'gender', 'region', 'district', 'ward', 'street', 'occupation', 'notes'];
 
 /**
@@ -215,14 +229,60 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
       </div>
     </app-modal-dialog>
 
-    <!-- approve the ticked applications at once -->
-    <app-modal-dialog [show]="bulkOpen()" [eyebrow]="i18n.t('nav.g.members')" [title]="i18n.t('g.m.bulk', chosen().size)" size="md" (close)="bulkOpen.set(false)">
+    <!-- approve one member, or the ticked applications at once; the business admin can say they were members before the app -->
+    <app-modal-dialog [show]="bulkOpen()" [eyebrow]="i18n.t('nav.g.members')" [title]="approveOne() ? i18n.t('g.move.approve') + ': ' + approveOne()!['full_name'] : i18n.t('g.m.bulk', chosen().size)"
+      [size]="bulkExisting ? 'xl' : 'md'" (close)="bulkOpen.set(false)">
       <div slot="body" class="ph-page" style="gap: 10px" data-testid="g-m-bulk-dialog">
-        <p>{{ i18n.t('g.m.bulk.sure', chosen().size) }}</p>
-        <label class="ph-row ph-card" style="cursor: pointer">
-          <span><b>{{ i18n.t('g.m.bulk.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.bulk.existing.hint') }}</span></span>
-          <input type="checkbox" class="g-perm-box" [(ngModel)]="bulkExisting" name="bex" data-testid="g-m-bulk-existing" />
-        </label>
+        <p>{{ approveOne() ? i18n.t('g.move.sure') : i18n.t('g.m.bulk.sure', chosen().size) }}</p>
+        @if (ctx.isOwner() && !bulkResult()) {
+          <label class="ph-row ph-card" style="cursor: pointer">
+            <span><b>{{ i18n.t('g.m.bulk.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.bulk.existing.hint') }}</span></span>
+            <input type="checkbox" class="g-perm-box" [(ngModel)]="bulkExisting" name="bex" data-testid="g-m-bulk-existing" />
+          </label>
+        }
+        @if (bulkExisting && !bulkResult()) {
+          @if (old.length > 1) {
+            <div class="ph-row"><button type="button" class="btn-outline ph-btn" (click)="copyFirst()" data-testid="g-m-old-copy">{{ i18n.t('g.m.old.copy') }}</button></div>
+          }
+          <div class="table-scroll-container" data-testid="g-m-old">
+            <table class="grid-table g-grid g-old">
+              <thead>
+                <tr>
+                  <th class="no-col">#</th>
+                  <th>{{ i18n.t('g.name') }}</th>
+                  <th>{{ i18n.t('g.f.joined_on') }} *</th>
+                  <th>{{ i18n.t('g.f.member_number') }}</th>
+                  <th>{{ i18n.t('g.m.old.paid') }}</th>
+                  <th>{{ i18n.t('g.amount') }}</th>
+                  <th>{{ i18n.t('g.paid.on') }}</th>
+                  <th>{{ i18n.t('g.method.col') }}</th>
+                  <th>{{ i18n.t('g.ref') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (o of old; track o.id; let i = $index) {
+                  <tr [attr.data-testid]="'g-m-old-' + o.id">
+                    <td class="no-col">{{ i + 1 }}</td>
+                    <td class="font-bold g-long" [title]="o.name">{{ o.name }}</td>
+                    <td><input class="modal-input" type="date" [(ngModel)]="o.joined_on" [name]="'oj' + o.id" [max]="today()" [class.is-bad]="o.bad.includes('joined_on')" [attr.data-testid]="'g-m-old-joined-' + o.id" /></td>
+                    <td><input class="modal-input" [(ngModel)]="o.member_number" [name]="'on' + o.id" [placeholder]="i18n.t('g.m.number.auto')" /></td>
+                    <td class="text-center"><input type="checkbox" class="g-perm-box" [(ngModel)]="o.paid" [name]="'op' + o.id" [attr.data-testid]="'g-m-old-paid-' + o.id" /></td>
+                    <td><input class="modal-input" inputmode="numeric" [(ngModel)]="o.amount" [name]="'oa' + o.id" [disabled]="!o.paid" [class.is-bad]="o.bad.includes('amount')" [attr.data-testid]="'g-m-old-amount-' + o.id" /></td>
+                    <td><input class="modal-input" type="date" [(ngModel)]="o.paid_on" [name]="'od' + o.id" [max]="today()" [disabled]="!o.paid" [class.is-bad]="o.bad.includes('paid_on')" [attr.data-testid]="'g-m-old-on-' + o.id" /></td>
+                    <td>
+                      <select class="modal-input" [(ngModel)]="o.method" [name]="'om' + o.id" [disabled]="!o.paid" [class.is-bad]="o.bad.includes('method')" [attr.data-testid]="'g-m-old-method-' + o.id">
+                        <option value="">—</option>
+                        @for (m of methods; track m) { <option [value]="m">{{ method(m) }}</option> }
+                      </select>
+                    </td>
+                    <td><input class="modal-input" [(ngModel)]="o.ref" [name]="'or' + o.id" [disabled]="!o.paid || o.method === 'cash'" [class.is-bad]="o.bad.includes('ref')" [attr.data-testid]="'g-m-old-ref-' + o.id" /></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <p class="ph-muted">{{ i18n.t('g.m.old.note') }}</p>
+        }
         @if (bulkResult(); as r) {
           <div class="ph-card" data-testid="g-m-bulk-result">
             <p><b class="ph-good">{{ i18n.t('g.m.bulk.done', r.approved) }}</b></p>
@@ -233,7 +293,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
       <div slot="footer" class="flex gap-2">
         <button type="button" class="btn-outline ph-btn" (click)="bulkOpen.set(false)">{{ i18n.t('common.close') }}</button>
         @if (!bulkResult()) {
-          <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="approveChosen()" data-testid="g-m-bulk-save">{{ i18n.t('g.move.approve') }}</button>
+          <button type="button" class="btn-primary is-success ph-btn" [disabled]="busy()" (click)="approveOne() ? approveSingle() : approveChosen()" data-testid="g-m-bulk-save">{{ i18n.t('g.move.approve') }}</button>
         }
       </div>
     </app-modal-dialog>
@@ -283,7 +343,11 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
     table.g-kv thead th { width: auto; font-weight: 900; }
     table.g-kv td { white-space: normal !important; }
     tr.g-perm-area td { background: rgba(32, 184, 206, 0.22) !important; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; }
-    .g-perm-box { width: 18px; height: 18px; accent-color: #20b8ce; }`],
+    .g-perm-box { width: 18px; height: 18px; accent-color: #20b8ce; }
+    table.g-old td { white-space: nowrap; }
+    table.g-old .modal-input { min-width: 120px; padding: 4px 8px; }
+    table.g-old .modal-input:disabled { opacity: 0.45; }
+    table.g-old .modal-input.is-bad { border-color: #e5484d; box-shadow: 0 0 0 1px #e5484d; }`],
 })
 export class GMembersPage extends GBase implements OnInit {
   protected readonly statuses = STATUSES;
@@ -295,6 +359,10 @@ export class GMembersPage extends GBase implements OnInit {
   protected readonly chosen = signal<Set<number>>(new Set());
   protected readonly bulkOpen = signal(false);
   protected bulkExisting = false;
+  /** Approving one member (from their file or row) in the same window as the ticked ones. */
+  protected readonly approveOne = signal<Row | null>(null);
+  /** Each member being approved as one from before the app: the day they joined and the joining fee they paid back then. */
+  protected old: OldMember[] = [];
   protected readonly bulkResult = signal<{ approved: number; skipped: { id: number; name: string | null; why: string }[] } | null>(null);
   protected readonly q = signal('');
   protected readonly rows = signal<Row[]>([]);
@@ -355,15 +423,88 @@ export class GMembersPage extends GBase implements OnInit {
   }
 
   protected openBulk(): void {
+    this.openApprove(null, this.rows().filter((m) => this.chosen().has(Number(m['id']))));
+  }
+
+  /** The approve window for [one] member, or for the ticked [list]. */
+  private openApprove(one: Row | null, list: Row[]): void {
+    this.approveOne.set(one);
     this.bulkExisting = false;
+    this.old = (one ? [one] : list).map((m) => ({ id: Number(m['id']), name: String(m['full_name'] ?? ''), joined_on: '', member_number: '', paid: false, amount: '', paid_on: '', method: '', ref: '', bad: [] }));
     this.bulkResult.set(null);
     this.bulkOpen.set(true);
   }
 
+  /** The first row's day joined and old payment (not its number or reference, which are each member's own) given to every row. */
+  protected copyFirst(): void {
+    const [f, ...rest] = this.old;
+    if (!f) return;
+    for (const o of rest) Object.assign(o, { joined_on: f.joined_on, paid: f.paid, amount: f.amount, paid_on: f.paid_on, method: f.method });
+  }
+
+  /**
+   * The details of each old member, checked before they are sent: the day joined; when they paid back then, how much, on which day,
+   * how, and the reference of mobile money or a bank. Null (and the wrong boxes marked) when something is missing.
+   */
+  private oldDetails(): Row[] | null {
+    const now = this.today();
+    let wrong = false;
+    const out = this.old.map((o) => {
+      const bad: string[] = [];
+      if (!o.joined_on || o.joined_on > now) bad.push('joined_on');
+      if (o.paid) {
+        if (this.amount(o.amount) <= 0) bad.push('amount');
+        if (!o.paid_on || o.paid_on > now) bad.push('paid_on');
+        if (!o.method) bad.push('method');
+        if (o.method && o.method !== 'cash' && !o.ref.trim()) bad.push('ref');
+      }
+      o.bad = bad;
+      wrong ||= bad.length > 0;
+      const row: Row = { id: o.id, joined_on: o.joined_on, joining_paid: o.paid };
+      if (o.member_number.trim()) row['member_number'] = o.member_number.trim();
+      if (o.paid) {
+        Object.assign(row, { joining_amount: this.amount(o.amount), joining_paid_on: o.paid_on, joining_method: o.method });
+        if (o.method !== 'cash') row['joining_ref'] = o.ref.trim();
+      }
+      return row;
+    });
+    if (wrong) {
+      this.stop(this.i18n.t('g.m.old.check'));
+      return null;
+    }
+    return out;
+  }
+
+  /** Approve the one member of the window (as one from before the app when ticked). */
+  protected async approveSingle(): Promise<void> {
+    const m = this.approveOne();
+    if (!m) return;
+    let body: Row = { action: 'approve' };
+    if (this.bulkExisting) {
+      const d = this.oldDetails();
+      if (!d) return;
+      const rest: Row = { ...d[0] };
+      delete rest['id'];
+      body = { ...body, existing: true, ...rest };
+    }
+    let fl: Row = {};
+    if (await this.act(async () => (fl = await this.api.post(`/members/${m['id']}/status`, body)), this.i18n.t('g.saved'))) {
+      this.bulkOpen.set(false);
+      this.showFile(fl);
+      await this.load(this.page());
+    }
+  }
+
   /** Approve every ticked application; the window then says who was approved and who was not, and why. */
   protected async approveChosen(): Promise<void> {
+    const body: Row = { ids: [...this.chosen()] };
+    if (this.bulkExisting) {
+      const d = this.oldDetails();
+      if (!d) return;
+      Object.assign(body, { existing: true, members: d });
+    }
     let out: Row = {};
-    const ok = await this.act(async () => (out = await this.api.post('/members/approve', { ids: [...this.chosen()], existing: this.bulkExisting })));
+    const ok = await this.act(async () => (out = await this.api.post('/members/approve', body)));
     if (!ok) return;
     const approved = (out['approved'] as Row[] | undefined) ?? [];
     const skipped = ((out['skipped'] as Row[] | undefined) ?? []).map((s) => ({
@@ -516,6 +657,7 @@ export class GMembersPage extends GBase implements OnInit {
   protected async move(m: Row, action: string): Promise<void> {
     const needsReason = action !== 'approve' && action !== 'reinstate';
     const title = `${this.i18n.t('g.move.' + action)}: ${m['full_name']}`;
+    if (action === 'approve' && this.ctx.isOwner()) return this.openApprove(m, []);
     let reason: string | null = null;
     if (needsReason) {
       reason = await this.reason(title, this.i18n.t('g.move.why'), this.i18n.t('g.move.' + action));

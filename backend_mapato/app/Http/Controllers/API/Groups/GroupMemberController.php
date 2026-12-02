@@ -295,12 +295,19 @@ class GroupMemberController extends Controller
             'action' => ['required', Rule::in(array_keys(GroupMembers::MOVES))],
             'reason' => 'nullable|string|max:255',
             'existing' => 'nullable|boolean',
-        ]);
+        ] + $this->oldMemberRules(''));
         $row = $this->find($id);
         if ($row === null) {
             return $this->fail('not_found', 'Mwanachama hayupo. / Member not found.', 404);
         }
-        if (($problem = $this->moveOne($request->user(), $row, $id, $data['action'], trim((string) ($data['reason'] ?? '')), (bool) ($data['existing'] ?? false))) !== null) {
+        $old = null;
+        if ($data['action'] === 'approve' && (bool) ($data['existing'] ?? false)) {
+            if (($problem = $this->oldMemberRefusal($request->user(), [$data])) !== null) {
+                return $problem;
+            }
+            $old = $this->oldMember($data);
+        }
+        if (($problem = $this->moveOne($request->user(), $row, $id, $data['action'], trim((string) ($data['reason'] ?? '')), $old)) !== null) {
             return $problem;
         }
 
@@ -309,7 +316,8 @@ class GroupMemberController extends Controller
 
     /**
      * Approve many applications at once (the chair approving everyone entered today). Each one goes through the same checks as one by
-     * one; "existing" says they were members before the app (their joining payments were made back then), so those are not asked for.
+     * one. "existing" says they were members before the app: then each one comes with their details ("members": the day they joined and,
+     * when they paid the joining fee back then, that payment), entered by the business admin only (see oldMemberRefusal).
      * The answer says who was approved and who was not, and why.
      */
     public function approveMany(Request $request): JsonResponse
@@ -318,7 +326,21 @@ class GroupMemberController extends Controller
             'ids' => 'required|array|min:1|max:200',
             'ids.*' => 'integer|distinct',
             'existing' => 'nullable|boolean',
-        ]);
+            'members' => 'nullable|array|max:200',
+            'members.*.id' => 'required|integer|distinct',
+        ] + $this->oldMemberRules('members.*.'));
+        $old = [];
+        if ((bool) ($data['existing'] ?? false)) {
+            $given = collect($data['members'] ?? [])->keyBy(fn ($m) => (int) $m['id']);
+            $missing = array_values(array_filter($data['ids'], fn ($id) => !$given->has((int) $id)));
+            if ($missing !== []) {
+                return $this->fail('old_details_required', 'Weka tarehe ya kujiunga na malipo ya zamani kwa kila mwanachama. / Give the joining date and the old payment for each member.', 422, ['missing' => $missing]);
+            }
+            if (($problem = $this->oldMemberRefusal($request->user(), $given->values()->all())) !== null) {
+                return $problem;
+            }
+            $old = $given->map(fn ($m) => $this->oldMember($m))->all();
+        }
         $approved = [];
         $skipped = [];
         foreach ($data['ids'] as $id) {
@@ -328,7 +350,7 @@ class GroupMemberController extends Controller
 
                 continue;
             }
-            $problem = $this->moveOne($request->user(), $row, (int) $id, 'approve', '', (bool) ($data['existing'] ?? false));
+            $problem = $this->moveOne($request->user(), $row, (int) $id, 'approve', '', $old[(int) $id] ?? null);
             if ($problem === null) {
                 $approved[] = ['id' => (int) $id, 'name' => $row->full_name];
             } else {
@@ -340,9 +362,89 @@ class GroupMemberController extends Controller
         return response()->json(['success' => true, 'data' => ['approved' => $approved, 'skipped' => $skipped]]);
     }
 
-    /** One move on one member, with every check; null when done, the refusal otherwise. */
-    private function moveOne(User $user, object $row, int $id, string $action, string $reason, bool $existing): ?JsonResponse
+    /** What an old member is approved with: the day they joined, their old number, and the joining fee they paid back then (or not). */
+    private function oldMemberRules(string $p): array
     {
+        return [
+            $p . 'joined_on' => 'required_if:existing,true|nullable|date|before_or_equal:today',
+            $p . 'member_number' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-\/]+$/'],
+            $p . 'joining_paid' => 'required_if:existing,true|nullable|boolean',
+            $p . 'joining_amount' => 'nullable|numeric|min:1|max:10000000000',
+            $p . 'joining_paid_on' => 'nullable|date|before_or_equal:today',
+            $p . 'joining_method' => ['nullable', Rule::in(GroupLedger::METHODS)],
+            $p . 'joining_ref' => 'nullable|string|max:60',
+            $p . 'joining_note' => 'nullable|string|max:255',
+        ];
+    }
+
+    /**
+     * Only the business admin approves someone as a member from before the app, and says whether they paid the joining fee back then.
+     * Paid: how much, on which day and how (the reference of mobile money or a bank, never used twice); not paid: the fee is asked for
+     * as for anyone (approval waits for it). An old number is never one already taken.
+     */
+    private function oldMemberRefusal(User $user, array $list): ?JsonResponse
+    {
+        if (!GroupAccess::isOwner($user)) {
+            return $this->fail('owner_only', 'Ni msimamizi wa biashara tu anayeidhinisha mwanachama wa zamani. / Only the business admin approves a member from before the app.', 403);
+        }
+        $refs = [];
+        $numbers = [];
+        foreach ($list as $m) {
+            $who = isset($m['id']) ? ['member_id' => (int) $m['id']] : [];
+            $number = trim((string) ($m['member_number'] ?? ''));
+            if ($number !== '' && (in_array($number, $numbers, true) || DB::table('group_members')->where('member_number', $number)->exists())) {
+                return $this->fail('number_taken', 'Namba hii ya uanachama tayari imetumika. / This member number is already taken.', 422, $who + ['errors' => ['member_number' => ['taken']]]);
+            }
+            $numbers[] = $number;
+            if (!(bool) ($m['joining_paid'] ?? false)) {
+                continue;
+            }
+            $missing = array_values(array_filter(['joining_amount', 'joining_paid_on', 'joining_method'], fn ($k) => ($m[$k] ?? null) === null || $m[$k] === ''));
+            if ($missing !== []) {
+                return $this->fail('payment_details_required', 'Weka kiasi, tarehe na njia ya malipo ya ada ya kujiunga. / Give the amount, date and method of the joining fee paid.', 422, $who + ['errors' => array_fill_keys($missing, ['required'])]);
+            }
+            $ref = trim((string) ($m['joining_ref'] ?? ''));
+            if ($m['joining_method'] !== 'cash' && $ref === '') {
+                return $this->fail('reference_required', 'Weka namba ya muamala wa malipo hayo. / Give the reference of that payment.', 422, $who + ['errors' => ['joining_ref' => ['required']]]);
+            }
+            if ($ref !== '') {
+                $key = $m['joining_method'] . '|' . strtoupper($ref);
+                if (in_array($key, $refs, true) || GroupLedger::duplicateOf((string) $m['joining_method'], $ref) !== null) {
+                    return $this->fail('duplicate_reference', 'Namba hii ya muamala imeshatumika. / This reference has already been used.', 422, $who + ['errors' => ['joining_ref' => ['taken']]]);
+                }
+                $refs[] = $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** The checked details of an old member, as moveOne takes them. */
+    private function oldMember(array $m): array
+    {
+        $paid = (bool) ($m['joining_paid'] ?? false);
+
+        return [
+            'joined_on' => (string) $m['joined_on'],
+            'member_number' => trim((string) ($m['member_number'] ?? '')) ?: null,
+            'paid' => $paid ? [
+                'amount' => round((float) $m['joining_amount'], 2),
+                'paid_on' => (string) $m['joining_paid_on'],
+                'method' => (string) $m['joining_method'],
+                'ref' => trim((string) ($m['joining_ref'] ?? '')) ?: null,
+                'note' => trim((string) ($m['joining_note'] ?? '')) ?: null,
+            ] : null,
+        ];
+    }
+
+    /**
+     * One move on one member, with every check; null when done, the refusal otherwise. [old]: approved as a member from before the app,
+     * with the day they joined; the joining fee they paid back then is recorded (as a record of the past, not cash in the box now) and
+     * then not asked for again. An old member who did not pay is asked for the fee like anyone.
+     */
+    private function moveOne(User $user, object $row, int $id, string $action, string $reason, ?array $old = null): ?JsonResponse
+    {
+        $existing = $old !== null;
         $data = ['action' => $action];
         [$from, $to] = GroupMembers::MOVES[$data['action']];
         if (!in_array($row->status, $from, true)) {
@@ -361,14 +463,40 @@ class GroupMemberController extends Controller
             return $this->fail('own_membership', 'Huwezi kubadilisha hali ya uanachama wako mwenyewe. / You cannot change your own membership status.', 403);
         }
         // Someone who was a member before the app paid to join back then: the approver says so, and the joining payments are not asked for.
-        if ($data['action'] === 'approve' && !$existing && ($blockers = GroupMembers::approvalBlockers($id)) !== []) {
+        if ($data['action'] === 'approve' && ($old['paid'] ?? null) === null && ($blockers = GroupMembers::approvalBlockers($id)) !== []) {
             return $this->fail('approval_blocked', 'Malipo ya kujiunga bado hayajathibitishwa. / The joining payments are not verified yet.', 422, ['blockers' => $blockers]);
         }
 
-        DB::transaction(function () use ($row, $id, $to, $data, $reason, $user, $existing) {
+        DB::transaction(function () use ($row, $id, $to, $data, $reason, $user, $existing, $old) {
             $set = ['status' => $to, 'status_reason' => $reason === '' ? null : $reason, 'updated_at' => now()];
             if ($data['action'] === 'approve') {
-                $set += ['approved_at' => now(), 'approved_by' => (string) $user->id, 'joined_on' => now()->toDateString()];
+                $set += ['approved_at' => now(), 'approved_by' => (string) $user->id, 'joined_on' => $old['joined_on'] ?? now()->toDateString()];
+                if (($old['member_number'] ?? null) !== null) {
+                    $set['member_number'] = $old['member_number'];
+                }
+            }
+            if (($paid = $old['paid'] ?? null) !== null) {
+                $by = (string) $user->id;
+                DB::table('group_transactions')->insert([
+                    'reference' => 'BF-' . strtoupper(\Illuminate\Support\Str::random(8)),
+                    'member_id' => $id,
+                    'category' => 'joining_fee',
+                    'direction' => 'in',
+                    'amount' => $paid['amount'],
+                    'method' => $paid['method'],
+                    'external_ref' => $paid['ref'],
+                    'paid_on' => $paid['paid_on'],
+                    'status' => GroupLedger::VERIFIED,
+                    'note' => $paid['note'] ?? 'Ada ya kujiunga ya zamani / Joining fee paid before the app',
+                    // a payment of the past: it counts for the member, while the cash of then is in the group's opening balance
+                    'brought_forward' => true,
+                    'submitted_by' => $by,
+                    'submitted_at' => now(),
+                    'verified_by' => $by,
+                    'verified_at' => $paid['paid_on'] . ' 00:00:00',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
             }
             // A member who is no longer active holds no office.
             if ($to !== GroupMembers::ACTIVE && $row->office !== null) {
@@ -376,7 +504,7 @@ class GroupMemberController extends Controller
                 GroupMembers::event($id, 'office', $row->office, null, 'membership ' . $to, (string) $user->id);
             }
             DB::table('group_members')->where('id', $id)->update($set);
-            if ($data['action'] === 'approve' && $row->member_number === null) {
+            if ($data['action'] === 'approve' && $row->member_number === null && ($old['member_number'] ?? null) === null) {
                 GroupMembers::assignNumber($id);
             }
             GroupMembers::event($id, 'status', $row->status, $to, $reason === '' ? ($existing && $data['action'] === 'approve' ? 'existing member' : null) : $reason, (string) $user->id);
@@ -392,7 +520,8 @@ class GroupMemberController extends Controller
             }
         });
 
-        GroupAudit::record((string) $user->id, 'member_' . $data['action'], ucfirst($data['action']) . ' ' . $row->full_name . ($reason !== '' ? ': ' . $reason : ''), 'member', $id);
+        GroupAudit::record((string) $user->id, 'member_' . $data['action'], ucfirst($data['action']) . ' ' . $row->full_name . ($reason !== '' ? ': ' . $reason : '')
+            . ($existing ? ' (member from ' . $old['joined_on'] . ', joining fee ' . (($p = $old['paid']) !== null ? number_format($p['amount']) . ' paid ' . $p['paid_on'] . ' by ' . $p['method'] : 'not paid then') . ')' : ''), 'member', $id);
         // The rest of the management are told who decided this request, so they do not decide it again.
         if ($row->status === GroupMembers::SUBMITTED && in_array($data['action'], ['approve', 'reject'], true)) {
             GroupApprovals::decided($id, (string) $row->full_name, $data['action'] === 'approve', GroupApprovals::nameOf($user));
