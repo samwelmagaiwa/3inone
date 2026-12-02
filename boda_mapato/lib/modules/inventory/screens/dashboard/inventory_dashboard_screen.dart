@@ -30,6 +30,7 @@ import '../../services/salon_api.dart';
 import '../../../../services/api_service.dart';
 import '../salon/salon_overview_card.dart';
 import '../money/month_summary_card.dart';
+import '../money/monthly_report_screen.dart';
 import '../widgets/inventory_widgets.dart';
 import '../widgets/profit_by_product_table.dart';
 import '../widgets/top_items_chart.dart';
@@ -1644,10 +1645,17 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
 
     return Card(
       key: const Key('period_profit'),
-      child: Padding(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _openFullReport,
+        child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-          Text(loc.translateWith('period_profit_of', <Object?>[_filterLabel(loc)]), style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          Row(children: <Widget>[
+            Expanded(child: Text(loc.translateWith('period_profit_of', <Object?>[_filterLabel(loc)]), style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700))),
+            Text(loc.translate('period_full_report'), key: const Key('period_full_report'), style: const TextStyle(color: ThemeConstants.invAccent, fontSize: 12, fontWeight: FontWeight.w700)),
+            const Icon(Icons.chevron_right, size: 18, color: ThemeConstants.invAccent),
+          ]),
           const SizedBox(height: 4),
           Row(children: <Widget>[
             Expanded(child: Text('TSH ${_formatCurrency(now)}', key: const Key('period_profit_value'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: now < 0 ? ThemeConstants.errorText : Colors.white))),
@@ -1659,8 +1667,23 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
           ]),
           Text(loc.translateWith('period_before_was', <Object?>['TSH ${_formatCurrency(before)}']), key: const Key('period_profit_before'), style: const TextStyle(color: Colors.white60, fontSize: 12)),
         ]),
+        ),
       ),
     );
+  }
+
+  /// The whole report behind the profit card. The report shows one day or one whole month: a day (today, yesterday, a day
+  /// picked) opens on that day; a week, a year or a run of days opens on the month the period ends in.
+  void _openFullReport() {
+    final DateTimeRange r = _filterRange();
+    final bool oneDay = r.start == r.end;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MonthlyReportScreen(
+        api: widget.moneyApi,
+        day: oneDay ? r.start : null,
+        month: oneDay ? null : '${r.end.year}-${r.end.month.toString().padLeft(2, '0')}',
+      ),
+    ));
   }
 
   Widget _buildJoinedSections(

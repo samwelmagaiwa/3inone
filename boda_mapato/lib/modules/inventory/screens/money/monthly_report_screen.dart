@@ -54,7 +54,7 @@ String shortMoney(final num n) {
 /// the business stands (stock, debts, capital), spending, the products and customers behind the numbers, and advice on where
 /// to do better.
 class MonthlyReportScreen extends StatefulWidget {
-  const MonthlyReportScreen({super.key, this.api, this.month, this.today});
+  const MonthlyReportScreen({super.key, this.api, this.month, this.today, this.day});
 
   final MoneyApi? api;
 
@@ -64,6 +64,9 @@ class MonthlyReportScreen extends StatefulWidget {
   /// `2026-11`; null = this month.
   final String? month;
 
+  /// Open on this one day (Day mode), as the dashboard does for today, yesterday or a day picked; null = a whole month.
+  final DateTime? day;
+
   @override
   State<MonthlyReportScreen> createState() => _MonthlyReportScreenState();
 }
@@ -71,11 +74,11 @@ class MonthlyReportScreen extends StatefulWidget {
 class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
   late final MoneyApi _api = widget.api ?? MoneyApi();
   late final DateTime _today = widget.today ?? DateTime.now();
-  late String _month = widget.month ?? MoneyApi.monthKey(_today);
+  late String _month = widget.day != null ? MoneyApi.monthKey(widget.day!) : (widget.month ?? MoneyApi.monthKey(_today));
 
   /// A whole month, or one day (yesterday, any date): chosen in the bar at the top.
-  bool _dayMode = false;
-  late DateTime _day = DateTime(_today.year, _today.month, _today.day);
+  late bool _dayMode = widget.day != null;
+  late DateTime _day = widget.day != null ? DateTime(widget.day!.year, widget.day!.month, widget.day!.day) : DateTime(_today.year, _today.month, _today.day);
   DateTime get _todayDate => DateTime(_today.year, _today.month, _today.day);
   Map<String, dynamic> _r = <String, dynamic>{};
   Map<String, dynamic>? _advice;

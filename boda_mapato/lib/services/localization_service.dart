@@ -1331,6 +1331,7 @@ class AppLocalizations {
       'period_choose_year': 'Choose a year',
       'period_profit_of': 'Profit · {0}',
       'period_before_was': 'The period before: {0}',
+      'period_full_report': 'Full report',
       // Transport analytics dashboard
       'weekly': 'Weekly',
       'monthly': 'Monthly',
@@ -4223,6 +4224,7 @@ class AppLocalizations {
       'period_choose_year': 'Chagua mwaka',
       'period_profit_of': 'Faida · {0}',
       'period_before_was': 'Kipindi kilichopita: {0}',
+      'period_full_report': 'Ripoti kamili',
       // Dashibodi ya takwimu za usafiri
       'weekly': 'Wiki',
       'monthly': 'Mwezi',

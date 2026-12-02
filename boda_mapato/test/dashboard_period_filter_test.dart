@@ -2,6 +2,8 @@ import 'package:boda_mapato/models/login_response.dart';
 import 'package:boda_mapato/modules/inventory/providers/depot_provider.dart';
 import 'package:boda_mapato/modules/inventory/providers/inventory_provider.dart';
 import 'package:boda_mapato/modules/inventory/screens/dashboard/inventory_dashboard_screen.dart';
+import 'package:boda_mapato/modules/inventory/screens/money/month_summary_card.dart';
+import 'package:boda_mapato/modules/inventory/screens/money/monthly_report_screen.dart';
 import 'package:boda_mapato/modules/inventory/services/money_api.dart';
 import 'package:boda_mapato/providers/auth_provider.dart';
 import 'package:boda_mapato/services/api_service.dart';
@@ -52,9 +54,18 @@ class _Inv extends InventoryProvider {
   }
 }
 
+/// Every report asked for, as `month|day`; a month's card gets a small report, anything else fails (the dashboard does not need it).
+final List<String> _reports = <String>[];
+
 class _Money extends MoneyApi {
   @override
-  Future<Map<String, dynamic>> monthlyReport([final String? month, final String? day]) async => throw Exception('not needed');
+  Future<Map<String, dynamic>> monthlyReport([final String? month, final String? day]) async {
+    _reports.add('$month|$day');
+    if (month == '2025-11' && day == null) {
+      return <String, dynamic>{'month': '2025-11', 'owner_figures': true, 'figures': <String, dynamic>{'net_profit': 120000, 'sales': 900000}, 'overall': <String, dynamic>{'direction': 'up', 'percent': 5}};
+    }
+    throw Exception('not needed');
+  }
 }
 
 Map<String, dynamic> _figures(String from, String to, {required num sales, required int count, required num cash, required num credit, required num expenses, required num profit}) =>
@@ -227,5 +238,60 @@ void main() {
     expect(find.text('Mwezi'), findsOneWidget);
     expect(find.text('Mwaka'), findsOneWidget);
     expect(find.text('Or pick any day, month or year'), findsNothing);
+  });
+
+  testWidgets('the profit card of a day opens the full report on that day', (t) async {
+    await _open(t);
+    final DateTime today = _eatToday();
+    await t.ensureVisible(find.byKey(const Key('period_full_report')));
+    await t.tap(find.byKey(const Key('period_profit')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(MonthlyReportScreen), findsOneWidget);
+    expect(_reports.last, '${_iso(today).substring(0, 7)}|${_iso(today)}');
+  });
+
+  testWidgets('the card of yesterday opens yesterday, and of this year the month it is in', (t) async {
+    await _open(t);
+    final DateTime today = _eatToday();
+    final DateTime y = DateTime(today.year, today.month, today.day - 1);
+    await _openSheet(t);
+    await t.tap(find.byKey(const Key('period_yesterday')));
+    await t.pump();
+    await _apply(t, 'Apply');
+    await t.ensureVisible(find.byKey(const Key('period_profit')));
+    await t.tap(find.byKey(const Key('period_profit')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(_reports.last, '${_iso(y).substring(0, 7)}|${_iso(y)}');
+    await t.pageBack();
+    await t.pump(const Duration(milliseconds: 600));
+
+    await _openSheet(t);
+    await t.tap(find.byKey(const Key('period_year')));
+    await t.pump();
+    await _apply(t, 'Apply');
+    await t.ensureVisible(find.byKey(const Key('period_profit')));
+    await t.tap(find.byKey(const Key('period_profit')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(_reports.last, '${_iso(today).substring(0, 7)}|null', reason: 'the report shows a month or a day: the month the year has reached');
+  });
+
+  testWidgets('the card of a month picked opens the report of that month, not this one', (t) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await LocalizationService.instance.changeLanguage('en');
+    await t.pumpWidget(ChangeNotifierProvider<LocalizationService>.value(
+      value: LocalizationService.instance,
+      child: MaterialApp(home: Scaffold(body: MonthSummaryCard(api: _Money(), month: '2025-11'))),
+    ));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('month_summary')), findsOneWidget);
+    expect(find.textContaining('that month'), findsOneWidget);
+    await t.tap(find.byKey(const Key('month_summary')));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(MonthlyReportScreen), findsOneWidget);
+    expect(_reports.last, '2025-11|null');
   });
 }

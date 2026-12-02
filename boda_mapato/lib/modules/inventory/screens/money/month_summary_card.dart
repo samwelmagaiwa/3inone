@@ -69,7 +69,8 @@ class _MonthSummaryCardState extends State<MonthSummaryCard> {
       key: const Key('month_summary'),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MonthlyReportScreen(api: widget.api))),
+        // The report of the month the card shows (a month picked on the dashboard, not always this one).
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => MonthlyReportScreen(api: widget.api, month: widget.month))),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
