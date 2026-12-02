@@ -208,48 +208,52 @@ class GroupMemberController extends Controller
     /**
      * Register a person. An application starts SUBMITTED and waits for its payments and approval. Whoever may approve members (the chair,
      * the vice chair, the secretary, the owner) approves by registering: the member is ACTIVE at once with their number; what they owe
-     * (the joining fee and the rest) stays owed. Such a person can also enter someone who was ALREADY a member before the group used the
-     * app ("existing"), with their old number and joining date if given.
+     * (the joining fee and the rest) stays owed. The business admin can also enter someone who was ALREADY a member before the group
+     * used the app ("existing"), by the same rule as approving one (oldMemberRefusal): the day they joined, their old number if any, and
+     * whether they paid the joining fee back then. Paid: that payment is recorded and they are active at once. Not paid while the group
+     * asks a joining fee (or shares before membership): they wait as an application until it is paid, like anyone.
      */
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate($this->detailRules(true) + [
             'existing' => 'nullable|boolean',
             'founding' => 'nullable|boolean',
-            'member_number' => ['nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-\/]+$/'],
-            'joined_on' => 'nullable|date|before_or_equal:today',
-        ]);
+        ] + $this->oldMemberRules(''));
         $user = $request->user();
         $existing = (bool) ($data['existing'] ?? false);
         $approver = GroupAccess::can($user, 'approve_members');
-        if ($existing && !$approver) {
-            return $this->fail('approve_right_needed', 'Ni anayeidhinisha wanachama tu anayeweza kuweka mwanachama aliyekuwepo. / Only whoever approves members can enter an existing member.', 403);
+        if ($existing && ($problem = $this->oldMemberRefusal($user, [$data])) !== null) {
+            return $problem;
         }
         if ($problem = $this->checkDetails($data, null)) {
             return $problem;
         }
-        if ($existing && !empty($data['member_number']) && DB::table('group_members')->where('member_number', $data['member_number'])->exists()) {
-            return $this->fail('number_taken', 'Namba hii ya uanachama tayari imetumika. / This member number is already taken.', 422, ['errors' => ['member_number' => ['taken']]]);
-        }
+        $old = $existing ? $this->oldMember($data) : null;
+        // an old member who did not pay to join waits for it (an approver's own new registration still owes it, as before)
+        $waits = $existing && $old['paid'] === null && GroupMembers::joiningAsked();
 
-        $active = $existing || $approver;
-        $id = DB::transaction(function () use ($data, $existing, $active, $user) {
+        $active = $existing ? !$waits : $approver;
+        $id = DB::transaction(function () use ($data, $existing, $active, $user, $old) {
             $id = (int) DB::table('group_members')->insertGetId($this->columns($data) + [
                 'application_ref' => GroupMembers::newApplicationRef(),
                 'status' => $active ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED,
                 'founding' => (bool) ($data['founding'] ?? false),
-                'member_number' => $existing ? ($data['member_number'] ?? null) : null,
-                'joined_on' => $active ? ($existing ? ($data['joined_on'] ?? now()->toDateString()) : now()->toDateString()) : null,
+                'member_number' => $active && $existing ? $old['member_number'] : null,
+                'joined_on' => $active ? ($existing ? $old['joined_on'] : now()->toDateString()) : null,
                 'approved_at' => $active ? now() : null,
                 'approved_by' => $active ? (string) $user->id : null,
                 'created_by' => (string) $user->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            if ($active && !($existing && !empty($data['member_number']))) {
+            if ($active && !($existing && $old['member_number'] !== null)) {
                 GroupMembers::assignNumber($id);
             }
-            GroupMembers::event($id, 'status', null, $active ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED, $existing ? 'existing member' : ($active ? 'registered by an approver' : null), (string) $user->id);
+            if ($existing && $old['paid'] !== null) {
+                $this->recordOldFee($id, $old['paid'], (string) $user->id);
+            }
+            GroupMembers::event($id, 'status', null, $active ? GroupMembers::ACTIVE : GroupMembers::SUBMITTED,
+                $existing ? ($active ? 'existing member' : 'existing member, joining fee not paid') : ($active ? 'registered by an approver' : null), (string) $user->id);
 
             return $id;
         });
@@ -419,6 +423,30 @@ class GroupMemberController extends Controller
         return null;
     }
 
+    /** The joining fee an old member paid back then: verified, dated that day, a record of the past (not cash in the box now). */
+    private function recordOldFee(int $memberId, array $paid, string $by): void
+    {
+        DB::table('group_transactions')->insert([
+            'reference' => 'BF-' . strtoupper(\Illuminate\Support\Str::random(8)),
+            'member_id' => $memberId,
+            'category' => 'joining_fee',
+            'direction' => 'in',
+            'amount' => $paid['amount'],
+            'method' => $paid['method'],
+            'external_ref' => $paid['ref'],
+            'paid_on' => $paid['paid_on'],
+            'status' => GroupLedger::VERIFIED,
+            'note' => $paid['note'] ?? 'Ada ya kujiunga ya zamani / Joining fee paid before the app',
+            'brought_forward' => true,
+            'submitted_by' => $by,
+            'submitted_at' => now(),
+            'verified_by' => $by,
+            'verified_at' => $paid['paid_on'] . ' 00:00:00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     /** The checked details of an old member, as moveOne takes them. */
     private function oldMember(array $m): array
     {
@@ -476,27 +504,7 @@ class GroupMemberController extends Controller
                 }
             }
             if (($paid = $old['paid'] ?? null) !== null) {
-                $by = (string) $user->id;
-                DB::table('group_transactions')->insert([
-                    'reference' => 'BF-' . strtoupper(\Illuminate\Support\Str::random(8)),
-                    'member_id' => $id,
-                    'category' => 'joining_fee',
-                    'direction' => 'in',
-                    'amount' => $paid['amount'],
-                    'method' => $paid['method'],
-                    'external_ref' => $paid['ref'],
-                    'paid_on' => $paid['paid_on'],
-                    'status' => GroupLedger::VERIFIED,
-                    'note' => $paid['note'] ?? 'Ada ya kujiunga ya zamani / Joining fee paid before the app',
-                    // a payment of the past: it counts for the member, while the cash of then is in the group's opening balance
-                    'brought_forward' => true,
-                    'submitted_by' => $by,
-                    'submitted_at' => now(),
-                    'verified_by' => $by,
-                    'verified_at' => $paid['paid_on'] . ' 00:00:00',
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                $this->recordOldFee($id, $paid, (string) $user->id);
             }
             // A member who is no longer active holds no office.
             if ($to !== GroupMembers::ACTIVE && $row->office !== null) {

@@ -40,7 +40,7 @@ class GroupsInvitationsRecordsTest extends TestCase
         Business::forOwnerId($this->owner->id)->update(['name' => 'MEG']);
         foreach ([['chair', '0712000001', 'mwenyekiti'], ['treasurer', '0712000002', 'mweka_hazina'], ['secretary', '0712000004', 'katibu'],
             ['assistant', '0712000005', 'katibu_msaidizi'], ['asha', '0713000001', null]] as [$key, $phone, $office]) {
-            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true, 'nida' => '19900101' . substr($phone, 1)])->assertCreated()->json('data.member.id');
+            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01', 'nida' => '19900101' . substr($phone, 1)])->assertCreated()->json('data.member.id');
             if ($office !== null) {
                 $this->api($this->owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
             }
@@ -192,7 +192,7 @@ class GroupsInvitationsRecordsTest extends TestCase
 
     public function test_reports_add_up_and_exports_never_carry_a_formula(): void
     {
-        $this->api($this->owner, 'POST', '/members', ['full_name' => '=HYPERLINK("x")', 'phone' => '0716000001', 'existing' => true])->assertCreated();
+        $this->api($this->owner, 'POST', '/members', ['full_name' => '=HYPERLINK("x")', 'phone' => '0716000001', 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated();
         $tx = $this->api($this->people['treasurer'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'savings', 'amount' => 50000, 'method' => 'cash'])->json('data.transaction.id');
         $this->api($this->people['secretary'], 'POST', "/transactions/{$tx}/verify")->assertForbidden(); // the secretary does not verify money
         DB::table('group_transactions')->where('id', $tx)->update(['status' => 'verified', 'verified_at' => now(), 'verified_by' => (string) $this->owner->id]);

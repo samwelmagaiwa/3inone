@@ -317,14 +317,31 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
         @if (formOpen()) { <app-g-place-fields [target]="f" /> }
         @if (!editId()) {
           <label class="ph-field" style="grid-column: 1 / -1">{{ i18n.t('g.f.notes') }}<textarea class="modal-input" rows="2" [(ngModel)]="f['notes']" name="fnotes"></textarea></label>
-          @if (can('approve_members')) {
+          <!-- a member from before the app: the business admin only, with the day they joined and the joining fee paid back then -->
+          @if (ctx.isOwner()) {
             <label class="ph-row ph-card" style="grid-column: 1 / -1; cursor: pointer">
               <span><b>{{ i18n.t('g.m.existing') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.existing.hint') }}</span></span>
               <input type="checkbox" [(ngModel)]="existing" name="fex" data-testid="g-f-existing" />
             </label>
             @if (existing) {
               <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.member_number') }}<input class="modal-input" [(ngModel)]="f['member_number']" name="fmn" [placeholder]="i18n.t('g.m.number.auto')" /></label>
-              <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.joined_on') }}<input class="modal-input" type="date" [(ngModel)]="f['joined_on']" name="fj" [max]="today()" /></label>
+              <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.f.joined_on') }} *<input class="modal-input" type="date" [(ngModel)]="f['joined_on']" name="fj" [max]="today()" [class.is-bad]="bad.includes('joined_on')" /></label>
+              <label class="ph-row ph-card" style="grid-column: 1 / -1; cursor: pointer">
+                <span><b>{{ i18n.t('g.m.old.paid') }}</b><br /><span class="ph-muted">{{ i18n.t('g.m.old.paid.hint') }}</span></span>
+                <input type="checkbox" class="g-perm-box" [(ngModel)]="f['joining_paid']" name="fjp" data-testid="g-f-paid" />
+              </label>
+              @if (f['joining_paid']) {
+                <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.amount') }} *<input class="modal-input" inputmode="numeric" [(ngModel)]="f['joining_amount']" name="fja" [class.is-bad]="bad.includes('amount')" data-testid="g-f-paid-amount" /></label>
+                <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.paid.on') }} *<input class="modal-input" type="date" [(ngModel)]="f['joining_paid_on']" name="fjd" [max]="today()" [class.is-bad]="bad.includes('paid_on')" data-testid="g-f-paid-on" /></label>
+                <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.method.col') }} *
+                  <select class="modal-input" [(ngModel)]="f['joining_method']" name="fjm" [class.is-bad]="bad.includes('method')" data-testid="g-f-paid-method">
+                    <option value="">—</option>
+                    @for (m of methods; track m) { <option [value]="m">{{ method(m) }}</option> }
+                  </select></label>
+                @if (f['joining_method'] && f['joining_method'] !== 'cash') {
+                  <label class="ph-field" style="grid-column: auto">{{ i18n.t('g.ref') }} *<input class="modal-input" [(ngModel)]="f['joining_ref']" name="fjr" [class.is-bad]="bad.includes('ref')" data-testid="g-f-paid-ref" /></label>
+                }
+              }
             }
           }
         }
@@ -347,7 +364,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
     table.g-old td { white-space: nowrap; }
     table.g-old .modal-input { min-width: 120px; padding: 4px 8px; }
     table.g-old .modal-input:disabled { opacity: 0.45; }
-    table.g-old .modal-input.is-bad { border-color: #e5484d; box-shadow: 0 0 0 1px #e5484d; }`],
+    table.g-old .modal-input.is-bad, .modal-input.is-bad { border-color: #e5484d; box-shadow: 0 0 0 1px #e5484d; }`],
 })
 export class GMembersPage extends GBase implements OnInit {
   protected readonly statuses = STATUSES;
@@ -375,6 +392,8 @@ export class GMembersPage extends GBase implements OnInit {
   protected readonly editId = signal<number | null>(null);
   protected f: Row = {};
   protected existing = false;
+  /** The boxes of the add form still wrong (a member from before the app). */
+  protected bad: string[] = [];
 
   protected readonly file = signal<Row | null>(null);
   protected readonly password = signal<Row | null>(null);
@@ -589,7 +608,9 @@ export class GMembersPage extends GBase implements OnInit {
   protected openSelf(): void {
     const me = this.auth.user();
     this.f = { gender: '', full_name: me?.name ?? '', phone: me?.phone ?? '' };
-    this.existing = true;
+    // active at once as the one who approves; ticked "from before the app" he gives the day he joined and the fee he paid then
+    this.existing = false;
+    this.bad = [];
     this.selfAdd = true;
     this.editId.set(null);
     this.formOpen.set(true);
@@ -599,6 +620,7 @@ export class GMembersPage extends GBase implements OnInit {
     this.selfAdd = false;
     this.f = { gender: '' };
     this.existing = false;
+    this.bad = [];
     this.editId.set(null);
     this.formOpen.set(true);
   }
@@ -620,15 +642,35 @@ export class GMembersPage extends GBase implements OnInit {
     }
     const id = this.editId();
     if (!id && this.existing) {
-      body['existing'] = true;
+      // the same details as approving one from before the app: the day joined, and the joining fee paid back then (or not)
+      const paid = !!this.f['joining_paid'];
+      const method = String(this.f['joining_method'] ?? '');
+      const bad: string[] = [];
+      const now = this.today();
+      if (!this.f['joined_on'] || this.f['joined_on'] > now) bad.push('joined_on');
+      if (paid) {
+        if (this.amount(this.f['joining_amount']) <= 0) bad.push('amount');
+        if (!this.f['joining_paid_on'] || this.f['joining_paid_on'] > now) bad.push('paid_on');
+        if (!method) bad.push('method');
+        if (method && method !== 'cash' && !String(this.f['joining_ref'] ?? '').trim()) bad.push('ref');
+      }
+      this.bad = bad;
+      if (bad.length) return this.stop(this.i18n.t('g.m.old.check'));
+      Object.assign(body, { existing: true, joined_on: this.f['joined_on'], joining_paid: paid });
       if (this.f['member_number']?.trim()) body['member_number'] = this.f['member_number'].trim();
-      if (this.f['joined_on']) body['joined_on'] = this.f['joined_on'];
+      if (paid) {
+        Object.assign(body, { joining_amount: this.amount(this.f['joining_amount']), joining_paid_on: this.f['joining_paid_on'], joining_method: method });
+        if (method !== 'cash') body['joining_ref'] = String(this.f['joining_ref']).trim();
+      }
     }
     let saved: Row = {};
     const ok = await this.act(async () => {
       saved = id ? await this.api.put(`/members/${id}`, body) : await this.api.post('/members', body);
-    }, id ? this.i18n.t('g.saved') : this.existing ? this.i18n.t('g.m.added.existing') : this.can('approve_members') ? this.i18n.t('g.m.added.active') : this.i18n.t('g.m.added'));
+    });
     if (!ok) return;
+    // an old member who did not pay to join waits as an application until the fee is paid
+    const waits = !id && saved['member']?.['status'] === 'submitted';
+    this.done(id ? this.i18n.t('g.saved') : waits ? (this.existing ? this.i18n.t('g.m.added.waits') : this.i18n.t('g.m.added')) : this.existing ? this.i18n.t('g.m.added.existing') : this.can('approve_members') ? this.i18n.t('g.m.added.active') : this.i18n.t('g.m.added'));
     this.formOpen.set(false);
     // The owner's own file: tie it to his account at once (the server sees his own phone), so My account and ME appear.
     const newId = saved['member']?.['id'];

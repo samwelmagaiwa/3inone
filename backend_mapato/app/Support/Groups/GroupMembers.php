@@ -88,6 +88,13 @@ final class GroupMembers
      *
      * @return array<int, string>
      */
+    /** Does the group ask something before membership (a joining fee, or shares when it says so)? */
+    public static function joiningAsked(): bool
+    {
+        return GroupSettings::money('joining_fee') > 0
+            || (GroupSettings::get('shares_required_for') === 'membership' && GroupSettings::money('share_amount') > 0);
+    }
+
     public static function approvalBlockers(int $memberId): array
     {
         $blockers = [];

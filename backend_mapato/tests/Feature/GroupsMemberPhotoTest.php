@@ -36,7 +36,7 @@ class GroupsMemberPhotoTest extends TestCase
         $this->owner = $this->givenServices(User::factory()->create(['name' => 'MEG Owner', 'role' => 'admin', 'is_active' => true, 'phone_number' => '0711000999']), 'groups');
         Business::forOwnerId($this->owner->id)->update(['name' => 'MEG Group']);
         foreach ([['asha', '0713000001'], ['juma', '0713000002']] as [$key, $phone]) {
-            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             $this->api($this->owner, 'POST', "/members/{$id}/sign-in")->assertCreated();
             $this->ids[$key] = $id;
             $this->people[$key] = User::query()->find(DB::table('group_members')->where('id', $id)->value('user_id'));

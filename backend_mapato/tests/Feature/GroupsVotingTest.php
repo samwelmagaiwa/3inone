@@ -39,7 +39,7 @@ class GroupsVotingTest extends TestCase
         Business::forOwnerId($this->owner->id)->update(['name' => 'MEG']);
         foreach ([['chair', '0712000001', 'mwenyekiti'], ['deputy', '0712000002', 'makamu_mwenyekiti'], ['secretary', '0712000003', 'katibu'], ['treasurer', '0712000004', 'mweka_hazina'],
             ['asha', '0713000001', null], ['juma', '0713000002', null], ['rehema', '0713000003', null], ['neema', '0713000004', null], ['baraka', '0713000005', null]] as [$key, $phone, $office]) {
-            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             if ($office !== null) {
                 $this->api($this->owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
             }
@@ -113,7 +113,7 @@ class GroupsVotingTest extends TestCase
     {
         // The four offices not made in setUp, so all eight offices and an ordinary member are covered.
         foreach ([['assistant', '0712000011', 'mweka_hazina_msaidizi'], ['deputysec', '0712000012', 'katibu_msaidizi'], ['projects', '0712000013', 'mwenyekiti_miradi'], ['committee', '0712000014', 'kamati_miradi']] as [$key, $phone, $office]) {
-            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             $this->api($this->owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
             $this->api($this->owner, 'POST', "/members/{$id}/sign-in")->assertCreated();
             $this->people[$key] = User::query()->find(DB::table('group_members')->where('id', $id)->value('user_id'));

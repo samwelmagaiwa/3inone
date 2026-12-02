@@ -42,7 +42,7 @@ class GroupsDashboardTest extends TestCase
         $owner = $this->givenServices(User::factory()->create(['role' => 'admin', 'is_active' => true, 'phone_number' => '0711000999']), 'groups');
         $people = [];
         foreach ([['secretary', '0712000004', 'katibu'], ['asha', '0713000001', null]] as [$key, $phone, $office]) {
-            $id = $this->send($owner, '/members', ['full_name' => ucfirst($key) . ' M', 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->send($owner, '/members', ['full_name' => ucfirst($key) . ' M', 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             if ($office) {
                 $token = $owner->createToken('t')->plainTextToken;
                 $this->app['auth']->forgetGuards();

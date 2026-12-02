@@ -352,11 +352,19 @@ final class DemoGroup
     private function settings(): void
     {
         $this->call('admin', 'PUT', '/settings', ['reason' => 'Masharti ya kikundi yaliyopitishwa na mkutano mkuu', 'values' => [
-            'joining_fee' => 80000, 'share_amount' => 200000, 'shares_required_for' => 'loans', 'loan_multiplier' => 3, 'member_prefix' => 'UWM',
+            'shares_required_for' => 'loans', 'loan_multiplier' => 3, 'member_prefix' => 'UWM',
             'payment_instructions' => 'Lipa kwa M-Pesa namba 0754 100 200 (Umoja wa Wajasiriamali Mikocheni) au NMB akaunti 2051234567. Weka namba ya muamala kwenye malipo.',
             'sms_reminders' => 'off', 'sms_show_amounts' => 'off',
             'loan_interest_rate' => 2, 'loan_interest_method' => 'flat', 'loan_max_months' => 12, 'loan_guarantors' => 1, 'hire_days_rule' => 'both',
         ]], $this->start->copy()->setTime(9, 5));
+    }
+
+    /** The fees, set once the founders are in (they founded the group, so nothing was asked of them to join it; they pay it after). */
+    private function fees(): void
+    {
+        $this->call('admin', 'PUT', '/settings', ['reason' => 'Ada za kikundi zilizopitishwa na mkutano mkuu', 'values' => [
+            'joining_fee' => 80000, 'share_amount' => 200000,
+        ]], $this->start->copy()->setTime(10, 45));
     }
 
     // ------------------------------------------------------------------------------------------------ people
@@ -378,7 +386,7 @@ final class DemoGroup
     {
         $i = 0;
         foreach (self::MEMBERS as $key => [$name, $gender, $born, $office, $joined, $ref, $occupation]) {
-            $body = $this->memberBody($name, $gender, $born, $occupation, $i, $ref === null ? null : $this->ids[$ref]) + ['existing' => true, 'founding' => $i < 9, 'joined_on' => $joined];
+            $body = $this->memberBody($name, $gender, $born, $occupation, $i, $ref === null ? null : $this->ids[$ref]) + ['existing' => true, 'joining_paid' => false, 'founding' => $i < 9, 'joined_on' => $joined];
             if ($office === 'mwenyekiti') {
                 $body['email'] = $this->chairEmail ?? $body['email'];
                 $body['phone'] = $this->chairPhone ?? $body['phone'];
@@ -398,6 +406,7 @@ final class DemoGroup
         }
         $this->say(count(self::MEMBERS) . ' members with offices and sign-ins made.');
 
+        $this->fees();
         // Their joining fee and shares were paid when they joined (the treasurer records it, the assistant verifies it).
         foreach (self::MEMBERS as $key => [, , , , $joined]) {
             $shares = in_array($key, ['peter', 'rajabu', 'happiness', 'amina', 'fatma'], true) ? 100000 : 200000;

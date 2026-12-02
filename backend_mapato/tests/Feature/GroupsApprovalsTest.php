@@ -36,7 +36,7 @@ class GroupsApprovalsTest extends TestCase
             ['chair', '0712000001', 'mwenyekiti'], ['vice', '0712000002', 'makamu_mwenyekiti'], ['secretary', '0712000003', 'katibu'],
             ['assistant', '0712000004', 'katibu_msaidizi'], ['treasurer', '0712000005', 'mweka_hazina'], ['asha', '0713000001', null],
         ] as [$key, $phone, $office]) {
-            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             if ($office !== null) {
                 $this->api($this->owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
             }

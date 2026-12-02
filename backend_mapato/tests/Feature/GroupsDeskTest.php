@@ -36,7 +36,7 @@ class GroupsDeskTest extends TestCase
         Business::forOwnerId($this->owner->id)->update(['name' => 'MEG']);
         foreach ([['chair', '0712000001', 'mwenyekiti'], ['treasurer', '0712000002', 'mweka_hazina'], ['secretary', '0712000004', 'katibu'], ['projects', '0712000005', 'mwenyekiti_miradi'], ['committee', '0712000006', 'kamati_miradi'],
             ['asha', '0713000001', null], ['juma', '0713000002', null]] as [$key, $phone, $office]) {
-            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => ucfirst($key) . ' Member', 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             if ($office !== null) {
                 $this->api($this->owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
             }

@@ -40,7 +40,7 @@ class GroupsPreviousDataTest extends TestCase
         Business::forOwnerId($this->owner->id)->update(['name' => 'UWM']);
         foreach ([['chair', 'Juma Mwenyekiti', '0712000001', 'mwenyekiti'], ['treasurer', 'Mweka Hazina', '0712000002', 'mweka_hazina'],
             ['assistant', 'Msaidizi', '0712000003', 'mweka_hazina_msaidizi'], ['michael', 'Michael Prosper Shirima', '0713000001', null]] as [$key, $name, $phone, $office]) {
-            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => $name, 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->api($this->owner, 'POST', '/members', ['full_name' => $name, 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             if ($office !== null) {
                 $this->api($this->owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
             }

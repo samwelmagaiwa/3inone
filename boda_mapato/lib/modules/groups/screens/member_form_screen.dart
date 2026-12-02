@@ -8,6 +8,8 @@ import '../../../widgets/place_picker.dart';
 import '../../inventory/screens/widgets/glow_list_card.dart';
 import '../models/group_models.dart';
 import '../services/groups_api.dart';
+import 'groups_text.dart';
+import 'old_member_approve_sheet.dart';
 import 'widgets/groups_ui.dart';
 import 'widgets/member_picker.dart';
 
@@ -53,6 +55,13 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
   bool _existing = false;
   bool _founding = false;
   DateTime? _joined;
+  // a member from before the app: the joining fee paid back then (or not)
+  bool _paid = false;
+  final TextEditingController _paidAmount = TextEditingController();
+  final TextEditingController _paidRef = TextEditingController();
+  DateTime? _paidOn;
+  String _paidMethod = 'cash';
+  Map<String, dynamic> _old = const <String, dynamic>{};
   bool _busy = false;
   String? _error;
 
@@ -62,7 +71,7 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
 
   @override
   void dispose() {
-    for (final TextEditingController c in <TextEditingController>[_name, _phone, _altPhone, _email, _nida, _region, _district, _ward, _street, _occupation, _number]) {
+    for (final TextEditingController c in <TextEditingController>[_name, _phone, _altPhone, _email, _nida, _region, _district, _ward, _street, _occupation, _number, _paidAmount, _paidRef]) {
       c.dispose();
     }
     super.dispose();
@@ -105,10 +114,8 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
       'occupation': t(_occupation),
       'referrer_id': _referrerId,
       if (!_editing && _existing) ...<String, dynamic>{
-        'existing': true,
+        ..._old,
         'founding': _founding,
-        if (_number.text.trim().isNotEmpty) 'member_number': _number.text.trim(),
-        if (_joined != null) 'joined_on': _day(_joined!),
       },
     };
   }
@@ -116,6 +123,22 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
   Future<void> _save() async {
     final bool sw = context.read<LocalizationService>().isSwahili;
     if (!(_form.currentState?.validate() ?? false)) return;
+    if (!_editing && _existing) {
+      // the same rule as approving one from before the app: the day joined, and the fee paid back then with its details
+      final Map<String, dynamic>? old = oldMemberBody(
+        joined: _joined,
+        number: _number.text,
+        paid: _paid,
+        amount: _paidAmount.text,
+        paidOn: _paidOn,
+        method: _paidMethod,
+        reference: _paidRef.text,
+        sw: sw,
+        problem: (final String p) => setState(() => _error = p),
+      );
+      if (old == null) return;
+      _old = Map<String, dynamic>.of(old)..remove('action');
+    }
     if (!_editing) {
       final bool ok = await groupConfirm(
         context,
@@ -125,7 +148,11 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
                 ? 'Nenosiri la muda litatumwa kwa SMS kwenda ${_phone.text.replaceAll(' ', '')}. ${_name.text.trim()} ataingia kwa namba hiyo, aweke nenosiri lake mwenyewe (herufi 8+), kisha aingie tena. Utaandikwa kama aliyemleta.'
                 : 'A one-time password will be texted to ${_phone.text.replaceAll(' ', '')}. ${_name.text.trim()} signs in with it, chooses their own password (8+ characters) and signs in again. You are recorded as the one who brought them in.')
             : (_existing
-                ? (sw ? '${_name.text.trim()} atakuwa mwanachama hai mara moja.' : '${_name.text.trim()} becomes an active member at once.')
+                ? (_paid
+                    ? (sw ? '${_name.text.trim()} atakuwa mwanachama hai mara moja.' : '${_name.text.trim()} becomes an active member at once.')
+                    : (sw
+                        ? '${_name.text.trim()} hakulipa ada ya kujiunga: atasubiri kama ombi hadi alipe.'
+                        : '${_name.text.trim()} did not pay the joining fee: they wait as an application until they pay.'))
                 : (sw ? '${_name.text.trim()} atasubiri malipo ya kujiunga na idhini.' : '${_name.text.trim()} waits for the joining payments and approval.')),
         yes: sw ? 'Hifadhi' : 'Save',
         tone: GroupTone.positive,
@@ -215,7 +242,8 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
   @override
   Widget build(final BuildContext context) {
     final bool sw = context.watch<LocalizationService>().isSwahili;
-    final bool mayEnterExisting = !_editing && !widget.byMember && widget.me.can('approve_members');
+    // a member from before the app is entered by the business admin only
+    final bool mayEnterExisting = !_editing && !widget.byMember && widget.me.isOwner;
     String? required(final String? v) => (v ?? '').trim().length < 3 ? (sw ? 'Andika jina kamili.' : 'Write the full name.') : null;
     String? phone(final String? v) => _phoneRule.hasMatch((v ?? '').replaceAll(' ', '')) ? null : (sw ? 'Namba si sahihi (mfano 0712345678).' : 'Not a valid number (e.g. 0712345678).');
     String? optionalPhone(final String? v) => (v ?? '').trim().isEmpty ? null : phone(v);
@@ -335,8 +363,8 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.event_outlined, color: Colors.white54),
-                        title: Text(sw ? 'Tarehe ya kujiunga' : 'Joined on', style: const TextStyle(color: Colors.white70)),
-                        trailing: Text(_joined == null ? (sw ? 'Leo' : 'Today') : _day(_joined!), style: const TextStyle(color: Colors.white)),
+                        title: Text(sw ? 'Tarehe ya kujiunga *' : 'Joined on *', style: const TextStyle(color: Colors.white70)),
+                        trailing: Text(_joined == null ? (sw ? 'Chagua' : 'Choose') : _day(_joined!), style: const TextStyle(color: Colors.white)),
                         onTap: () async {
                           final DateTime? d = await _pickDate(_joined, first: DateTime(1990));
                           if (d != null) setState(() => _joined = d);
@@ -348,6 +376,58 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
                         onChanged: (final bool v) => setState(() => _founding = v),
                         title: Text(sw ? 'Mwanzilishi wa kikundi' : 'Founding member', style: const TextStyle(color: Colors.white)),
                       ),
+                      SwitchListTile(
+                        key: const Key('grp_f_paid'),
+                        contentPadding: EdgeInsets.zero,
+                        value: _paid,
+                        onChanged: (final bool v) => setState(() => _paid = v),
+                        title: Text(sw ? 'Alilipa ada ya kujiunga zamani' : 'Paid the joining fee back then', style: const TextStyle(color: Colors.white)),
+                        subtitle: Text(
+                          sw ? 'Asipolipa, atasubiri kama ombi hadi alipe.' : 'If not, they wait as an application until they pay.',
+                          style: const TextStyle(color: Colors.white60, fontSize: 12),
+                        ),
+                      ),
+                      if (_paid) ...<Widget>[
+                        TextField(
+                          key: const Key('grp_f_paid_amount'),
+                          controller: _paidAmount,
+                          keyboardType: TextInputType.number,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: ThemeConstants.darkField(sw ? 'Kiasi (TSH)' : 'Amount (TSH)'),
+                        ),
+                        ListTile(
+                          key: const Key('grp_f_paid_on'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.event_available_outlined, color: Colors.white54),
+                          title: Text(sw ? 'Tarehe ya malipo' : 'Paid on', style: const TextStyle(color: Colors.white70)),
+                          trailing: Text(_paidOn == null ? (sw ? 'Chagua' : 'Choose') : _day(_paidOn!), style: const TextStyle(color: Colors.white)),
+                          onTap: () async {
+                            final DateTime? d = await _pickDate(_paidOn ?? _joined, first: DateTime(1990));
+                            if (d != null) setState(() => _paidOn = d);
+                          },
+                        ),
+                        DropdownButtonFormField<String>(
+                          key: const Key('grp_f_paid_method'),
+                          initialValue: _paidMethod,
+                          dropdownColor: ThemeConstants.bgMid,
+                          style: const TextStyle(color: Colors.white),
+                          decoration: ThemeConstants.darkField(sw ? 'Njia ya malipo' : 'Paid by'),
+                          items: <DropdownMenuItem<String>>[
+                            for (final String m in paymentMethods) DropdownMenuItem<String>(value: m, child: Text(methodLabel(sw: sw, method: m))),
+                          ],
+                          onChanged: (final String? v) => setState(() => _paidMethod = v ?? 'cash'),
+                        ),
+                        if (_paidMethod != 'cash') ...<Widget>[
+                          const SizedBox(height: 12),
+                          TextField(
+                            key: const Key('grp_f_paid_ref'),
+                            controller: _paidRef,
+                            maxLength: 60,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: ThemeConstants.darkField(sw ? 'Namba ya muamala (reference)' : 'Transaction reference'),
+                          ),
+                        ],
+                      ],
                     ],
                   ],
                 ),

@@ -204,8 +204,48 @@ describe('Groups members page', () => {
     await settle(fixture);
 
     const req = h.http.expectOne((r) => r.url === `${API}/members` && r.method === 'POST');
-    expect(req.request.body).toEqual({ full_name: 'Rehema Said', phone: '0713000002', existing: true, member_number: 'MEG-0007', joined_on: '2024-03-01' });
+    expect(req.request.body).toEqual({ full_name: 'Rehema Said', phone: '0713000002', existing: true, member_number: 'MEG-0007', joined_on: '2024-03-01', joining_paid: false });
     req.flush({ data: { member: { id: 9 } } });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { members: [] }, meta: { pagination: {} } }));
+
+    // paid back then: amount, day, method and (not cash) a reference are needed before anything is sent
+    await settle(fixture);
+    await settle(fixture);
+    (byTestId(el, 'g-m-new') as HTMLButtonElement).click();
+    await settle(fixture);
+    await settle(fixture);
+    type('g-f-name', 'Juma Old');
+    type('g-f-phone', '0713000003');
+    (byTestId(el, 'g-f-existing') as HTMLInputElement).click();
+    await settle(fixture);
+    const j2 = el.querySelector('input[name="fj"]') as HTMLInputElement;
+    j2.value = '2023-01-10';
+    j2.dispatchEvent(new Event('input'));
+    (byTestId(el, 'g-f-paid') as HTMLInputElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-f-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone((r) => r.url === `${API}/members` && r.method === 'POST');
+    type('g-f-paid-amount', '50,000');
+    type('g-f-paid-on', '2023-01-10');
+    const how = byTestId(el, 'g-f-paid-method') as HTMLSelectElement;
+    how.value = 'mpesa';
+    how.dispatchEvent(new Event('change'));
+    await settle(fixture);
+    (byTestId(el, 'g-f-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone((r) => r.url === `${API}/members` && r.method === 'POST');
+    type('g-f-paid-ref', 'QX9');
+    await settle(fixture);
+    (byTestId(el, 'g-f-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    const req2 = h.http.expectOne((r) => r.url === `${API}/members` && r.method === 'POST');
+    expect(req2.request.body).toEqual({
+      full_name: 'Juma Old', phone: '0713000003', existing: true, joined_on: '2023-01-10', joining_paid: true,
+      joining_amount: 50000, joining_paid_on: '2023-01-10', joining_method: 'mpesa', joining_ref: 'QX9',
+    });
+    req2.flush({ data: { member: { id: 10, status: 'active' } } });
     await settle(fixture);
     h.http.match(() => true).forEach((r) => r.flush({ data: { members: [] }, meta: { pagination: {} } }));
   });
@@ -437,12 +477,12 @@ describe('Groups: the owner adds himself as a member', () => {
     await settle(fixture);
     expect((byTestId(el, 'g-f-name') as HTMLInputElement).value).toBe('Michael Prosper');
     expect((byTestId(el, 'g-f-phone') as HTMLInputElement).value).toBe('0713000555');
-    expect((byTestId(el, 'g-f-existing') as HTMLInputElement).checked).toBe(true);
+    expect((byTestId(el, 'g-f-existing') as HTMLInputElement).checked).toBe(false);
 
     (byTestId(el, 'g-f-save') as HTMLButtonElement).click();
     await settle(fixture);
     const add = h.http.expectOne((r) => r.url === `${API}/members` && r.method === 'POST');
-    expect(add.request.body).toMatchObject({ full_name: 'Michael Prosper', phone: '0713000555', existing: true });
+    expect(add.request.body).toEqual({ full_name: 'Michael Prosper', phone: '0713000555' });
     add.flush({ data: { member: { id: 41 } } });
     await settle(fixture);
     await settle(fixture);

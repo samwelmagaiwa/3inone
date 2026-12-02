@@ -38,7 +38,7 @@ class AssistantGroupsTest extends TestCase
         Business::forOwnerId($this->owner->id)->update(['name' => 'MEG']);
         foreach ([['treasurer', 'Mweka Hazina', '0712000002', 'mweka_hazina'], ['assistant', 'Msaidizi', '0712000003', 'mweka_hazina_msaidizi'],
             ['asha', 'Asha Juma', '0713000001', null], ['baraka', 'Baraka Mollel', '0713000002', null]] as [$key, $name, $phone, $office]) {
-            $id = $this->vikundi($this->owner, 'POST', '/members', ['full_name' => $name, 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+            $id = $this->vikundi($this->owner, 'POST', '/members', ['full_name' => $name, 'phone' => $phone, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated()->json('data.member.id');
             if ($office !== null) {
                 $this->vikundi($this->owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
             }
@@ -106,7 +106,7 @@ class AssistantGroupsTest extends TestCase
     {
         // Another group, with a member who owes far more.
         $other = $this->givenServices(User::factory()->create(['role' => 'admin', 'is_active' => true, 'phone_number' => '0711000888']), 'groups');
-        $this->vikundi($other, 'POST', '/members', ['full_name' => 'Other Group Member', 'phone' => '0714000001', 'existing' => true])->assertCreated();
+        $this->vikundi($other, 'POST', '/members', ['full_name' => 'Other Group Member', 'phone' => '0714000001', 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->assertCreated();
         $type = $this->vikundi($other, 'POST', '/contribution-types', ['name' => 'KUBWA', 'amount' => 900000, 'frequency' => 'monthly', 'due_day' => 5, 'starts_on' => '2026-01-01'])->json('data.type.id');
         $this->vikundi($other, 'POST', "/contribution-types/{$type}/raise", ['month' => '2026-10'])->assertOk();
 

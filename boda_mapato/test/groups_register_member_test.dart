@@ -54,6 +54,12 @@ GroupMe _approver() => GroupMe.fromJson(<String, dynamic>{
       'group': <String, dynamic>{'name': 'MEG'},
     });
 
+GroupMe _owner() => GroupMe.fromJson(<String, dynamic>{
+      'is_owner': true,
+      'rights': <String>['manage_members', 'approve_members'],
+      'group': <String, dynamic>{'name': 'MEG'},
+    });
+
 Future<void> _pump(final WidgetTester t, final Widget child) async {
   SharedPreferences.setMockInitialValues(<String, Object>{});
   await LocalizationService.instance.changeLanguage('en');
@@ -130,10 +136,20 @@ void main() {
     expect(find.byKey(const Key('grp_reg_resend')), findsNothing);
   });
 
-  testWidgets('a leader entering a member file still sees the referrer and the existing-member switch (the normal form is unchanged)', (final WidgetTester t) async {
+  testWidgets('a leader entering a member file sees the referrer; only the business admin sees the existing-member switch', (final WidgetTester t) async {
     await _pump(t, MemberFormScreen(api: _Api(), me: _approver(), placeSource: FakePlaces()));
     expect(find.byKey(const Key('grp_f_referrer')), findsOneWidget);
-    expect(find.byKey(const Key('grp_f_existing')), findsOneWidget);
+    expect(find.byKey(const Key('grp_f_existing')), findsNothing, reason: 'a member from before the app is entered by the business admin only');
     expect(find.text('New member'), findsOneWidget);
+
+    await _pump(t, MemberFormScreen(api: _Api(), me: _owner(), placeSource: FakePlaces()));
+    expect(find.byKey(const Key('grp_f_existing')), findsOneWidget);
+    await t.tap(find.byKey(const Key('grp_f_existing')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('grp_f_paid')), findsOneWidget);
+    expect(find.byKey(const Key('grp_f_paid_amount')), findsNothing, reason: 'the payment boxes show once "paid" is on');
+    await t.tap(find.byKey(const Key('grp_f_paid')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('grp_f_paid_amount')), findsOneWidget);
   });
 }

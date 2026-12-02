@@ -43,7 +43,8 @@ class GroupsMembershipTest extends TestCase
     /** An existing member entered by the owner, holding [office], with a sign-in. Returns [member id, their account]. */
     private function leader(User $owner, string $name, string $phone, ?string $office): array
     {
-        $id = $this->api($owner, 'POST', '/members', ['full_name' => $name, 'phone' => $phone, 'existing' => true])->assertCreated()->json('data.member.id');
+        // the business admin registers them: active at once (an approver's registration), whatever the fees
+        $id = $this->api($owner, 'POST', '/members', ['full_name' => $name, 'phone' => $phone])->assertCreated()->json('data.member.id');
         if ($office !== null) {
             $this->api($owner, 'PUT', "/members/{$id}/office", ['office' => $office])->assertOk();
         }
@@ -193,6 +194,30 @@ class GroupsMembershipTest extends TestCase
         $this->assertSame(0, DB::table('group_transactions')->where('member_id', $c)->count());
     }
 
+    public function test_adding_an_old_member_follows_the_same_rule_as_approving_one(): void
+    {
+        $owner = $this->owner();
+        $this->setFees($owner);
+        [, $chair] = $this->leader($owner, 'Mwenyekiti', '0712000010', 'mwenyekiti');
+        $paid = ['existing' => true, 'joined_on' => '2023-06-01', 'joining_paid' => true, 'joining_amount' => 60000, 'joining_paid_on' => '2023-06-01', 'joining_method' => 'bank_transfer', 'joining_ref' => 'NMB-77'];
+
+        $this->api($chair, 'POST', '/members', ['full_name' => 'Old Chair Try', 'phone' => '0713000041'] + $paid)->assertForbidden()->assertJsonPath('code', 'owner_only');
+        $this->api($owner, 'POST', '/members', ['full_name' => 'Old No Day', 'phone' => '0713000041', 'existing' => true, 'joining_paid' => false])->assertStatus(422)->assertJsonValidationErrors('joined_on');
+        $this->api($owner, 'POST', '/members', ['full_name' => 'Old No Ref', 'phone' => '0713000041', 'joining_ref' => ''] + $paid)->assertStatus(422)->assertJsonPath('code', 'reference_required');
+
+        // paid back then: active at once, from the day they joined, the old fee recorded (not cash now)
+        $a = $this->api($owner, 'POST', '/members', ['full_name' => 'Old Paid', 'phone' => '0713000041'] + $paid)->assertCreated()
+            ->assertJsonPath('data.member.status', 'active')->json('data.member.id');
+        $this->assertSame('2023-06-01', substr((string) DB::table('group_members')->where('id', $a)->value('joined_on'), 0, 10));
+        $this->assertSame(['joining_fee', 'NMB-77', 1], (array) array_values((array) DB::table('group_transactions')->where('member_id', $a)->first(['category', 'external_ref', 'brought_forward'])));
+        $this->assertEquals(0, \App\Support\Groups\GroupLedger::cash());
+
+        // not paid: an application waiting for the fee, approved like anyone once it is paid
+        $b = $this->api($owner, 'POST', '/members', ['full_name' => 'Old Unpaid', 'phone' => '0713000042', 'existing' => true, 'joined_on' => '2023-06-01', 'joining_paid' => false])
+            ->assertCreated()->assertJsonPath('data.member.status', 'submitted')->json('data.member.id');
+        $this->api($owner, 'GET', "/members/{$b}")->assertJsonPath('data.approval_blockers', ['joining_fee_unpaid']);
+    }
+
     public function test_the_shares_must_be_paid_before_membership_only_when_the_group_says_so(): void
     {
         $owner = $this->owner();
@@ -326,8 +351,9 @@ class GroupsMembershipTest extends TestCase
         $this->api($assistant, 'POST', '/members', ['full_name' => 'Copy', 'phone' => '0713000021', 'nida' => '1990 0101 12345 00001 25'])
             ->assertStatus(422)->assertJsonPath('code', 'duplicate_nida');
         $this->api($assistant, 'POST', '/members', ['full_name' => 'Copy', 'phone' => '+255713000020'])->assertStatus(422)->assertJsonPath('code', 'duplicate_phone');
-        // Whoever approves members may enter someone as an existing member: the management (chair, vice chair, secretary, assistant secretary) all do.
-        $this->api($assistant, 'POST', '/members', ['full_name' => 'Old', 'phone' => '0713000022', 'existing' => true])->assertCreated();
+        // A member from before the app is entered by the business admin only, not by the rest of the management.
+        $this->api($assistant, 'POST', '/members', ['full_name' => 'Old', 'phone' => '0713000022', 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])
+            ->assertForbidden()->assertJsonPath('code', 'owner_only');
     }
 
     public function test_a_member_signs_in_with_their_phone_and_loses_it_when_they_leave(): void
@@ -352,7 +378,7 @@ class GroupsMembershipTest extends TestCase
     public function test_the_owner_who_is_also_a_member_is_tied_to_their_own_account(): void
     {
         $owner = $this->owner();
-        $id = $this->api($owner, 'POST', '/members', ['full_name' => 'MEG Owner', 'phone' => (string) $owner->phone_number, 'existing' => true])->json('data.member.id');
+        $id = $this->api($owner, 'POST', '/members', ['full_name' => 'MEG Owner', 'phone' => (string) $owner->phone_number, 'existing' => true, 'joining_paid' => false, 'joined_on' => '2025-01-01'])->json('data.member.id');
         $this->api($owner, 'POST', "/members/{$id}/sign-in")->assertOk()->assertJsonPath('data.linked_owner', true);
         $this->api($owner, 'GET', '/me')->assertJsonPath('data.is_owner', true)->assertJsonPath('data.member.id', $id);
 
