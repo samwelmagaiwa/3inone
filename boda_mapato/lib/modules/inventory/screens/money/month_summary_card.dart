@@ -11,9 +11,12 @@ import 'monthly_report_screen.dart';
 /// The month so far, on the dashboard: this month's profit, whether it is ahead of last month (with the percentage) and how
 /// close the profit target is. A tap opens the whole report. Quiet when the numbers cannot be loaded.
 class MonthSummaryCard extends StatefulWidget {
-  const MonthSummaryCard({super.key, this.api});
+  const MonthSummaryCard({super.key, this.api, this.month});
 
   final MoneyApi? api;
+
+  /// The month to show (`2026-11`, a month picked on the dashboard); null = this month.
+  final String? month;
 
   @override
   State<MonthSummaryCard> createState() => _MonthSummaryCardState();
@@ -31,7 +34,7 @@ class _MonthSummaryCardState extends State<MonthSummaryCard> {
 
   Future<void> _load() async {
     try {
-      final Map<String, dynamic> r = await _api.monthlyReport();
+      final Map<String, dynamic> r = await _api.monthlyReport(widget.month);
       if (mounted && r.isNotEmpty) setState(() => _r = r);
     } on Exception {
       // The dashboard is the point of this page; the card is a bonus.
@@ -58,6 +61,9 @@ class _MonthSummaryCardState extends State<MonthSummaryCard> {
     final IconData icon = dir == 'up' ? Icons.trending_up_rounded : (dir == 'down' ? Icons.trending_down_rounded : Icons.trending_flat_rounded);
     final Map<String, dynamic>? t = owner && r['target'] is Map ? _m(r['target']) : null;
     final String pctText = pct == null ? '' : '${pct > 0 ? '+' : '-'}${pct.abs().toStringAsFixed(pct.abs() >= 10 ? 0 : 1)}%';
+    // A month picked in the past is "that month" against "the month before it", not "this month" against "last month".
+    final DateTime eat = DateTime.now().toUtc().add(const Duration(hours: 3));
+    final bool current = widget.month == null || widget.month == '${eat.year}-${eat.month.toString().padLeft(2, '0')}';
 
     return Card(
       key: const Key('month_summary'),
@@ -85,8 +91,13 @@ class _MonthSummaryCardState extends State<MonthSummaryCard> {
                 ]),
               ),
             ]),
-            Text(sw ? '${owner ? 'Faida' : 'Mauzo'} ya mwezi huu · ${dir == 'up' ? 'mbele ya' : dir == 'down' ? 'nyuma ya' : 'sawa na'} mwezi uliopita' : '${owner ? 'Profit' : 'Sales'} this month · ${dir == 'up' ? 'ahead of' : dir == 'down' ? 'behind' : 'level with'} last month', style: kMoneyCaption),
-            if (t != null) ...<Widget>[
+            Text(
+                sw
+                    ? '${owner ? 'Faida' : 'Mauzo'} ya ${current ? 'mwezi huu' : 'mwezi huo'} · ${dir == 'up' ? 'mbele ya' : dir == 'down' ? 'nyuma ya' : 'sawa na'} ${current ? 'mwezi uliopita' : 'mwezi uliotangulia'}'
+                    : '${owner ? 'Profit' : 'Sales'} ${current ? 'this month' : 'that month'} · ${dir == 'up' ? 'ahead of' : dir == 'down' ? 'behind' : 'level with'} ${current ? 'last month' : 'the month before'}',
+                key: const Key('month_caption'),
+                style: kMoneyCaption),
+            if (t != null && current) ...<Widget>[
               const SizedBox(height: 10),
               ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(key: const Key('month_target_bar'), value: (_n(t['progress_percent']) / 100).clamp(0.0, 1.0).toDouble(), minHeight: 7, backgroundColor: Colors.white12, valueColor: AlwaysStoppedAnimation<Color>('${t['status']}' == 'behind' || '${t['status']}' == 'missed' ? ThemeConstants.errorRed : ThemeConstants.successGreen))),
               const SizedBox(height: 4),

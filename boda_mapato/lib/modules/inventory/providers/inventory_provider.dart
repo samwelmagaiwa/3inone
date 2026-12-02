@@ -586,6 +586,23 @@ class InventoryProvider extends ChangeNotifier {
     }
   }
 
+  /// Every dashboard figure for a period of Tanzanian days ([from], [to] as `2026-12-01`) and for the same number of days just
+  /// before it: `{period: {...}, previous: {...}}` (sales, count, paid, credit, cash, received, expenses, gross_profit, net_profit).
+  /// Null when the server cannot say (an older server without periods, or no connection): the dashboard then keeps its old figures.
+  Future<Map<String, dynamic>?> fetchPeriodKpis(final String from, final String to) async {
+    try {
+      final res = await _api.getOrNull(_withOfficerFilter('/inventory/kpis?from=$from&to=$to'));
+      final dynamic data = res?['data'];
+      if (data is! Map || data['period'] is! Map) return null;
+      return <String, dynamic>{
+        'period': Map<String, dynamic>.from(data['period'] as Map),
+        if (data['previous'] is Map) 'previous': Map<String, dynamic>.from(data['previous'] as Map),
+      };
+    } on Exception {
+      return null;
+    }
+  }
+
   /// Fetches daily sales totals for [year]/[month] from the backend and
   /// caches them. The dashboard chart calls this when the user switches months
   /// so it always shows complete data rather than filtering the in-memory list.

@@ -347,52 +347,38 @@ class SalesController extends Controller
     )]
     public function kpis(Request $request)
     {
-        $today = now()->toDateString();
+        // Days are Tanzanian days (a sale at 01:30 belongs to that morning, not to the day before in UTC).
+        $tz = \App\Support\Inventory\MonthlyFigures::TIMEZONE;
+        $todayLocal = \Illuminate\Support\Carbon::now($tz)->startOfDay();
         $weekAgo = now()->subDays(6)->toDateString();
         $monthAgo = now()->subDays(29)->toDateString();
 
-        // Today's headline figures
-        $todayRow = $this->applyOfficerScope(
-            DB::table('inventory_sales')->whereDate('created_at', $today),
-            $request,
-        )->selectRaw('COUNT(*) as count, COALESCE(SUM(total),0) as total, COALESCE(SUM(paid_total),0) as paid')
-            ->first();
+        // The period the dashboard is looking at (?from=2026-12-01&to=2026-12-01: yesterday, a month, a year): every tile follows it.
+        $range = $request->validate([
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d|after_or_equal:from|required_with:from',
+        ]);
+        $period = null;
+        $previous = null;
+        if (isset($range['from'], $range['to'])) {
+            $from = \Illuminate\Support\Carbon::createFromFormat('!Y-m-d', $range['from'], $tz);
+            $to = \Illuminate\Support\Carbon::createFromFormat('!Y-m-d', $range['to'], $tz);
+            $days = (int) $from->diffInDays($to) + 1;
+            if ($days > 367) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['to' => ['Kipindi ni kirefu mno (juu ya mwaka mmoja). / The period is too long (over a year).']]);
+            }
+            $period = $this->periodFigures($request, $from, $to);
+            // The same number of days just before it (the day before, the days before a month ...), for the comparisons.
+            $previous = $this->periodFigures($request, $from->copy()->subDays($days), $from->copy()->subDay());
+        }
 
-        // Outstanding debt (credit)
+        $t = $this->periodFigures($request, $todayLocal, $todayLocal);
+
+        // Outstanding debt (credit): everything still owed now, whatever the period.
         $debtTotal = (float) $this->applyOfficerScope(
-            DB::table('inventory_sales')->whereIn('payment_status', ['debt', 'partial']),
+            DB::table('inventory_sales')->whereNull('cancelled_at')->whereIn('payment_status', ['debt', 'partial']),
             $request,
         )->sum(DB::raw('total - paid_total'));
-
-        // Cash collected today (cash-method payments only)
-        $cashToday = (float) $this->applyOfficerScope(
-            DB::table('inventory_sale_payments as p')
-                ->join('inventory_sales as s', 's.id', '=', 'p.sale_id')
-                ->whereDate('p.paid_at', $today)
-                ->where('p.method', 'cash'),
-            $request,
-            's.created_by',
-        )->sum('p.amount');
-
-        // Expenses incurred today (business-wide, not tied to a sales officer)
-        $expensesToday = (float) DB::table('inventory_expenses')
-            ->whereDate('expense_date', $today)
-            ->sum('amount');
-
-        // Profit today (revenue - cost from sale items)
-        $profitToday = (float) $this->applyOfficerScope(
-            DB::table('inventory_sale_items as si')
-                ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
-                ->whereDate('s.created_at', $today),
-            $request,
-            's.created_by',
-        )->sum(DB::raw('si.total - (si.unit_cost_snapshot * si.quantity)'));
-        // ...less what was given off the sales (a discount, also one given after the sale, is money the business did not get).
-        $profitToday -= (float) $this->applyOfficerScope(
-            DB::table('inventory_sales as s')->whereNull('s.cancelled_at')->whereDate('s.created_at', $today),
-            $request,
-            's.created_by',
-        )->sum('s.discount');
 
         // 7-day daily trend
         $weekTrend = $this->applyOfficerScope(
@@ -424,7 +410,8 @@ class SalesController extends Controller
             DB::table('inventory_sale_items as si')
                 ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
                 ->join('inventory_products as p', 'p.id', '=', 'si.product_id')
-                ->whereDate('s.created_at', $today),
+                ->whereNull('s.cancelled_at')
+                ->whereBetween('s.created_at', self::utcWindow($todayLocal, $todayLocal)),
             $request,
             's.created_by',
         )->groupBy('p.id', 'p.name')
@@ -438,18 +425,100 @@ class SalesController extends Controller
 
         return response()->json(['data' => [
             'today' => [
-                'count'   => (int) ($todayRow->count ?? 0),
-                'total'   => (float) ($todayRow->total ?? 0),
-                'paid'    => (float) ($todayRow->paid ?? 0),
-                'profit'  => $profitToday,
-                'cash'    => $cashToday,
-                'expenses'=> $expensesToday,
+                'count'   => $t['count'],
+                'total'   => $t['sales'],
+                'paid'    => $t['paid'],
+                'profit'  => $t['gross_profit'],
+                'cash'    => $t['cash'],
+                'expenses'=> $t['expenses'],
             ],
             'outstanding_debt' => $debtTotal,
+            // Only when ?from&to was asked: the chosen period and the one just before it.
+            'period'           => $period,
+            'previous'         => $previous,
             'week_trend'       => $weekTrend,
             'month_trend'      => $monthTrend,
             'top_products'     => $topProducts,
         ]]);
+    }
+
+    /** The UTC timestamps that hold the Tanzanian days [$first] to [$last] (both included). */
+    private static function utcWindow(\Illuminate\Support\Carbon $first, \Illuminate\Support\Carbon $last): array
+    {
+        return [
+            $first->copy()->startOfDay()->utc()->format('Y-m-d H:i:s'),
+            $last->copy()->endOfDay()->utc()->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    /**
+     * One period of the dashboard, every figure counted the same way (Tanzanian days, cancelled sales left out):
+     *   sales, count      what was sold in the period (by the day of the sale), cash or on credit
+     *   paid, credit      how much of those sales is paid, and how much of them is still owed
+     *   cash, received    money that came in during the period (by the day it was paid, old debts paid then too): cash, and all kinds
+     *   expenses          the business's approved spending on those days (not the owner's personal spending), as in the monthly report
+     *   gross_profit      sales less what the goods cost
+     *   net_profit        gross profit less expenses and write-offs (the monthly report's profit); for one officer: their gross profit
+     *
+     * @return array<string, mixed>
+     */
+    private function periodFigures(Request $request, \Illuminate\Support\Carbon $first, \Illuminate\Support\Carbon $last): array
+    {
+        $window = self::utcWindow($first, $last);
+        $sales = fn () => $this->applyOfficerScope(
+            DB::table('inventory_sales as s')->whereNull('s.cancelled_at')->where('s.payment_status', '!=', 'cancelled')->whereBetween('s.created_at', $window),
+            $request,
+            's.created_by',
+        );
+        $row = $sales()->selectRaw('COUNT(*) as c, COALESCE(SUM(s.total),0) as t, COALESCE(SUM(s.paid_total),0) as p')->first();
+        $total = (float) ($row->t ?? 0);
+        $paid = (float) ($row->p ?? 0);
+        $credit = (float) $sales()->whereIn('s.payment_status', ['debt', 'partial'])->sum(DB::raw('s.total - s.paid_total'));
+
+        $cogs = (float) $this->applyOfficerScope(
+            DB::table('inventory_sale_items as si')->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
+                ->whereNull('s.cancelled_at')->where('s.payment_status', '!=', 'cancelled')->whereBetween('s.created_at', $window),
+            $request,
+            's.created_by',
+        )->sum(DB::raw('si.unit_cost_snapshot * si.quantity'));
+        if (\Illuminate\Support\Facades\Schema::hasTable('inventory_service_usage')) {
+            $cogs += (float) $this->applyOfficerScope(
+                DB::table('inventory_service_usage as u')->join('inventory_sales as s', 's.id', '=', 'u.sale_id')
+                    ->whereNull('s.cancelled_at')->where('s.payment_status', '!=', 'cancelled')->whereBetween('s.created_at', $window),
+                $request,
+                's.created_by',
+            )->sum(DB::raw('u.quantity * u.unit_cost'));
+        }
+
+        $payments = fn () => $this->applyOfficerScope(
+            DB::table('inventory_sale_payments as p')->join('inventory_sales as s', 's.id', '=', 'p.sale_id')
+                ->whereNull('s.cancelled_at')->whereBetween('p.paid_at', $window),
+            $request,
+            's.created_by',
+        );
+        $cash = (float) $payments()->where('p.method', 'cash')->sum('p.amount');
+        $received = (float) $payments()->sum('p.amount');
+
+        // Spending and write-offs are the business's, counted as in the monthly report (for the branch looked at, if one is).
+        $books = \App\Support\Inventory\MonthlyFigures::between($first->copy(), $last->copy(), \App\Support\Salon\SalonBranch::selected($request));
+        $gross = $total - $cogs;
+        $officer = $request->query('officer_id');
+        $oneOfficer = !$this->isPrivileged($request) || ($officer !== null && $officer !== '');
+        $net = $oneOfficer ? $gross : $gross - (float) $books['expenses'] - (float) $books['write_offs'];
+
+        return [
+            'from' => $first->toDateString(),
+            'to' => $last->toDateString(),
+            'count' => (int) ($row->c ?? 0),
+            'sales' => round($total, 2),
+            'paid' => round($paid, 2),
+            'credit' => round($credit, 2),
+            'cash' => round($cash, 2),
+            'received' => round($received, 2),
+            'expenses' => (float) $books['expenses'],
+            'gross_profit' => round($gross, 2),
+            'net_profit' => round($net, 2),
+        ];
     }
 
     /**
@@ -474,22 +543,21 @@ class SalesController extends Controller
         $year  = (int) ($request->query('year',  now()->year));
         $month = (int) ($request->query('month', now()->month));
 
-        $daysInMonth = (int) now()->setDate($year, $month, 1)->daysInMonth;
-        $from = sprintf('%04d-%02d-01', $year, $month);
-        $to   = sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth);
-
-        $rows = $this->applyOfficerScope(
-            DB::table('inventory_sales')
-                ->whereDate('created_at', '>=', $from)
-                ->whereDate('created_at', '<=', $to),
+        // The month's days are Tanzanian days: a sale at 01:30 on the 5th is the 5th's, not the 4th's (UTC).
+        $tz = \App\Support\Inventory\MonthlyFigures::TIMEZONE;
+        $first = \Illuminate\Support\Carbon::create($year, $month, 1, 0, 0, 0, $tz);
+        $daysInMonth = (int) $first->daysInMonth;
+        $sales = $this->applyOfficerScope(
+            DB::table('inventory_sales')->whereNull('cancelled_at')->whereBetween('created_at', self::utcWindow($first, $first->copy()->endOfMonth())),
             $request,
-        )->groupBy(DB::raw(SqlDate::day('created_at')))
-            ->orderBy(DB::raw(SqlDate::day('created_at')))
-            ->get([
-                DB::raw(SqlDate::day('created_at') . ' as day'),
-                DB::raw('COALESCE(SUM(total),0) as total'),
-                DB::raw('COUNT(*) as count'),
-            ]);
+        )->get(['created_at', 'total']);
+        $rows = [];
+        foreach ($sales as $sale) {
+            $d = (int) \Illuminate\Support\Carbon::parse($sale->created_at, 'UTC')->setTimezone($tz)->day;
+            $rows[$d] ??= (object) ['day' => $d, 'total' => 0.0, 'count' => 0];
+            $rows[$d]->total += (float) $sale->total;
+            $rows[$d]->count++;
+        }
 
         // Build a full array indexed 1..daysInMonth so the chart never has gaps
         $daily = array_fill(1, $daysInMonth, ['day' => 0, 'total' => 0.0, 'count' => 0]);

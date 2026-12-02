@@ -51,7 +51,14 @@ class InventoryDashboardScreen extends StatefulWidget {
       _InventoryDashboardScreenState();
 }
 
-enum _DateFilter { today, week, month, year, custom }
+/// The periods the dashboard can show: the quick ones, any single day / month / year picked, or a run of days.
+enum _DateFilter { today, yesterday, week, month, year, day, monthPick, yearPick, custom }
+
+/// Today in Tanzania, as a date (the server counts Tanzanian days), whatever time zone the phone is set to.
+DateTime _eatToday() {
+  final DateTime e = DateTime.now().toUtc().add(const Duration(hours: 3));
+  return DateTime(e.year, e.month, e.day);
+}
 
 class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
     with TickerProviderStateMixin {
@@ -63,7 +70,10 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
   late final AnimationController _chartAnimationController;
   late final Animation<double> _chartAnimation;
 
-  int _selectedMonth = DateTime.now().month;
+  int _selectedMonth = _eatToday().month;
+
+  /// The year of the month the graph shows (it follows the period chosen: a month of last year shows that month).
+  int _chartYear = _eatToday().year;
   bool _chartLoading = false;
 
   // ── The second graph: what earned most this month, as coloured bars (the first is sales day by day) ─
@@ -85,6 +95,12 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
   SalonOverview? _beforeOv;
   int _periodRun = 0;
 
+  // ── Every figure of the chosen period from the server (shop and salon): sales, count, profit, cash, credit, expenses ──
+  Map<String, dynamic>? _kp;
+  Map<String, dynamic>? _kpBefore;
+
+  static double? _k(final Map<String, dynamic>? m, final String key) => m != null && m[key] is num ? (m[key] as num).toDouble() : null;
+
   static String _iso(final DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /// The chosen period as two days, `2026-12-01`.
@@ -96,30 +112,43 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
   /// The same number of days just before the chosen period (yesterday for today ...), for the comparisons.
   (String, String) get _beforeDays {
     final DateTimeRange r = _filterRange();
-    final DateTime start = DateTime(r.start.year, r.start.month, r.start.day);
-    final DateTime end = DateTime(r.end.year, r.end.month, r.end.day);
-    final int days = end.difference(start).inDays + 1;
-    final DateTime bEnd = start.subtract(const Duration(days: 1));
-    return (_iso(bEnd.subtract(Duration(days: days - 1))), _iso(bEnd));
+    final int days = DateTime.utc(r.end.year, r.end.month, r.end.day).difference(DateTime.utc(r.start.year, r.start.month, r.start.day)).inDays + 1;
+    final DateTime bEnd = DateTime(r.start.year, r.start.month, r.start.day - 1);
+    return (_iso(DateTime(bEnd.year, bEnd.month, bEnd.day - (days - 1))), _iso(bEnd));
   }
 
-  /// Read the salon's figures for the chosen period and the one before it (a shop keeps counting its own list of sales).
+  /// The month the period is (`2026-11`) when it is one whole month (this month, or a month picked); null otherwise.
+  String? get _monthOfPeriod {
+    if (_filter != _DateFilter.month && _filter != _DateFilter.monthPick) return null;
+    final DateTime s = _filterRange().start;
+    return '${s.year}-${s.month.toString().padLeft(2, '0')}';
+  }
+
+  /// Read every figure of the chosen period and of the one before it from the server (a salon also reads its own overview).
   Future<void> _loadPeriod() async {
-    if (!mounted || !context.read<InventoryProvider>().salonMode) return;
+    if (!mounted) return;
+    final InventoryProvider inv = context.read<InventoryProvider>();
     final int run = ++_periodRun;
-    final SalonApi api = widget.salonApi ?? SalonApi();
     final (String f, String t) = _periodDays;
     final (String bf, String bt) = _beforeDays;
-    try {
-      final List<SalonOverview> got = await Future.wait(<Future<SalonOverview>>[api.overview(from: f, to: t), api.overview(from: bf, to: bt)]);
-      if (!mounted || run != _periodRun) return;
-      setState(() {
-        _periodOv = got[0].selected == null ? null : got[0];
-        _beforeOv = got[1].selected == null ? null : got[1];
-      });
-    } on Exception {
-      if (mounted && run == _periodRun) setState(() => _periodOv = _beforeOv = null);
+    final Future<Map<String, dynamic>?> kpis = inv.fetchPeriodKpis(f, t);
+    List<SalonOverview>? ov;
+    if (inv.salonMode) {
+      final SalonApi api = widget.salonApi ?? SalonApi();
+      try {
+        ov = await Future.wait(<Future<SalonOverview>>[api.overview(from: f, to: t), api.overview(from: bf, to: bt)]);
+      } on Exception {
+        ov = null;
+      }
     }
+    final Map<String, dynamic>? k = await kpis;
+    if (!mounted || run != _periodRun) return;
+    setState(() {
+      _kp = k?['period'] as Map<String, dynamic>?;
+      _kpBefore = k?['previous'] as Map<String, dynamic>?;
+      _periodOv = ov == null || ov[0].selected == null ? null : ov[0];
+      _beforeOv = ov == null || ov[1].selected == null ? null : ov[1];
+    });
   }
 
   /// Short month names (Jan ... Dec) in the language chosen in the app.
@@ -170,8 +199,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
     if (!mounted) return;
     setState(() => _topLoading = true);
     try {
-      final DateTime now = DateTime.now();
-      final Map<String, dynamic> r = await (widget.moneyApi ?? MoneyApi()).monthlyReport('${now.year}-${month.toString().padLeft(2, '0')}');
+      final Map<String, dynamic> r = await (widget.moneyApi ?? MoneyApi()).monthlyReport('$_chartYear-${month.toString().padLeft(2, '0')}');
       final bool owner = r['owner_figures'] != false;
       final List<TopItem> items = <TopItem>[];
       if (r['top_products'] is List) {
@@ -203,7 +231,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
     if (!mounted) return;
     setState(() => _chartLoading = true);
     await Provider.of<InventoryProvider>(context, listen: false)
-        .fetchMonthlyChart(DateTime.now().year, month);
+        .fetchMonthlyChart(_chartYear, month);
     if (!mounted) return;
     setState(() => _chartLoading = false);
     _chartAnimationController
@@ -249,8 +277,10 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
     const String allOfficersValue = '__all_officers__';
     return PopupMenuButton<String>(
       tooltip: loc.translate('filter_by_officer'),
-      onSelected: (id) =>
-          inv.setSelectedOfficer(id == allOfficersValue ? null : id),
+      onSelected: (id) {
+        inv.setSelectedOfficer(id == allOfficersValue ? null : id);
+        _loadPeriod();
+      },
       itemBuilder: (context) => <PopupMenuEntry<String>>[
         PopupMenuItem<String>(
           value: allOfficersValue,
@@ -313,7 +343,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
     await inv.bootstrap();
     if (!mounted) return;
     unawaited(_loadPeriod());
-    await Provider.of<InventoryProvider>(context, listen: false).fetchMonthlyChart(DateTime.now().year, _selectedMonth);
+    await Provider.of<InventoryProvider>(context, listen: false).fetchMonthlyChart(_chartYear, _selectedMonth);
   }
 
   /// The dashboard (the shop's and the salon's) keeps its figures fresh by itself: after any change made in the app, when the app
@@ -574,7 +604,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
         Icons.account_balance_wallet_outlined,
         Colors.greenAccent.shade400,
         loc.translate('cash'),
-        'TSH ${_formatCurrency(_periodOv?.cashReceived ?? inv.cashToday)}',
+        'TSH ${_formatCurrency(_periodOv?.cashReceived ?? _k(_kp, 'cash') ?? inv.cashToday)}',
       ));
     }
     if (canViewCredit) {
@@ -582,7 +612,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
         Icons.people_outline_rounded,
         Colors.lightBlueAccent.shade200,
         loc.translate('credit'),
-        'TSH ${_formatCurrency(inv.creditOutstanding)}',
+        'TSH ${_formatCurrency(_k(_kp, 'credit') ?? inv.creditOutstanding)}',
       ));
     }
     if (canViewExpenses) {
@@ -590,7 +620,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
         Icons.receipt_outlined,
         Colors.orangeAccent.shade200,
         loc.translate('expenses'),
-        'TSH ${_formatCurrency(_periodOv?.selected?.expenses ?? inv.expensesToday)}',
+        'TSH ${_formatCurrency(_periodOv?.selected?.expenses ?? _k(_kp, 'expenses') ?? inv.expensesToday)}',
       ));
     }
     if (tiles.isEmpty) return const SizedBox.shrink();
@@ -703,57 +733,79 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
 
   String _filterLabel(LocalizationService loc) {
     switch (_filter) {
-      case _DateFilter.today:   return loc.translate('today');
-      case _DateFilter.week:    return loc.translate('this_week');
-      case _DateFilter.month:   return loc.translate('this_month');
-      case _DateFilter.year:    return loc.translate('this_year');
+      case _DateFilter.today:     return loc.translate('today');
+      case _DateFilter.yesterday: return loc.translate('yesterday');
+      case _DateFilter.week:      return loc.translate('this_week');
+      case _DateFilter.month:     return loc.translate('this_month');
+      case _DateFilter.year:      return loc.translate('this_year');
+      case _DateFilter.day:
+        final DateTime d = _filterRange().start;
+        return '${d.day} ${months[d.month - 1]} ${d.year}';
+      case _DateFilter.monthPick:
+        final DateTime m = _filterRange().start;
+        return '${months[m.month - 1]} ${m.year}';
+      case _DateFilter.yearPick:
+        return '${_filterRange().start.year}';
       case _DateFilter.custom:
         if (_customStart != null && _customEnd != null) {
           final s = _customStart!;
           final e = _customEnd!;
-          return '${s.day}/${s.month} – ${e.day}/${e.month}';
+          return '${s.day}/${s.month}/${s.year % 100} – ${e.day}/${e.month}/${e.year % 100}';
         }
-        return loc.translate('custom_range');
+        return loc.translate('period_from_to');
     }
   }
 
+  /// The chosen period as whole Tanzanian days: its first and its last day (both dates, both counted). Never past today.
   DateTimeRange _filterRange() {
-    final now = DateTime.now();
+    final DateTime today = _eatToday();
+    DateTime upToToday(final DateTime d) => d.isAfter(today) ? today : d;
+    final DateTime? s = _customStart;
     switch (_filter) {
       case _DateFilter.today:
-        final start = DateTime(now.year, now.month, now.day);
-        return DateTimeRange(start: start, end: now);
+        return DateTimeRange(start: today, end: today);
+      case _DateFilter.yesterday:
+        final DateTime y = DateTime(today.year, today.month, today.day - 1);
+        return DateTimeRange(start: y, end: y);
       case _DateFilter.week:
-        final start = now.subtract(Duration(days: now.weekday - 1));
-        return DateTimeRange(
-            start: DateTime(start.year, start.month, start.day), end: now);
+        return DateTimeRange(start: DateTime(today.year, today.month, today.day - (today.weekday - 1)), end: today);
       case _DateFilter.month:
-        return DateTimeRange(
-            start: DateTime(now.year, now.month, 1), end: now);
+        return DateTimeRange(start: DateTime(today.year, today.month, 1), end: today);
       case _DateFilter.year:
-        return DateTimeRange(start: DateTime(now.year, 1, 1), end: now);
+        return DateTimeRange(start: DateTime(today.year, 1, 1), end: today);
+      case _DateFilter.day:
+        final DateTime d = s == null ? today : upToToday(DateTime(s.year, s.month, s.day));
+        return DateTimeRange(start: d, end: d);
+      case _DateFilter.monthPick:
+        final DateTime first = s == null ? DateTime(today.year, today.month, 1) : DateTime(s.year, s.month, 1);
+        return DateTimeRange(start: first, end: upToToday(DateTime(first.year, first.month + 1, 0)));
+      case _DateFilter.yearPick:
+        final int year = s?.year ?? today.year;
+        return DateTimeRange(start: DateTime(year, 1, 1), end: upToToday(DateTime(year, 12, 31)));
       case _DateFilter.custom:
-        return DateTimeRange(
-            start: _customStart ?? DateTime(now.year, now.month, 1),
-            end: _customEnd ?? now);
+        final DateTime start = s == null ? DateTime(today.year, today.month, 1) : DateTime(s.year, s.month, s.day);
+        final DateTime? e = _customEnd;
+        return DateTimeRange(start: start, end: e == null ? today : upToToday(DateTime(e.year, e.month, e.day)));
     }
   }
 
+  /// The sales the phone holds that fall on the period's days (only used when the server cannot give the period's figures).
   List<InvSale> _filteredSales(InventoryProvider inv) {
     final range = _filterRange();
+    final DateTime after = DateTime(range.end.year, range.end.month, range.end.day + 1);
     return inv.sales.where((s) =>
         !s.createdAt.isBefore(range.start) &&
-        !s.createdAt.isAfter(range.end)).toList();
+        s.createdAt.isBefore(after)).toList();
   }
 
   double _filteredTotal(InventoryProvider inv) =>
-      _periodOv?.selected?.revenue ?? _filteredSales(inv).fold(0, (sum, s) => sum + s.total);
+      _periodOv?.selected?.revenue ?? _k(_kp, 'sales') ?? _filteredSales(inv).fold(0, (sum, s) => sum + s.total);
 
   double _filteredProfit(InventoryProvider inv) =>
-      _periodOv?.selected?.netProfit ?? _filteredSales(inv).fold(0,
+      _periodOv?.selected?.netProfit ?? _k(_kp, 'net_profit') ?? _filteredSales(inv).fold(0,
           (sum, s) => sum + s.items.fold(0.0, (a, i) => a + i.profit));
 
-  int _filteredSalesCount(InventoryProvider inv) => _periodOv?.selected?.sales ?? _filteredSales(inv).length;
+  int _filteredSalesCount(InventoryProvider inv) => _periodOv?.selected?.sales ?? _k(_kp, 'count')?.toInt() ?? _filteredSales(inv).length;
 
   Future<void> _showFilterSheet() async {
     // A business with branches (a salon, a shop or a depot) can also look at one branch (everything on this page then follows it).
@@ -795,8 +847,21 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
             _customEnd = end;
             _periodOv = null;
             _beforeOv = null;
+            _kp = null;
+            _kpBefore = null;
           });
           _loadPeriod();
+          // The graph shows the month the period ends in (a month of last year: that month).
+          final DateTime last = _filterRange().end;
+          if (last.year != _chartYear || last.month != _selectedMonth) {
+            setState(() {
+              _chartYear = last.year;
+              _selectedMonth = last.month;
+              _topItems = const <TopItem>[];
+            });
+            _loadChartForMonth(last.month);
+            _loadTopItems(last.month);
+          }
         },
       ),
     );
@@ -816,7 +881,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
                 final todayStart = DateTime(now.year, now.month, now.day);
                 final yest = todayStart.subtract(const Duration(days: 1));
                 final todayTotal = _filteredTotal(inv);
-                final double yesterdayTotal = _beforeOv?.selected?.revenue ??
+                final double yesterdayTotal = _beforeOv?.selected?.revenue ?? _k(_kpBefore, 'sales') ??
                     inv.sales
                         .where((s) =>
                             !s.createdAt.isBefore(yest) &&
@@ -1570,8 +1635,8 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
   /// The chosen period's profit (the filter is not "this month"), against the same length of time just before it.
   Widget _periodProfitCard(final LocalizationService loc) {
     final bool sw = loc.isSwahili;
-    final double now = _periodOv!.selected!.netProfit;
-    final double before = _beforeOv?.selected?.netProfit ?? 0;
+    final double now = _periodOv?.selected?.netProfit ?? _k(_kp, 'net_profit') ?? 0;
+    final double before = _beforeOv?.selected?.netProfit ?? _k(_kpBefore, 'net_profit') ?? 0;
     final String dir = now == before ? 'same' : (now > before ? 'up' : 'down');
     final Color color = dir == 'up' ? ThemeConstants.successGreen : (dir == 'down' ? ThemeConstants.errorRed : Colors.blueGrey);
     final double pct = before == 0 ? 0 : ((now - before) / before.abs() * 100);
@@ -1582,7 +1647,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-          Text('${sw ? 'Faida' : 'Profit'} · ${_filterLabel(loc)}', style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          Text(loc.translateWith('period_profit_of', <Object?>[_filterLabel(loc)]), style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Row(children: <Widget>[
             Expanded(child: Text('TSH ${_formatCurrency(now)}', key: const Key('period_profit_value'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: now < 0 ? ThemeConstants.errorText : Colors.white))),
@@ -1592,7 +1657,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
               child: Text('${dir == 'up' ? '▲' : dir == 'down' ? '▼' : ''} $change', style: TextStyle(color: color, fontWeight: FontWeight.w800)),
             ),
           ]),
-          Text('${sw ? 'Kipindi kilichopita' : 'The period before'}: TSH ${_formatCurrency(before)}', key: const Key('period_profit_before'), style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          Text(loc.translateWith('period_before_was', <Object?>['TSH ${_formatCurrency(before)}']), key: const Key('period_profit_before'), style: const TextStyle(color: Colors.white60, fontSize: 12)),
         ]),
       ),
     );
@@ -1650,9 +1715,9 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
                 if (inv.salonMode && canSeeSalonProfitHere(context))
                   Padding(
                     padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 0),
-                    child: _filter != _DateFilter.month && _periodOv?.selected != null && !_periodOv!.profitHidden
+                    child: _monthOfPeriod == null && _periodOv?.selected != null && !_periodOv!.profitHidden
                         ? _periodProfitCard(loc)
-                        : MonthSummaryCard(key: ValueKey<int?>(ApiService.activeBranch)),
+                        : MonthSummaryCard(key: ValueKey<String>('${ApiService.activeBranch}-$_monthOfPeriod'), month: _monthOfPeriod),
                   ),
                 if (inv.salonMode && canSeeSalonMoneyHere(context)) ...<Widget>[
                   SalonOverviewCard(
@@ -1663,7 +1728,14 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
                   ),
                   _sectionDivider(),
                 ],
-                if (canViewReports && !inv.salonMode) ...<Widget>[const MonthSummaryCard(), SizedBox(height: 12.h)],
+                // A shop's card follows the period too: a month shows that month's report, a day or a year its own profit.
+                if (canViewReports && !inv.salonMode) ...<Widget>[
+                  if (_monthOfPeriod == null && _kp != null)
+                    Padding(padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 0), child: _periodProfitCard(loc))
+                  else
+                    MonthSummaryCard(key: ValueKey<String>('shop-$_monthOfPeriod'), month: _monthOfPeriod),
+                  SizedBox(height: 12.h),
+                ],
                 if (canViewReports && !inv.salonMode) _buildInventoryValuationContent(loc, inv),
                 if (canViewReports && !inv.salonMode) _sectionDivider(),
                 // A salon opens on its graphs (sales by day, what earned most) and keeps the list of its services below them;
@@ -2099,7 +2171,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
   // ---- data helpers -------------------------------------------------------
 
   List<InvSale> _salesForSelectedMonth(InventoryProvider inv) {
-    final int year = DateTime.now().year;
+    final int year = _chartYear;
     return inv.sales
         .where((InvSale s) =>
             s.createdAt.year == year && s.createdAt.month == _selectedMonth)
@@ -2110,11 +2182,11 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
       .fold<double>(0, (double sum, InvSale s) => sum + s.total);
 
   int get _daysInSelectedMonth =>
-      DateTime(DateTime.now().year, _selectedMonth + 1, 0).day;
+      DateTime(_chartYear, _selectedMonth + 1, 0).day;
 
   List<double> _monthDailyTotals(InventoryProvider inv) {
     // Prefer backend-aggregated monthly chart data (complete, no pagination gaps)
-    final cached = inv.cachedMonthlyChart(DateTime.now().year, _selectedMonth);
+    final cached = inv.cachedMonthlyChart(_chartYear, _selectedMonth);
     if (cached != null && cached.isNotEmpty) return cached;
     // Fallback: derive from whatever sales are in memory (may be incomplete)
     final List<double> totals = List<double>.filled(_daysInSelectedMonth, 0);
@@ -2219,14 +2291,6 @@ class _FilterSheetState extends State<_FilterSheet> {
   DateTime? _start;
   DateTime? _end;
 
-  static const _optionFilters = <({_DateFilter filter, String key, IconData icon})>[
-    (filter: _DateFilter.today,  key: 'today',        icon: Icons.today_rounded),
-    (filter: _DateFilter.week,   key: 'this_week',    icon: Icons.view_week_rounded),
-    (filter: _DateFilter.month,  key: 'this_month',   icon: Icons.calendar_month_rounded),
-    (filter: _DateFilter.year,   key: 'this_year',    icon: Icons.calendar_today_rounded),
-    (filter: _DateFilter.custom, key: 'custom_range', icon: Icons.date_range_rounded),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -2237,6 +2301,21 @@ class _FilterSheetState extends State<_FilterSheet> {
   }
 
   int? _branch;
+
+  static const Color _sheetColor = Color(0xFF1A2E45);
+
+  /// The dark theme the pickers open in (the sheet's colours).
+  Widget _dark(final BuildContext ctx, final Widget? child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: ThemeConstants.primaryBlue,
+            onPrimary: Colors.white,
+            surface: Color(0xFF1E3A5F),
+            onSurface: Colors.white,
+          ),
+        ),
+        child: child!,
+      );
 
   Widget _branchTile(final String label, final int? id, final String keyName) {
     final bool active = _branch == id;
@@ -2263,155 +2342,349 @@ class _FilterSheetState extends State<_FilterSheet> {
     );
   }
 
-  Future<void> _pickCustomRange() async {
-    final now = DateTime.now();
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(now.year - 2),
-      lastDate: now,
-      initialDateRange: (_start != null && _end != null)
-          ? DateTimeRange(start: _start!, end: _end!)
-          : DateTimeRange(
-              start: now.subtract(const Duration(days: 6)), end: now),
-      builder: (ctx, child) => Theme(
-        data: Theme.of(ctx).copyWith(
-          colorScheme: const ColorScheme.dark(
-            primary: ThemeConstants.primaryBlue,
-            onPrimary: Colors.white,
-            surface: Color(0xFF1E3A5F),
-            onSurface: Colors.white,
-          ),
+  /// One choice of the sheet: a tile with an icon and its name (and what was picked, under it), lit when it is the chosen one.
+  Widget _choice(final _DateFilter filter, final String keyName, final IconData icon, final String label, {final String? picked, final Future<void> Function()? pick}) {
+    final bool active = _selected == filter;
+
+    return GestureDetector(
+      key: Key(keyName),
+      onTap: () async {
+        if (pick != null) {
+          await pick();
+        } else {
+          setState(() => _selected = filter);
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: active ? ThemeConstants.primaryBlue.withOpacity(0.35) : Colors.white.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: active ? ThemeConstants.primaryBlue : Colors.white12, width: active ? 1.5 : 1),
         ),
-        child: child!,
+        child: Row(children: <Widget>[
+          Icon(icon, color: active ? Colors.white : Colors.white54, size: 19),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: <Widget>[
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? Colors.white : Colors.white70, fontSize: 13.5, fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+              if (active && picked != null)
+                Text(picked, key: Key('${keyName}_value'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          if (active) const Icon(Icons.check_circle_rounded, color: Colors.white, size: 16),
+        ]),
       ),
     );
-    if (picked != null) {
-      setState(() { _start = picked.start; _end = picked.end; });
+  }
+
+  Widget _row(final List<Widget> tiles) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(children: <Widget>[
+          for (int i = 0; i < tiles.length; i++) ...<Widget>[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: tiles[i]),
+          ],
+        ]),
+      );
+
+  /// Any single day: a calendar (up to today).
+  Future<void> _pickDay() async {
+    final DateTime today = _eatToday();
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      firstDate: DateTime(today.year - 10),
+      lastDate: today,
+      initialDate: _selected == _DateFilter.day && _start != null && !_start!.isAfter(today) ? _start! : DateTime(today.year, today.month, today.day - 1),
+      builder: _dark,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selected = _DateFilter.day;
+        _start = _end = DateTime(picked.year, picked.month, picked.day);
+      });
+    }
+  }
+
+  /// Any month: a year with arrows and its twelve months (months still to come cannot be chosen).
+  Future<void> _pickMonth() async {
+    final DateTime today = _eatToday();
+    final DateTime? picked = await showDialog<DateTime>(
+      context: context,
+      builder: (_) => _MonthPickerDialog(initial: _selected == _DateFilter.monthPick && _start != null ? _start! : today, today: today),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selected = _DateFilter.monthPick;
+        _start = _end = picked;
+      });
+    }
+  }
+
+  /// Any year: this year and the years before it.
+  Future<void> _pickYear() async {
+    final DateTime today = _eatToday();
+    final int? picked = await showDialog<int>(
+      context: context,
+      builder: (_) => _YearPickerDialog(initial: _selected == _DateFilter.yearPick && _start != null ? _start!.year : today.year, today: today),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selected = _DateFilter.yearPick;
+        _start = _end = DateTime(picked, 1, 1);
+      });
+    }
+  }
+
+  /// A run of days, from one date to another.
+  Future<void> _pickCustomRange() async {
+    final DateTime today = _eatToday();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(today.year - 10),
+      lastDate: today,
+      initialDateRange: _selected == _DateFilter.custom && _start != null && _end != null && !_end!.isAfter(today)
+          ? DateTimeRange(start: _start!, end: _end!)
+          : DateTimeRange(start: DateTime(today.year, today.month, today.day - 6), end: today),
+      builder: _dark,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _selected = _DateFilter.custom;
+        _start = picked.start;
+        _end = picked.end;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final loc = context.watch<LocalizationService>();
+    final List<String> months = _InventoryDashboardScreenState.months;
+    final DateTime? s = _start;
+    final DateTime? e = _end;
     return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.92),
       decoration: const BoxDecoration(
-        color: Color(0xFF1A2E45),
+        color: _sheetColor,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          // Drag handle
-          Container(
-            width: 40, height: 4,
-            margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          Text(loc.translate('choose_period'),
-              style: const TextStyle(color: Colors.white, fontSize: 16,
-                  fontWeight: FontWeight.w700, letterSpacing: 0.5)),
-          const SizedBox(height: 16),
-          // Option tiles
-          ..._optionFilters.map((opt) {
-            final bool active = _selected == opt.filter;
-            final bool isCustom = opt.filter == _DateFilter.custom;
-            final String label = loc.translate(opt.key);
-            return GestureDetector(
-              onTap: () async {
-                setState(() => _selected = opt.filter);
-                if (isCustom) await _pickCustomRange();
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                decoration: BoxDecoration(
-                  color: active
-                      ? ThemeConstants.primaryBlue.withOpacity(0.35)
-                      : Colors.white.withOpacity(0.06),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: active ? ThemeConstants.primaryBlue : Colors.white12,
-                    width: active ? 1.5 : 1,
-                  ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(opt.icon,
-                        color: active ? Colors.white : Colors.white54, size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        isCustom && _start != null && _end != null
-                            ? '$label  ${_start!.day}/${_start!.month}/${_start!.year} – ${_end!.day}/${_end!.month}/${_end!.year}'
-                            : label,
-                        style: TextStyle(
-                          color: active ? Colors.white : Colors.white70,
-                          fontSize: 14,
-                          fontWeight: active ? FontWeight.w700 : FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                    if (active)
-                      const Icon(Icons.check_circle_rounded,
-                          color: Colors.white, size: 18),
-                  ],
-                ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // Drag handle
+            Container(
+              width: 40, height: 4,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: Colors.white24,
+                borderRadius: BorderRadius.circular(2),
               ),
-            );
-          }),
-          if (widget.branches.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
-            Text(LocalizationService.instance.isSwahili ? 'Tawi' : 'Branch', style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            _branchTile(LocalizationService.instance.isSwahili ? 'Matawi yote' : 'All branches', null, 'filter_branch_all'),
-            for (final Map<String, dynamic> br in widget.branches) _branchTile('${br['name']}', (br['id'] as num).toInt(), 'filter_branch_${br['id']}'),
-          ] else if (widget.branchesListed) ...<Widget>[
-            // A business that has not made any branch yet still sees where the choice will be, and how to make one.
-            const SizedBox(height: 8),
-            Text(LocalizationService.instance.isSwahili ? 'Tawi' : 'Branch', style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text(
-              LocalizationService.instance.isSwahili
-                  ? 'Hakuna tawi bado. Ongeza matawi kupitia Menyu > Matawi, kisha uchague hapa kuona ripoti ya tawi moja.'
-                  : 'No branches yet. Add branches from Menu > Branches, then pick one here to see the figures of one branch only.',
-              key: const Key('filter_no_branches'),
-              style: const TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+            Text(loc.translate('choose_period'),
+                style: const TextStyle(color: Colors.white, fontSize: 16,
+                    fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+            const SizedBox(height: 16),
+            // The quick choices, two by two
+            _row(<Widget>[
+              _choice(_DateFilter.today, 'period_today', Icons.today_rounded, loc.translate('today')),
+              _choice(_DateFilter.yesterday, 'period_yesterday', Icons.history_rounded, loc.translate('yesterday')),
+            ]),
+            _row(<Widget>[
+              _choice(_DateFilter.week, 'period_week', Icons.view_week_rounded, loc.translate('this_week')),
+              _choice(_DateFilter.month, 'period_month', Icons.calendar_month_rounded, loc.translate('this_month')),
+            ]),
+            _row(<Widget>[
+              _choice(_DateFilter.year, 'period_year', Icons.calendar_today_rounded, loc.translate('this_year')),
+              _choice(_DateFilter.custom, 'period_range', Icons.date_range_rounded, loc.translate('period_from_to'),
+                  picked: s != null && e != null ? '${s.day}/${s.month}/${s.year} – ${e.day}/${e.month}/${e.year}' : null, pick: _pickCustomRange),
+            ]),
+            // Any single day, month or year
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(loc.translate('period_pick_any'), style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+            ),
+            _row(<Widget>[
+              _choice(_DateFilter.day, 'period_pick_day', Icons.event_rounded, loc.translate('period_a_day'),
+                  picked: s == null ? null : '${s.day} ${months[s.month - 1]} ${s.year}', pick: _pickDay),
+              _choice(_DateFilter.monthPick, 'period_pick_month', Icons.calendar_view_month_rounded, loc.translate('period_a_month'),
+                  picked: s == null ? null : '${months[s.month - 1]} ${s.year}', pick: _pickMonth),
+              _choice(_DateFilter.yearPick, 'period_pick_year', Icons.date_range_outlined, loc.translate('period_a_year'),
+                  picked: s == null ? null : '${s.year}', pick: _pickYear),
+            ]),
+            if (widget.branches.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(LocalizationService.instance.isSwahili ? 'Tawi' : 'Branch', style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              _branchTile(LocalizationService.instance.isSwahili ? 'Matawi yote' : 'All branches', null, 'filter_branch_all'),
+              for (final Map<String, dynamic> br in widget.branches) _branchTile('${br['name']}', (br['id'] as num).toInt(), 'filter_branch_${br['id']}'),
+            ] else if (widget.branchesListed) ...<Widget>[
+              // A business that has not made any branch yet still sees where the choice will be, and how to make one.
+              const SizedBox(height: 8),
+              Text(LocalizationService.instance.isSwahili ? 'Tawi' : 'Branch', style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              Text(
+                LocalizationService.instance.isSwahili
+                    ? 'Hakuna tawi bado. Ongeza matawi kupitia Menyu > Matawi, kisha uchague hapa kuona ripoti ya tawi moja.'
+                    : 'No branches yet. Add branches from Menu > Branches, then pick one here to see the figures of one branch only.',
+                key: const Key('filter_no_branches'),
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ],
+            const SizedBox(height: 12),
+            // Apply button
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: ThemeConstants.primaryBlue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: () {
+                  if (widget.onBranch != null) {
+                    String? name;
+                    for (final Map<String, dynamic> br in widget.branches) {
+                      if ((br['id'] as num).toInt() == _branch) name = '${br['name']}';
+                    }
+                    widget.onBranch!(_branch, name);
+                  }
+                  widget.onSelect(_selected, _start, _end);
+                  Navigator.of(context).pop();
+                },
+                child: Text(loc.translate('apply'), style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
             ),
           ],
-          const SizedBox(height: 8),
-          // Apply button
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: ThemeConstants.primaryBlue,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The frame of the month and year pickers: the sheet's dark colours, a title, the choices and a Cancel.
+class _PickerFrame extends StatelessWidget {
+  const _PickerFrame({required this.title, required this.child, this.header});
+
+  final String title;
+  final Widget? header;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: const Color(0xFF1A2E45),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+            Text(title, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+            if (header != null) ...<Widget>[const SizedBox(height: 8), header!],
+            const SizedBox(height: 12),
+            child,
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(LocalizationService.instance.translate('cancel'), style: const TextStyle(color: Colors.white70)),
               ),
-              onPressed: () {
-                if (widget.onBranch != null) {
-                  String? name;
-                  for (final Map<String, dynamic> br in widget.branches) {
-                    if ((br['id'] as num).toInt() == _branch) name = '${br['name']}';
-                  }
-                  widget.onBranch!(_branch, name);
-                }
-                widget.onSelect(_selected, _start, _end);
-                Navigator.of(context).pop();
-              },
-              child: Text(loc.translate('apply'), style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w700)),
             ),
-          ),
+          ]),
+        ),
+      );
+}
+
+/// A cell of the month and year pickers (lit when it is the one chosen, dim when it cannot be chosen).
+Widget _pickerCell(final String keyName, final String label, {required final bool active, required final bool enabled, required final VoidCallback onTap}) => GestureDetector(
+      key: Key(keyName),
+      onTap: enabled ? onTap : null,
+      child: Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: active ? ThemeConstants.primaryBlue.withOpacity(0.55) : Colors.white.withOpacity(enabled ? 0.06 : 0.02),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: active ? ThemeConstants.primaryBlue : Colors.white12, width: active ? 1.5 : 1),
+        ),
+        child: Text(label, style: TextStyle(color: enabled ? Colors.white : Colors.white24, fontSize: 14, fontWeight: active ? FontWeight.w800 : FontWeight.w500)),
+      ),
+    );
+
+class _MonthPickerDialog extends StatefulWidget {
+  const _MonthPickerDialog({required this.initial, required this.today});
+
+  final DateTime initial;
+  final DateTime today;
+
+  @override
+  State<_MonthPickerDialog> createState() => _MonthPickerDialogState();
+}
+
+class _MonthPickerDialogState extends State<_MonthPickerDialog> {
+  late int _year = widget.initial.year;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> months = _InventoryDashboardScreenState.months;
+    final DateTime today = widget.today;
+    final bool canNext = _year < today.year;
+
+    return _PickerFrame(
+      title: LocalizationService.instance.translate('period_choose_month'),
+      header: Row(mainAxisAlignment: MainAxisAlignment.center, children: <Widget>[
+        IconButton(key: const Key('month_picker_prev'), icon: const Icon(Icons.chevron_left_rounded, color: Colors.white), onPressed: () => setState(() => _year--)),
+        Text('$_year', key: const Key('month_picker_year'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+        IconButton(key: const Key('month_picker_next'), icon: Icon(Icons.chevron_right_rounded, color: canNext ? Colors.white : Colors.white24), onPressed: canNext ? () => setState(() => _year++) : null),
+      ]),
+      child: GridView.count(
+        shrinkWrap: true,
+        crossAxisCount: 3,
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 2.1,
+        physics: const NeverScrollableScrollPhysics(),
+        children: <Widget>[
+          for (int m = 1; m <= 12; m++)
+            _pickerCell(
+              'month_picker_$m',
+              months[m - 1],
+              active: _year == widget.initial.year && m == widget.initial.month,
+              enabled: _year < today.year || m <= today.month,
+              onTap: () => Navigator.of(context).pop(DateTime(_year, m, 1)),
+            ),
         ],
       ),
     );
   }
+}
+
+class _YearPickerDialog extends StatelessWidget {
+  const _YearPickerDialog({required this.initial, required this.today});
+
+  final int initial;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) => _PickerFrame(
+        title: LocalizationService.instance.translate('period_choose_year'),
+        child: GridView.count(
+          shrinkWrap: true,
+          crossAxisCount: 3,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 2.1,
+          physics: const NeverScrollableScrollPhysics(),
+          children: <Widget>[
+            for (int y = today.year; y > today.year - 9; y--)
+              _pickerCell('year_picker_$y', '$y', active: y == initial, enabled: true, onTap: () => Navigator.of(context).pop(y)),
+          ],
+        ),
+      );
 }

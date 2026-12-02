@@ -1321,6 +1321,16 @@ class AppLocalizations {
       'this_month': 'This Month',
       'this_year': 'This Year',
       'custom_range': 'Custom',
+      // The dashboard's period sheet: any single day, month or year
+      'period_pick_any': 'Or pick any day, month or year',
+      'period_a_day': 'A day',
+      'period_a_month': 'A month',
+      'period_a_year': 'A year',
+      'period_from_to': 'From – to',
+      'period_choose_month': 'Choose a month',
+      'period_choose_year': 'Choose a year',
+      'period_profit_of': 'Profit · {0}',
+      'period_before_was': 'The period before: {0}',
       // Transport analytics dashboard
       'weekly': 'Weekly',
       'monthly': 'Monthly',
@@ -4203,6 +4213,16 @@ class AppLocalizations {
       'this_month': 'Mwezi huu',
       'this_year': 'Mwaka huu',
       'custom_range': 'Chaguo',
+      // The dashboard's period sheet: any single day, month or year
+      'period_pick_any': 'Au chagua siku, mwezi au mwaka wowote',
+      'period_a_day': 'Siku',
+      'period_a_month': 'Mwezi',
+      'period_a_year': 'Mwaka',
+      'period_from_to': 'Kuanzia – hadi',
+      'period_choose_month': 'Chagua mwezi',
+      'period_choose_year': 'Chagua mwaka',
+      'period_profit_of': 'Faida · {0}',
+      'period_before_was': 'Kipindi kilichopita: {0}',
       // Dashibodi ya takwimu za usafiri
       'weekly': 'Wiki',
       'monthly': 'Mwezi',
