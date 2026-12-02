@@ -21,10 +21,17 @@ import 'stylists_screen.dart';
 /// came in and what clients still owe. It sits inside the dashboard's own card and says nothing when it cannot load:
 /// the dashboard below it still works.
 class SalonOverviewCard extends StatefulWidget {
-  const SalonOverviewCard({super.key, this.api});
+  const SalonOverviewCard({super.key, this.api, this.from, this.to, this.periodLabel});
 
   /// The server calls (a fake in tests).
   final SalonApi? api;
+
+  /// The period the dashboard's filter chose (`2026-12-01`): the clients, best stylists and services and the money received follow it.
+  final String? from;
+  final String? to;
+
+  /// Its name for the headings ("Yesterday", "1/12 – 1/12"); null = this month.
+  final String? periodLabel;
 
   @override
   State<SalonOverviewCard> createState() => _SalonOverviewCardState();
@@ -42,9 +49,15 @@ class _SalonOverviewCardState extends State<SalonOverviewCard> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  @override
+  void didUpdateWidget(covariant final SalonOverviewCard old) {
+    super.didUpdateWidget(old);
+    if (old.from != widget.from || old.to != widget.to) _load();
+  }
+
   Future<void> _load() async {
     try {
-      final SalonOverview d = await _api.overview();
+      final SalonOverview d = await _api.overview(from: widget.from, to: widget.to);
       if (mounted) {
         setState(() {
           _data = d;
@@ -116,7 +129,7 @@ class _SalonOverviewCardState extends State<SalonOverviewCard> {
             SizedBox(height: 8.h),
           ],
           Row(children: <Widget>[
-            Expanded(child: _fact(Icons.people_alt_outlined, '${d.month.clients}', sw ? 'Wateja wa mwezi' : 'Clients this month', 'ov_clients')),
+            Expanded(child: _fact(Icons.people_alt_outlined, '${d.selected?.clients ?? d.month.clients}', d.selected != null && widget.periodLabel != null ? '${sw ? 'Wateja' : 'Clients'} · ${widget.periodLabel}' : (sw ? 'Wateja wa mwezi' : 'Clients this month'), 'ov_clients')),
             SizedBox(width: 8.w),
             Expanded(
               child: d.outstanding > 0
@@ -125,7 +138,7 @@ class _SalonOverviewCardState extends State<SalonOverviewCard> {
             ),
           ]),
           if (d.topStaff.isNotEmpty) ...<Widget>[
-            _heading(Icons.emoji_events_outlined, sw ? 'Wahudumu 3 bora mwezi huu' : 'Top 3 stylists this month'),
+            _heading(Icons.emoji_events_outlined, d.selected != null && widget.periodLabel != null ? '${sw ? 'Wahudumu 3 bora' : 'Top 3 stylists'} · ${widget.periodLabel}' : (sw ? 'Wahudumu 3 bora mwezi huu' : 'Top 3 stylists this month')),
             // The best three; the rest, with every service and client behind each total, is one tap away.
             for (int i = 0; i < _top && i < d.topStaff.length; i++)
               _ranked('ov_staff_$i', i + 1, d.topStaff[i].name.trim().isEmpty ? (sw ? 'Hakutajwa' : 'No stylist named') : d.topStaff[i].name, d.topStaff[i].revenue, d.topStaff.first.revenue,
@@ -134,14 +147,14 @@ class _SalonOverviewCardState extends State<SalonOverviewCard> {
               _more('ov_staff_more', sw ? 'Zaidi' : 'More', () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => ThemeConstants.buildScaffold(flat: true, title: sw ? 'Wahudumu' : 'Stylists', body: StylistsScreen(api: _api))))),
           ],
           if (d.topServices.isNotEmpty) ...<Widget>[
-            _heading(Icons.content_cut_rounded, sw ? 'Huduma 3 zinazouza zaidi' : 'Best 3 selling services'),
+            _heading(Icons.content_cut_rounded, d.selected != null && widget.periodLabel != null ? '${sw ? 'Huduma 3 zinazouza zaidi' : 'Best 3 selling services'} · ${widget.periodLabel}' : (sw ? 'Huduma 3 zinazouza zaidi' : 'Best 3 selling services')),
             for (int i = 0; i < _top && i < d.topServices.length; i++)
               _ranked('ov_service_$i', i + 1, d.topServices[i].name, d.topServices[i].revenue, d.topServices.first.revenue, times: d.topServices[i].times),
             if (d.topServices.length > _top)
               _more('ov_service_more', sw ? 'Zaidi' : 'More', () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => ServicesReportScreen(api: _api)))),
           ],
           if (d.collections.isNotEmpty && canSeeMoneyReceivedHere(context)) ...<Widget>[
-            _heading(Icons.account_balance_wallet_outlined, sw ? 'Pesa zilizopokelewa mwezi huu' : 'Money received this month'),
+            _heading(Icons.account_balance_wallet_outlined, d.selected != null && widget.periodLabel != null ? '${sw ? 'Pesa zilizopokelewa' : 'Money received'} · ${widget.periodLabel}' : (sw ? 'Pesa zilizopokelewa mwezi huu' : 'Money received this month')),
             // Two to a row, so a name and an amount are read in full; each opens the details of that way of paying.
             LayoutBuilder(builder: (BuildContext context, BoxConstraints box) {
               final double w = (box.maxWidth - 8.w) / 2;

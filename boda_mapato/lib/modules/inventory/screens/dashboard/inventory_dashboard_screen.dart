@@ -80,6 +80,48 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
   DateTime? _customStart;
   DateTime? _customEnd;
 
+  // ── A salon's figures for the chosen period, from the server (all its sales, not only those the phone holds) ──
+  SalonOverview? _periodOv;
+  SalonOverview? _beforeOv;
+  int _periodRun = 0;
+
+  static String _iso(final DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// The chosen period as two days, `2026-12-01`.
+  (String, String) get _periodDays {
+    final DateTimeRange r = _filterRange();
+    return (_iso(r.start), _iso(r.end));
+  }
+
+  /// The same number of days just before the chosen period (yesterday for today ...), for the comparisons.
+  (String, String) get _beforeDays {
+    final DateTimeRange r = _filterRange();
+    final DateTime start = DateTime(r.start.year, r.start.month, r.start.day);
+    final DateTime end = DateTime(r.end.year, r.end.month, r.end.day);
+    final int days = end.difference(start).inDays + 1;
+    final DateTime bEnd = start.subtract(const Duration(days: 1));
+    return (_iso(bEnd.subtract(Duration(days: days - 1))), _iso(bEnd));
+  }
+
+  /// Read the salon's figures for the chosen period and the one before it (a shop keeps counting its own list of sales).
+  Future<void> _loadPeriod() async {
+    if (!mounted || !context.read<InventoryProvider>().salonMode) return;
+    final int run = ++_periodRun;
+    final SalonApi api = widget.salonApi ?? SalonApi();
+    final (String f, String t) = _periodDays;
+    final (String bf, String bt) = _beforeDays;
+    try {
+      final List<SalonOverview> got = await Future.wait(<Future<SalonOverview>>[api.overview(from: f, to: t), api.overview(from: bf, to: bt)]);
+      if (!mounted || run != _periodRun) return;
+      setState(() {
+        _periodOv = got[0].selected == null ? null : got[0];
+        _beforeOv = got[1].selected == null ? null : got[1];
+      });
+    } on Exception {
+      if (mounted && run == _periodRun) setState(() => _periodOv = _beforeOv = null);
+    }
+  }
+
   /// Short month names (Jan ... Dec) in the language chosen in the app.
   static List<String> get months => List<String>.generate(
       12, (int i) => LocalizationService.instance.translate('month_short_${i + 1}'));
@@ -102,6 +144,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
         _chartAnimationController.forward();
         _loadChartForMonth(_selectedMonth);
         _loadTopItems(_selectedMonth);
+        _loadPeriod();
       }
     });
     // InventoryProvider.bootstrap() (which fetches this) runs once at
@@ -259,6 +302,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
     if (!mounted) {
       return;
     }
+    unawaited(_loadPeriod());
     _chartAnimationController.reset();
     unawaited(_chartAnimationController.forward());
   }
@@ -268,6 +312,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
     final InventoryProvider inv = Provider.of<InventoryProvider>(context, listen: false);
     await inv.bootstrap();
     if (!mounted) return;
+    unawaited(_loadPeriod());
     await Provider.of<InventoryProvider>(context, listen: false).fetchMonthlyChart(DateTime.now().year, _selectedMonth);
   }
 
@@ -529,7 +574,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
         Icons.account_balance_wallet_outlined,
         Colors.greenAccent.shade400,
         loc.translate('cash'),
-        'TSH ${_formatCurrency(inv.cashToday)}',
+        'TSH ${_formatCurrency(_periodOv?.cashReceived ?? inv.cashToday)}',
       ));
     }
     if (canViewCredit) {
@@ -545,7 +590,7 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
         Icons.receipt_outlined,
         Colors.orangeAccent.shade200,
         loc.translate('expenses'),
-        'TSH ${_formatCurrency(inv.expensesToday)}',
+        'TSH ${_formatCurrency(_periodOv?.selected?.expenses ?? inv.expensesToday)}',
       ));
     }
     if (tiles.isEmpty) return const SizedBox.shrink();
@@ -702,13 +747,13 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
   }
 
   double _filteredTotal(InventoryProvider inv) =>
-      _filteredSales(inv).fold(0, (sum, s) => sum + s.total);
+      _periodOv?.selected?.revenue ?? _filteredSales(inv).fold(0, (sum, s) => sum + s.total);
 
   double _filteredProfit(InventoryProvider inv) =>
-      _filteredSales(inv).fold(0,
+      _periodOv?.selected?.netProfit ?? _filteredSales(inv).fold(0,
           (sum, s) => sum + s.items.fold(0.0, (a, i) => a + i.profit));
 
-  int _filteredSalesCount(InventoryProvider inv) => _filteredSales(inv).length;
+  int _filteredSalesCount(InventoryProvider inv) => _periodOv?.selected?.sales ?? _filteredSales(inv).length;
 
   Future<void> _showFilterSheet() async {
     // A business with branches (a salon, a shop or a depot) can also look at one branch (everything on this page then follows it).
@@ -748,7 +793,10 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
             _filter = f;
             _customStart = start;
             _customEnd = end;
+            _periodOv = null;
+            _beforeOv = null;
           });
+          _loadPeriod();
         },
       ),
     );
@@ -768,11 +816,12 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
                 final todayStart = DateTime(now.year, now.month, now.day);
                 final yest = todayStart.subtract(const Duration(days: 1));
                 final todayTotal = _filteredTotal(inv);
-                final yesterdayTotal = inv.sales
-                    .where((s) =>
-                        !s.createdAt.isBefore(yest) &&
-                        s.createdAt.isBefore(todayStart))
-                    .fold(0.0, (sum, s) => sum + s.total);
+                final double yesterdayTotal = _beforeOv?.selected?.revenue ??
+                    inv.sales
+                        .where((s) =>
+                            !s.createdAt.isBefore(yest) &&
+                            s.createdAt.isBefore(todayStart))
+                        .fold<double>(0.0, (double sum, s) => sum + s.total);
                 final pct = yesterdayTotal == 0
                     ? (todayTotal > 0 ? 1.0 : 0.0)
                     : (todayTotal / yesterdayTotal).clamp(0.0, 1.0);
@@ -1518,6 +1567,37 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
         ),
       );
 
+  /// The chosen period's profit (the filter is not "this month"), against the same length of time just before it.
+  Widget _periodProfitCard(final LocalizationService loc) {
+    final bool sw = loc.isSwahili;
+    final double now = _periodOv!.selected!.netProfit;
+    final double before = _beforeOv?.selected?.netProfit ?? 0;
+    final String dir = now == before ? 'same' : (now > before ? 'up' : 'down');
+    final Color color = dir == 'up' ? ThemeConstants.successGreen : (dir == 'down' ? ThemeConstants.errorRed : Colors.blueGrey);
+    final double pct = before == 0 ? 0 : ((now - before) / before.abs() * 100);
+    final String change = dir == 'same' ? (sw ? 'sawa' : 'same') : (before == 0 ? (sw ? 'mpya' : 'new') : '${pct.abs().toStringAsFixed(pct.abs() >= 10 ? 0 : 1)}%');
+
+    return Card(
+      key: const Key('period_profit'),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Text('${sw ? 'Faida' : 'Profit'} · ${_filterLabel(loc)}', style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Row(children: <Widget>[
+            Expanded(child: Text('TSH ${_formatCurrency(now)}', key: const Key('period_profit_value'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: now < 0 ? ThemeConstants.errorText : Colors.white))),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(color: color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(14)),
+              child: Text('${dir == 'up' ? '▲' : dir == 'down' ? '▼' : ''} $change', style: TextStyle(color: color, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+          Text('${sw ? 'Kipindi kilichopita' : 'The period before'}: TSH ${_formatCurrency(before)}', key: const Key('period_profit_before'), style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        ]),
+      ),
+    );
+  }
+
   Widget _buildJoinedSections(
     LocalizationService loc,
     InventoryProvider inv, {
@@ -1567,8 +1647,22 @@ class _InventoryDashboardScreenState extends State<InventoryDashboardScreen>
                 // The value of the stock on the shelves is a shop's figure: a salon sells time, not shelves.
                 // A salon's owner sees the business at a glance instead: takings, profit, bookings, who and what earns most.
                 // The owner's month in one card (profit, against last month, the target); a tap opens the whole report, as in a shop.
-                if (inv.salonMode && canSeeSalonProfitHere(context)) Padding(padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 0), child: MonthSummaryCard(key: ValueKey<int?>(ApiService.activeBranch))),
-                if (inv.salonMode && canSeeSalonMoneyHere(context)) ...<Widget>[SalonOverviewCard(key: ValueKey<int?>(ApiService.activeBranch)), _sectionDivider()],
+                if (inv.salonMode && canSeeSalonProfitHere(context))
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(12.w, 12.h, 12.w, 0),
+                    child: _filter != _DateFilter.month && _periodOv?.selected != null && !_periodOv!.profitHidden
+                        ? _periodProfitCard(loc)
+                        : MonthSummaryCard(key: ValueKey<int?>(ApiService.activeBranch)),
+                  ),
+                if (inv.salonMode && canSeeSalonMoneyHere(context)) ...<Widget>[
+                  SalonOverviewCard(
+                    key: ValueKey<int?>(ApiService.activeBranch),
+                    from: _periodDays.$1,
+                    to: _periodDays.$2,
+                    periodLabel: _filterLabel(loc),
+                  ),
+                  _sectionDivider(),
+                ],
                 if (canViewReports && !inv.salonMode) ...<Widget>[const MonthSummaryCard(), SizedBox(height: 12.h)],
                 if (canViewReports && !inv.salonMode) _buildInventoryValuationContent(loc, inv),
                 if (canViewReports && !inv.salonMode) _sectionDivider(),

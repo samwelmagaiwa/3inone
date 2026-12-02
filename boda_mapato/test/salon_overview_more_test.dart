@@ -19,7 +19,7 @@ class _FakeSalon extends SalonApi {
   int stylistCalls = 0;
 
   @override
-  Future<SalonOverview> overview() async => overviewData;
+  Future<SalonOverview> overview({String? from, String? to}) async => overviewData;
 
   @override
   Future<StylistReport> stylists({DateTime? from, DateTime? to}) async {

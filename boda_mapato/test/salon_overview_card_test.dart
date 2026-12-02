@@ -28,10 +28,12 @@ class _FakeSalon extends SalonApi {
   }
   Object? fail;
   int calls = 0;
+  final List<String?> asked = <String?>[];
 
   @override
-  Future<SalonOverview> overview() async {
+  Future<SalonOverview> overview({String? from, String? to}) async {
     calls++;
+    asked.add(from == null ? null : '$from..$to');
     if (fail != null) {
       final Object e = fail!;
       fail = null;
@@ -63,7 +65,7 @@ class _Auth extends AuthProvider {
   UserData? get user => UserData(id: 'u1', name: 'Someone', email: 's@example.test', role: role, isActive: true, serviceTypes: const <String>['salon']);
 }
 
-Future<void> _host(WidgetTester t, SalonApi api, {bool sw = false, String? role}) async {
+Future<void> _host(WidgetTester t, SalonApi api, {bool sw = false, String? role, String? from, String? to, String? label}) async {
   final void Function(FlutterErrorDetails)? original = FlutterError.onError;
   FlutterError.onError = (FlutterErrorDetails d) {
     if (d.exceptionAsString().contains('overflowed')) return;
@@ -82,7 +84,7 @@ Future<void> _host(WidgetTester t, SalonApi api, {bool sw = false, String? role}
         ChangeNotifierProvider<LocalizationService>.value(value: LocalizationService.instance),
         if (role != null) ChangeNotifierProvider<AuthProvider>(create: (_) => _Auth(role)),
       ],
-      child: ScreenUtilInit(designSize: const Size(411, 1800), minTextAdapt: true, builder: (_, __) => MaterialApp(home: Scaffold(body: SingleChildScrollView(child: SalonOverviewCard(api: api))))),
+      child: ScreenUtilInit(designSize: const Size(411, 1800), minTextAdapt: true, builder: (_, __) => MaterialApp(home: Scaffold(body: SingleChildScrollView(child: SalonOverviewCard(api: api, from: from, to: to, periodLabel: label))))),
     ),
   );
   for (int i = 0; i < 4; i++) {
@@ -222,5 +224,22 @@ void main() {
     expect(find.text('Huduma 3 zinazouza zaidi'), findsOneWidget);
     expect(find.text('Pesa zilizopokelewa mwezi huu'), findsOneWidget);
     expect(find.descendant(of: _key('ov_outstanding'), matching: find.text('TSH 20,000')), findsOneWidget);
+  });
+
+  testWidgets('the period chosen on the dashboard: asked for, and the clients, best stylists and money received follow it', (t) async {
+    final SalonOverview base = _overview();
+    final _FakeSalon api = _FakeSalon(SalonOverview(
+      today: base.today, week: base.week, month: base.month, year: base.year,
+      collections: const <Collection>[Collection(method: 'cash', amount: 120000)],
+      outstanding: 0, topServices: base.topServices, topStaff: base.topStaff, bookingsToday: 0, bookingsUpcoming: 0,
+      selected: const PeriodFigures(revenue: 327500, expenses: 7000, netProfit: 61724, clients: 9, sales: 18),
+    ));
+    await _host(t, api, from: '2026-12-01', to: '2026-12-01', label: 'Yesterday');
+
+    expect(api.asked, <String?>['2026-12-01..2026-12-01']);
+    expect(find.descendant(of: _key('ov_clients'), matching: find.text('9')), findsOneWidget);
+    expect(find.text('Clients · Yesterday'), findsOneWidget);
+    expect(find.text('Top 3 stylists · Yesterday'), findsOneWidget);
+    expect(api.data.cashReceived, 120000);
   });
 }

@@ -1088,6 +1088,7 @@ class SalonOverview {
     required this.bookingsToday,
     required this.bookingsUpcoming,
     this.profitHidden = false,
+    this.selected,
   });
 
   factory SalonOverview.fromJson(final Map<String, dynamic> j) {
@@ -1106,11 +1107,19 @@ class SalonOverview {
       bookingsToday: _int(bookings['today']),
       bookingsUpcoming: _int(bookings['upcoming']),
       profitHidden: j['profit_hidden'] == true,
+      // only a server that knows the dashboard's period sends it
+      selected: j['selected'] is Map ? PeriodFigures.fromJson(j['selected']) : null,
     );
   }
 
   /// The server leaves the profit out when this person does not hold the profit right.
   final bool profitHidden;
+
+  /// The figures of the period the dashboard asked for (null from an older server, or when none was asked for).
+  final PeriodFigures? selected;
+
+  /// The cash received in the period asked for (this month when none was).
+  double get cashReceived => collections.where((Collection c) => c.method == 'cash').fold(0.0, (double s, Collection c) => s + c.amount);
 
   final PeriodFigures today;
   final PeriodFigures week;

@@ -49,7 +49,7 @@ class _Salon extends SalonApi {
   }
 
   @override
-  Future<SalonOverview> overview() async => throw Exception('not needed here');
+  Future<SalonOverview> overview({String? from, String? to}) async => throw Exception('not needed here');
 }
 
 Future<_Inv> _open(WidgetTester t, SalonApi salon, {bool salonMode = true}) async {

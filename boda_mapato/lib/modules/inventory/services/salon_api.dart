@@ -128,7 +128,9 @@ class SalonApi {
 
   // ---------------------------------------------------------------- the dashboard
 
-  Future<SalonOverview> overview() async => SalonOverview.fromJson(_data(await _api.get('/inventory/salon/overview')));
+  /// The overview; with [from]..[to] (`2026-12-01`) the money received, the best services and stylists and `selected` follow that period.
+  Future<SalonOverview> overview({final String? from, final String? to}) async =>
+      SalonOverview.fromJson(_data(await _api.get('/inventory/salon/overview${from != null && to != null ? '?from=$from&to=$to' : ''}')));
 
   // ---------------------------------------------------------------- profit and loss
 
