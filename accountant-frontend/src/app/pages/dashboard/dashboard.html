@@ -4,7 +4,7 @@
 
   <!-- A salon opens with what the mobile app's dashboard shows -->
   @if (auth.service() === 'salon') {
-    <app-salon-home>
+    <app-salon-home [range]="range()">
       @if (report()) { <ng-container [ngTemplateOutlet]="figures" /> }
     </app-salon-home>
   }

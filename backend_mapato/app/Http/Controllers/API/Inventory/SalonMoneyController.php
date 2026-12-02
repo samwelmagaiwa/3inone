@@ -62,7 +62,17 @@ class SalonMoneyController extends Controller
     {
         $this->requireManager($request);
 
-        $data = SalonFinance::overview($this->today(), \App\Support\Salon\SalonBranch::selected($request));
+        // The period the dashboard is looking at (?from=2026-12-01&to=2026-12-01): the money received, the best services and stylists follow it.
+        $range = $request->validate([
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d|after_or_equal:from|required_with:from',
+        ]);
+        $from = isset($range['from']) ? Carbon::parse($range['from'], AppointmentPlanner::TIMEZONE) : null;
+        $to = isset($range['to']) ? Carbon::parse($range['to'], AppointmentPlanner::TIMEZONE) : null;
+        if ($from !== null && $to !== null && $from->diffInDays($to) > 366) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['to' => ['Kipindi ni kirefu mno (juu ya mwaka mmoja). / The period is too long (over a year).']]);
+        }
+        $data = SalonFinance::overview($this->today(), \App\Support\Salon\SalonBranch::selected($request), $from, $to);
         $me = $request->user();
         // Profit is its own right, and who earned the most is the stylists' report's: without them the dashboard leaves them out.
         if (!\App\Support\Salon\SalonAccess::seesProfit($me)) {

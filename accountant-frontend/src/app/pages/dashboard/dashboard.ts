@@ -13,7 +13,7 @@ import { HeaderSlotService } from '../../core/services/header-slot.service';
 import { MotionService } from '../../core/services/motion.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
-import { SalonHomeComponent } from './salon-home';
+import { DashRange, SalonHomeComponent } from './salon-home';
 import { CategoryProfitComponent } from '../../shared/components/category-profit/category-profit';
 import { ChartItem, TopChartComponent } from '../../shared/components/top-chart/top-chart';
 import { CountUpDirective } from '../../shared/ui/count-up.directive';
@@ -74,6 +74,14 @@ export class DashboardPage implements OnInit, AfterViewInit, OnDestroy {
   /** The latest month the page can show: the month after this one, so a target can be set before it begins. */
   private readonly lastMonth = shiftMonth(monthKey(new Date()), 1);
   protected readonly canNext = computed(() => (this.mode() === 'day' ? this.day() < this.today : this.month() < this.lastMonth));
+  /** The period the salon part of the page follows: the day, or the month up to today. */
+  protected readonly range = computed<DashRange>(() => {
+    if (this.mode() === 'day') return { from: this.day(), to: this.day(), label: this.periodTitle(), day: true };
+    const m = this.month();
+    const last = dayOf(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0));
+    return { from: `${m}-01`, to: last > this.today ? (`${m}-01` > this.today ? `${m}-01` : this.today) : last, label: this.periodTitle(), day: false };
+  });
+
   /** "Tuesday, 1 December 2026" for a day, "December 2026" for a month. */
   protected readonly periodTitle = computed(() =>
     this.mode() === 'day'

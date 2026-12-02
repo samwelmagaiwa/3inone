@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -7,6 +7,14 @@ import { AuthService } from '../../core/auth.service';
 import { dayOf, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { SalonHomeApi, SalonOverview, TodayKpis } from '../../core/salon-home.service';
+
+/** The period the dashboard is looking at: one day or a month (up to today), with its name for the heading. */
+export interface DashRange {
+  from: string;
+  to: string;
+  label: string;
+  day: boolean;
+}
 
 /**
  * What the mobile app's salon dashboard shows, on the web: who is signed in with the places they can go, today's sales against
@@ -19,13 +27,18 @@ import { SalonHomeApi, SalonOverview, TodayKpis } from '../../core/salon-home.se
   imports: [RouterLink],
   templateUrl: './salon-home.html',
 })
-export class SalonHomeComponent implements OnInit {
+export class SalonHomeComponent {
   private readonly api = inject(SalonHomeApi);
   private readonly accountant = inject(AccountantApi);
   protected readonly auth = inject(AuthService);
   protected readonly i18n = inject(I18nService);
 
   protected readonly tsh = tsh;
+
+  /** The day or month chosen on the dashboard: the figures below follow it. None = today (and this month). */
+  readonly range = input<DashRange | null>(null);
+  /** What the same length of time just before it brought in (the day before, or the same days of the month before). */
+  protected readonly before = signal<number | null>(null);
 
   protected readonly kpis = signal<TodayKpis | null>(null);
   protected readonly overview = signal<SalonOverview | null>(null);
@@ -51,8 +64,8 @@ export class SalonHomeComponent implements OnInit {
 
   /** Today against yesterday: a bar filled to the share of yesterday reached, and its words ("↑", "↓ 40%", "0%"). */
   protected readonly versus = computed(() => {
-    const today = this.kpis()?.total ?? this.overview()?.periods.today.revenue ?? 0;
-    const y = this.yesterday();
+    const today = this.todaySales();
+    const y = this.range() ? this.before() : this.yesterday();
     if (y === null) return null;
     const pct = y === 0 ? (today > 0 ? 1 : 0) : Math.max(0, Math.min(1, today / y));
     const ahead = today >= y;
@@ -61,8 +74,18 @@ export class SalonHomeComponent implements OnInit {
     return { pct: pct * 100, ahead, label };
   });
 
-  protected readonly todaySales = computed(() => this.kpis()?.total ?? this.overview()?.periods.today.revenue ?? 0);
-  protected readonly todayCount = computed(() => this.overview()?.periods.today.sales ?? null);
+  protected readonly todaySales = computed(() =>
+    this.range() ? (this.overview()?.selected.revenue ?? 0) : (this.kpis()?.total ?? this.overview()?.periods.today.revenue ?? 0),
+  );
+  protected readonly todayCount = computed(() => (this.range() ? this.overview()?.selected.sales : this.overview()?.periods.today.sales) ?? null);
+  /** The cash received: in the chosen period, or today's. */
+  protected readonly cash = computed(() =>
+    this.range() ? (this.overview()?.month.collections.find((c) => c.method === 'cash')?.amount ?? 0) : (this.kpis()?.cash ?? 0),
+  );
+  /** The spending: in the chosen period, or today's. */
+  protected readonly spent = computed(() => (this.range() ? (this.overview()?.selected.expenses ?? 0) : (this.kpis()?.expenses ?? 0)));
+  /** The heading over the sales: the day or month chosen, or "Today". */
+  protected readonly heading = computed(() => this.range()?.label ?? this.i18n.t('home.today'));
 
   /** The four periods in the order the mobile app shows them. */
   protected readonly periods = computed(() => {
@@ -77,12 +100,45 @@ export class SalonHomeComponent implements OnInit {
     ];
   });
 
-  ngOnInit(): void {
-    void this.load();
+  constructor() {
+    // read again whenever the dashboard's day or month changes (and once at the start)
+    effect(() => {
+      const r = this.range();
+      void this.load(r);
+    });
+  }
+
+  /** The same number of days just before [r]: the day before a day, the same days of the month before a month. */
+  private previous(r: DashRange): { from: string; to: string } {
+    const at = (s: string) => new Date(`${s}T12:00:00`);
+    if (r.day) {
+      const d = at(r.from);
+      d.setDate(d.getDate() - 1);
+      return { from: dayOf(d), to: dayOf(d) };
+    }
+    const f = at(r.from);
+    const t = at(r.to);
+    const pf = new Date(f.getFullYear(), f.getMonth() - 1, 1, 12);
+    const pt = new Date(f.getFullYear(), f.getMonth() - 1, Math.min(t.getDate(), new Date(f.getFullYear(), f.getMonth(), 0).getDate()), 12);
+    return { from: dayOf(pf), to: dayOf(pt) };
   }
 
   /** Each part on its own: one that is refused or fails leaves the others standing. */
-  private async load(): Promise<void> {
+  private async load(r: DashRange | null = null): Promise<void> {
+    if (r) {
+      const p = this.previous(r);
+      this.before.set(null);
+      await Promise.all([
+        this.part(() => firstValueFrom(this.api.kpis()), (v) => this.kpis.set(v)),
+        this.part(() => firstValueFrom(this.api.overview({ from: r.from, to: r.to })), (v) => this.overview.set(v)),
+        this.part(() => firstValueFrom(this.accountant.salesSummary(p)), (v) => this.before.set(v.total)),
+        this.part(() => firstValueFrom(this.api.count({ kind: 'services' })), (v) => this.services.set(v)),
+        this.part(() => firstValueFrom(this.api.count({ kind: 'goods' })), (v) => this.goods.set(v)),
+        this.part(() => firstValueFrom(this.api.count({ low: true })), (v) => this.low.set(v)),
+      ]);
+      this.loaded.set(true);
+      return;
+    }
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const day = dayOf(yesterday);

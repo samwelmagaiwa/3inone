@@ -418,6 +418,31 @@ class SalonFinanceTest extends TestCase
         $this->assertNotNull($parts['asha']);
     }
 
+    public function test_the_overview_follows_the_day_or_month_chosen_on_the_dashboard(): void
+    {
+        $owner = $this->salon();
+        $this->month($owner);
+
+        // one day: the 6th, when shampoo was sold for cash
+        $d = $this->api($owner, 'GET', '/api/inventory/salon/overview?from=2026-10-06&to=2026-10-06')->assertOk()->json('data');
+        $this->assertSame(['from' => '2026-10-06', 'to' => '2026-10-06'], $d['range']);
+        $this->assertSame([16000, 1], [$d['selected']['revenue'], $d['selected']['sales']]);
+        $this->assertSame([['method' => 'cash', 'amount' => 16000]], array_map(fn ($c) => ['method' => $c['method'], 'amount' => $c['amount']], $d['month']['collections']));
+        $this->assertSame([], $d['top_services'], 'no service was sold that day');
+        // the table of today / week / month / year is as it was
+        $this->assertSame(126000, $d['periods']['month']['revenue']);
+
+        // the 5th: the braids and the wash, paid by M-Pesa
+        $d5 = $this->api($owner, 'GET', '/api/inventory/salon/overview?from=2026-10-05&to=2026-10-05')->json('data');
+        $this->assertSame('Braids', $d5['top_services'][0]['name']);
+        $this->assertSame('mpesa', $d5['month']['collections'][0]['method']);
+
+        // none chosen: this month, as before
+        $this->assertSame(['from' => '2026-10-01', 'to' => '2026-10-08'], $this->api($owner, 'GET', '/api/inventory/salon/overview')->json('data.range'));
+        $this->api($owner, 'GET', '/api/inventory/salon/overview?from=2026-10-09&to=2026-10-01')->assertStatus(422);
+        $this->api($owner, 'GET', '/api/inventory/salon/overview?from=2026-10-01')->assertStatus(422);
+    }
+
     public function test_one_salon_never_sees_anothers_money(): void
     {
         $glow = $this->salon('Glow');

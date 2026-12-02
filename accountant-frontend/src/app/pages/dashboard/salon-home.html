@@ -6,7 +6,7 @@
     <div class="grid grid-cols-1 xl:grid-cols-5 gap-x-8 gap-y-5 items-center home-top">
       <div class="xl:col-span-2" data-testid="home-today">
         <div class="flex items-center gap-3">
-          <span class="home-eyebrow">{{ i18n.t('home.today') }}</span>
+          <span class="home-eyebrow" data-testid="home-heading">{{ heading() }}</span>
           @if (versus(); as v) {
             <div class="home-track" role="progressbar" [attr.aria-valuenow]="v.pct" aria-valuemin="0" aria-valuemax="100"><div class="home-fill" [class.is-behind]="!v.ahead" [style.width.%]="v.pct"></div></div>
             <span class="home-vs" [class.is-behind]="!v.ahead" data-testid="home-vs" [attr.title]="i18n.t('home.vs')">{{ v.label }}</span>
@@ -41,13 +41,13 @@
   <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
     @if (kpis(); as k) {
       @if (auth.can('inv_view_cash')) {
-        <div class="home-card is-small" style="--tone:#16a34a" data-testid="home-cash"><p class="home-label">{{ i18n.t('home.cash') }}</p><p class="home-value sm">{{ tsh(k.cash) }}</p></div>
+        <div class="home-card is-small" style="--tone:#16a34a" data-testid="home-cash"><p class="home-label">{{ i18n.t('home.cash') }}</p><p class="home-value sm" data-testid="home-cash-value">{{ tsh(cash()) }}</p></div>
       }
       @if (auth.can('inv_view_credit')) {
         <div class="home-card is-small" style="--tone:#3b82f6" data-testid="home-credit"><p class="home-label">{{ i18n.t('home.credit') }}</p><p class="home-value sm">{{ tsh(k.outstanding_debt) }}</p></div>
       }
       @if (auth.can('inv_view_expenses')) {
-        <div class="home-card is-small" style="--tone:#f59e0b" data-testid="home-expenses"><p class="home-label">{{ i18n.t('home.expenses') }}</p><p class="home-value sm">{{ tsh(k.expenses) }}</p></div>
+        <div class="home-card is-small" style="--tone:#f59e0b" data-testid="home-expenses"><p class="home-label">{{ i18n.t('home.expenses') }}</p><p class="home-value sm" data-testid="home-expenses-value">{{ tsh(spent()) }}</p></div>
       }
     }
     @if (services() !== null && goods() !== null) {
@@ -78,7 +78,7 @@
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
         <div class="home-fact" data-testid="ov-bookings-today"><span class="home-fact-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M9 16l2 2 4-4"/></svg></span><div><p class="home-value sm">{{ o.bookings.today }}</p><p class="home-label">{{ i18n.t('home.bookings.today') }}</p></div></div>
         <div class="home-fact" data-testid="ov-bookings-upcoming"><span class="home-fact-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18M8 15h8"/></svg></span><div><p class="home-value sm">{{ o.bookings.upcoming }}</p><p class="home-label">{{ i18n.t('home.bookings.next') }}</p></div></div>
-        <div class="home-fact" data-testid="ov-clients"><span class="home-fact-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 4.5a3.5 3.5 0 010 7M22 20c0-2.5-1.7-4.3-4-5"/></svg></span><div><p class="home-value sm">{{ o.periods.month.clients }}</p><p class="home-label">{{ i18n.t('home.clients') }}</p></div></div>
+        <div class="home-fact" data-testid="ov-clients"><span class="home-fact-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M17 4.5a3.5 3.5 0 010 7M22 20c0-2.5-1.7-4.3-4-5"/></svg></span><div><p class="home-value sm">{{ range() ? o.selected.clients : o.periods.month.clients }}</p><p class="home-label">{{ i18n.t('home.clients') }}</p></div></div>
         @if (o.month.outstanding > 0) {
           <div class="home-fact is-warn" data-testid="ov-outstanding"><span class="home-fact-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12M6 22h12M7 2c0 5 5 6 5 10s-5 5-5 10M17 2c0 5-5 6-5 10s5 5 5 10"/></svg></span><div><p class="home-value sm">{{ tsh(o.month.outstanding) }}</p><p class="home-label">{{ i18n.t('home.owed') }}</p></div></div>
         } @else {

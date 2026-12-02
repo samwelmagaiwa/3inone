@@ -217,7 +217,12 @@ final class SalonFinance
      *
      * @return array<string, mixed>
      */
-    public static function overview(Carbon $today, ?int $branch = null): array
+    /**
+     * [$chosenFrom]..[$chosenTo] (days in Tanzania), when given, is the period the dashboard is looking at (yesterday, a past month): the money
+     * received, the best services and stylists then follow it instead of this month, and `selected` holds its figures. The table of
+     * today / this week / this month / this year stays as it is.
+     */
+    public static function overview(Carbon $today, ?int $branch = null, ?Carbon $chosenFrom = null, ?Carbon $chosenTo = null): array
     {
         $b = $branch !== null && Schema::hasColumn('inventory_sales', 'branch_id');
         $periods = [
@@ -238,9 +243,12 @@ final class SalonFinance
             ];
         }
 
-        $month = self::summary($periods['month'][0], $today, $branch);
-        $monthFrom = $periods['month'][0]->toDateString();
-        $monthTo = $today->toDateString();
+        $ranged = $chosenFrom !== null && $chosenTo !== null;
+        $first = $ranged ? $chosenFrom->copy()->startOfDay() : $periods['month'][0];
+        $last = $ranged ? $chosenTo->copy()->startOfDay() : $today;
+        $month = self::summary($first, $last, $branch);
+        $monthFrom = $first->toDateString();
+        $monthTo = $last->toDateString();
 
         $topServices = DB::table('inventory_sale_items as si')
             ->join('inventory_sales as s', 's.id', '=', 'si.sale_id')
@@ -289,6 +297,15 @@ final class SalonFinance
 
         return [
             'periods' => $out,
+            // the period chosen on the dashboard (this month when none was)
+            'range' => ['from' => $monthFrom, 'to' => $monthTo],
+            'selected' => [
+                'revenue' => $month['revenue'],
+                'expenses' => $month['expenses'],
+                'net_profit' => $month['net_profit'],
+                'clients' => $month['clients'],
+                'sales' => $month['sales'],
+            ],
             'month' => [
                 'collections' => $month['collections'],
                 'outstanding' => $month['outstanding'],

@@ -123,3 +123,31 @@ describe('the salon home', () => {
     expect(byTestId(el, 'home-expenses')).toBeNull();
   });
 });
+
+describe('the salon home follows the day or month chosen on the dashboard', () => {
+  it('a chosen day: its sales, count, cash and spending, against the day before, under the name of the day', async () => {
+    const h = configure({ name: 'ivan samwel', roleLabel: 'Accountant', permissions: ACCOUNTANT, services: ['salon'] });
+    const fixture = TestBed.createComponent(SalonHomeComponent);
+    fixture.componentRef.setInput('range', { from: '2026-12-01', to: '2026-12-01', label: 'Tuesday, 1 December 2026', day: true });
+    fixture.detectChanges();
+    await settle(fixture);
+
+    h.http.expectOne(`${API}/inventory/kpis`).flush({ data: { today: { total: 50000, cash: 30000, expenses: 5000 }, outstanding_debt: 540000 } });
+    const ov = h.http.expectOne((r) => r.url === `${API}/inventory/salon/overview`);
+    expect([ov.request.params.get('from'), ov.request.params.get('to')]).toEqual(['2026-12-01', '2026-12-01']);
+    ov.flush({ data: { ...OVERVIEW, selected: { revenue: 70000, expenses: 12000, clients: 3, sales: 4 }, month: { collections: [{ method: 'cash', amount: 45000 }, { method: 'mpesa', amount: 25000 }], outstanding: 0 } } });
+    const before = h.http.expectOne((r) => r.url === `${API}/inventory/sales/summary`);
+    expect([before.request.params.get('from'), before.request.params.get('to')]).toEqual(['2026-11-30', '2026-11-30']);
+    before.flush({ data: { count: 2, total: 140000, paid: 140000, debt: 0 } });
+    h.http.match((r) => r.url === `${API}/inventory/products`).forEach((r) => r.flush({ data: [], meta: { total: 1 } }));
+    await settle(fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(text(byTestId(el, 'home-heading')!)).toBe('Tuesday, 1 December 2026');
+    expect(text(byTestId(el, 'home-today-sales')!)).toBe('TSH 70,000');
+    expect(text(byTestId(el, 'home-today-count')!)).toBe('4');
+    expect(text(byTestId(el, 'home-cash-value')!)).toBe('TSH 45,000');
+    expect(text(byTestId(el, 'home-expenses-value')!)).toBe('TSH 12,000');
+    expect(text(byTestId(el, 'home-vs')!)).toContain('50%');
+  });
+});

@@ -23,6 +23,8 @@ export interface RankedItem {
 
 export interface SalonOverview {
   periods: { today: PeriodFigures; week: PeriodFigures; month: PeriodFigures; year: PeriodFigures };
+  /** The period chosen on the dashboard (this month when none was), and its figures. */
+  selected: PeriodFigures;
   month: { collections: { method: string; amount: number }[]; outstanding: number };
   top_services: RankedItem[];
   top_staff: RankedItem[];
@@ -65,8 +67,9 @@ const ranked = (rows: unknown): RankedItem[] =>
 export class SalonHomeApi {
   private readonly http = inject(HttpClient);
 
-  overview(): Observable<SalonOverview> {
-    return this.http.get<{ data: Record<string, unknown> }>(`${API}/inventory/salon/overview`).pipe(
+  /** The overview; with [range] the money received, the best services and stylists and `selected` follow that period. */
+  overview(range?: { from: string; to: string }): Observable<SalonOverview> {
+    return this.http.get<{ data: Record<string, unknown> }>(`${API}/inventory/salon/overview`, range ? { params: range } : {}).pipe(
       map(({ data: d }) => {
         const periods = (d['periods'] ?? {}) as Record<string, unknown>;
         const month = (d['month'] ?? {}) as Record<string, unknown>;
@@ -74,6 +77,7 @@ export class SalonHomeApi {
 
         return {
           periods: { today: period(periods['today']), week: period(periods['week']), month: period(periods['month']), year: period(periods['year']) },
+          selected: period(d['selected'] ?? periods['month']),
           month: {
             collections: (Array.isArray(month['collections']) ? (month['collections'] as Record<string, unknown>[]) : []).map((c) => ({ method: String(c['method'] ?? ''), amount: num(c['amount']) })),
             outstanding: num(month['outstanding']),
