@@ -1,0 +1,78 @@
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute } from '@angular/router';
+
+import { NAV } from '../../core/nav';
+import { byTestId, configure, settle, text } from '../../testing';
+import { KindDetailsPage, readKindDetails } from './kind-details';
+
+const GOODS = { data: {
+  kind: 'goods', from: '2026-12-01', to: '2026-12-03', shop_unit_id: 17, profit_hidden: false,
+  cards: { sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, cash_received: 10000, cash_expenses: 2000, cash_in_hand: 8000, products_count: 2, low_stock: 0, stock_value: 485000, cost: 6000, profit: 2000 },
+  units: [{ id: 17, code: 'shop', name: null, label: 'Duka / Shop', active: true, sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, balance: 8000, cost: 6000, profit: 2000 }],
+  items: [
+    { id: 5, name: 'Shampoo', sku: 'S1', category: null, department_id: 17, unit_label: 'Duka / Shop', price: 10000, active: true, qty: 1, sales: 10000, stock: 49, min_stock: 0, measure: 'pcs', cost_price: 6000, stock_value: 294000, cost: 6000, profit: 4000 },
+    { id: 6, name: 'Hair oil', sku: 'S2', category: null, department_id: 17, unit_label: 'Duka / Shop', price: 8000, active: true, qty: 0, sales: 0, stock: 50, min_stock: 0, measure: 'pcs', cost_price: 5000, stock_value: 250000, cost: 0, profit: 0 },
+  ],
+  lines: [{ id: 1, sale_id: 1, receipt: 'S-001', at: '2026-12-03 10:00', client: 'Asha', item: 'Shampoo', staff: null, qty: 1, price: 10000, amount: 10000, status: 'paid', cost: 6000, profit: 4000 }],
+  expenses: [{ id: 9, date: '2026-12-03', category: 'supplies', description: 'Bags', amount: 2000, method: 'cash', department_id: 17, unit_label: 'Duka / Shop' }],
+  truncated: { lines: false, expenses: false },
+} };
+
+const SERVICES_HIDDEN = { data: {
+  kind: 'services', from: '2026-12-01', to: '2026-12-03', profit_hidden: true,
+  cards: { sales: 60000, qty: 2, lines: 2, expenses: 8000, expense_count: 2, cash_received: 40000, cash_expenses: 5000, cash_in_hand: 35000, services_count: 2 },
+  units: [], items: [], lines: [], expenses: [], truncated: { lines: false, expenses: false },
+} };
+
+async function open(kind: 'services' | 'goods', body: object) {
+  const h = configure({ role: 'admin', services: ['salon'], permissions: ['inv_view_reports'] }, [{ provide: ActivatedRoute, useValue: { snapshot: { data: { kind } } } }]);
+  const fixture = TestBed.createComponent(KindDetailsPage);
+  fixture.detectChanges();
+  h.http.expectOne((r) => r.url.endsWith('/inventory/salon/kind-details') && r.params.get('kind') === kind).flush(body);
+  await settle(fixture);
+
+  return { h, fixture, el: fixture.nativeElement as HTMLElement };
+}
+
+describe('salon services / goods details', () => {
+  it('reads the answer; without the profit right the costs and the profit are none', () => {
+    const g = readKindDetails(GOODS);
+    expect(g.kind).toBe('goods');
+    expect(g.cards.cashInHand).toBe(8000);
+    expect(g.cards.count).toBe(2);
+    expect(g.items.map((i) => [i.name, i.stock])).toEqual([['Shampoo', 49], ['Hair oil', 50]]);
+    const s = readKindDetails(SERVICES_HIDDEN);
+    expect(s.profitHidden).toBe(true);
+    expect(s.cards.profit).toBeNull();
+    expect(s.cards.count).toBe(2);
+  });
+
+  it('sits under the salon dashboard, for whoever has the reports right in the salon only', () => {
+    const keys = NAV.map((n) => n.key);
+    expect(keys.indexOf('kind_services')).toBe(keys.indexOf('dashboard') + 1);
+    expect(keys.indexOf('kind_goods')).toBe(keys.indexOf('dashboard') + 2);
+    const { auth } = configure({ role: 'admin', services: ['inventory'], permissions: ['inv_view_reports'] });
+    expect(NAV.find((n) => n.key === 'kind_goods')!.allowed(auth)).toBe(false);
+  });
+
+  it('the goods page: coloured cards in one row with the cash in hand, every product, and the Shop expenses', async () => {
+    const { fixture, el } = await open('goods', GOODS);
+    expect(byTestId(el, 'kd-card-cash_in_hand')).toBeTruthy();
+    expect(text(byTestId(el, 'kd-card-cash_in_hand')!)).toContain('8,000');
+    expect(text(byTestId(el, 'kd-card-profit')!)).toContain('2,000');
+    expect(byTestId(el, 'kd-item-6')).toBeTruthy();
+    expect(text(byTestId(el, 'kd-items-total')!)).toContain('10,000');
+
+    (byTestId(el, 'kd-tab-expenses') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'kd-expense-9')!)).toContain('Bags');
+    expect(text(byTestId(el, 'kd-expenses-total')!)).toContain('2,000');
+  });
+
+  it('the services page without the profit right: no profit card, the cash in hand still there', async () => {
+    const { el } = await open('services', SERVICES_HIDDEN);
+    expect(byTestId(el, 'kd-card-profit')).toBeNull();
+    expect(text(byTestId(el, 'kd-card-cash_in_hand')!)).toContain('35,000');
+    expect(text(byTestId(el, 'kd-card-sales')!)).toContain('60,000');
+  });
+});

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\API\Inventory;
 use App\Support\Salon\SalonAccess;
 use App\Support\Salon\SalonDepartments;
 use App\Support\Salon\SalonFinance;
+use App\Support\Salon\SalonKindDetails;
 use App\Support\Tenancy\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,7 @@ use OpenApi\Attributes as OA;
  *   PUT  /inventory/salon/departments/{id}            rename one the owner added, switch one off / on ("general" always stays)
  *   POST /inventory/salon/departments/{id}/assign     put many services / products in it at once (products right)
  *   GET  /inventory/salon/departments/report          what each unit brought in, cost and earned (the money right; profit needs its own)
+ *   GET  /inventory/salon/kind-details                everything about the services, or the goods, in a period (reports right)
  */
 class SalonDepartmentController extends Controller
 {
@@ -117,6 +119,33 @@ class SalonDepartmentController extends Controller
         return response()->json(['data' => SalonAccess::seesProfit($request->user())
             ? $report + ['profit_hidden' => false]
             : SalonFinance::withoutProfit($report, ['cost', 'profit', 'net_profit']) + ['profit_hidden' => true]]);
+    }
+
+    /**
+     * GET /inventory/salon/kind-details?kind=services|goods&from&to: everything about the salon's services or its goods in the period
+     * (the web's "All service details" and "All goods details" pages). See SalonKindDetails. The cost and profit of goods are the
+     * owner's: without the profit right they are left out.
+     */
+    #[OA\Get(path: '/inventory/salon/kind-details', summary: 'All about the salon services or goods in a period', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 200, description: 'Success')])]
+    public function kindDetails(Request $request): JsonResponse
+    {
+        $this->salonOnly();
+        abort_unless(SalonAccess::isManager($request->user()), 403, 'Ni mmiliki au mhasibu tu anayeweza kuona hii. / Only the owner or the accountant can see this.');
+        $data = $request->validate([
+            'kind' => 'required|in:' . implode(',', SalonKindDetails::KINDS),
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
+        ]);
+        $today = Carbon::now('Africa/Dar_es_Salaam')->startOfDay();
+        $from = isset($data['from']) ? Carbon::parse($data['from']) : $today->copy()->startOfMonth();
+        $to = isset($data['to']) ? Carbon::parse($data['to']) : $today;
+        abort_if($from->diffInDays($to) > 400, 422, 'Chagua muda usiozidi mwaka mmoja. / Pick at most a year.');
+
+        $report = SalonKindDetails::build($data['kind'], $from, $to, \App\Support\Salon\SalonBranch::selected($request));
+
+        return response()->json(['data' => SalonAccess::seesProfit($request->user())
+            ? $report + ['profit_hidden' => false]
+            : SalonFinance::withoutProfit($report, SalonKindDetails::OWNER_KEYS)]);
     }
 
     private function taken(string $name, ?int $except = null): bool

@@ -43,6 +43,8 @@ export const routes: Routes = [
       { path: 'salon-settings', canActivate: [canOpen('salon_settings')], loadComponent: () => import('./pages/salon-settings/salon-settings').then((m) => m.SalonSettingsPage) },
       { path: 'money', canActivate: [canOpen('money')], loadComponent: () => import('./pages/money/money').then((m) => m.MoneyPage) },
       { path: 'staff', canActivate: [canOpen('staff')], loadComponent: () => import('./pages/staff/staff').then((m) => m.StaffPage) },
+      { path: 'salon/services-details', canActivate: [canOpen('kind_services')], data: { kind: 'services' }, loadComponent: () => import('./pages/kind-details/kind-details').then((m) => m.KindDetailsPage) },
+      { path: 'salon/goods-details', canActivate: [canOpen('kind_goods')], data: { kind: 'goods' }, loadComponent: () => import('./pages/kind-details/kind-details').then((m) => m.KindDetailsPage) },
       { path: 'departments', canActivate: [canOpen('departments')], loadComponent: () => import('./pages/departments/departments').then((m) => m.DepartmentsPage) },
       { path: 'sms-usage', canActivate: [canOpen('sms_usage')], loadComponent: () => import('./pages/sms-usage/sms-usage').then((m) => m.SmsUsagePage) },
       { path: 'branch-team', canActivate: [canOpen('branch_team')], loadComponent: () => import('./pages/branch-team/branch-team').then((m) => m.BranchTeamPage) },

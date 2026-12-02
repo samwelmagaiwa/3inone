@@ -15,7 +15,10 @@ final class SalonDepartments
     public const GENERAL = 'general';
 
     /** The built-in units, in the order they are shown. */
-    public const DEFAULTS = ['hair', 'nails', 'lashes', 'makeup', 'spa', self::GENERAL];
+    public const DEFAULTS = ['hair', 'nails', 'lashes', 'makeup', 'spa', self::GENERAL, self::SHOP];
+
+    /** The shop (duka): the goods the salon sells. An expense recorded in it is a cost of the goods, not of the services. */
+    public const SHOP = 'shop';
 
     /** Their names, "sw / en", for anything the server writes itself (an export, a message). */
     public const NAMES = [
@@ -25,6 +28,7 @@ final class SalonDepartments
         'makeup' => 'Makeup / Makeup',
         'spa' => 'Spa / Spa',
         'general' => 'Salon (jumla) / Salon (general)',
+        'shop' => 'Duka / Shop',
     ];
 
     public static function available(): bool

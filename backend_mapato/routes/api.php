@@ -747,6 +747,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     });
     Route::middleware('inv_perm:inv_view_reports')->group(function () {
         Route::get('inventory/salon/departments/report', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'report'])->middleware('salon_module:inv_salon_money');
+        // the web's "All service details" / "All goods details": sales, expenses (the Shop unit's are the goods') and cash in hand
+        Route::get('inventory/salon/kind-details', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'kindDetails']);
     });
 
     // ── Salon: stylists, client history, "come back" reminders (see SalonController). It runs on the sales
