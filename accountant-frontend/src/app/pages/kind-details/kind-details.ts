@@ -1,5 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, TemplateRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -8,7 +8,6 @@ import { environment } from '../../../environments/environment';
 import { DepartmentsService } from '../../core/departments.service';
 import { dayOf, offline, serverMessage, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
-import { HeaderSlotService } from '../../core/services/header-slot.service';
 import { MotionService } from '../../core/services/motion.service';
 import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 
@@ -96,26 +95,6 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
   template: `
     @for (k of [motion.tick()]; track k) {
     <div class="kd-page animate-fade-in-up">
-      <div class="g-toolbar">
-        <div class="g-seg" role="tablist">
-          @for (t of tabs; track t) {
-            <button type="button" role="tab" class="pill-tab" [class.is-active]="tab() === t" [attr.aria-selected]="tab() === t" (click)="openTab(t)" [attr.data-testid]="'kd-tab-' + t">{{ tabLabel(t) }}</button>
-          }
-        </div>
-        <input class="modal-input kd-search" type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" [placeholder]="i18n.t('kd.search')" [attr.aria-label]="i18n.t('kd.search')" data-testid="kd-search">
-        @if (tab() !== 'units') {
-          <select class="filter-select" [ngModel]="unitFilter()" (ngModelChange)="unitFilter.set($event)" [attr.aria-label]="i18n.t('dep.col.unit')" data-testid="kd-unit">
-            <option value="">{{ i18n.t('kd.unit.all') }}</option>
-            @for (u of data()?.units ?? []; track u.id) { <option [value]="'' + u.id">{{ unitName(u.id, u.label) }}</option> }
-          </select>
-        }
-        @if (goods() && tab() === 'items') {
-          <label class="kd-check"><input type="checkbox" [ngModel]="onlyLow()" (ngModelChange)="onlyLow.set($event)" data-testid="kd-only-low"> {{ i18n.t('kd.only.low') }}</label>
-        }
-        <span class="g-grow"></span>
-        <span class="ph-muted text-xs" data-testid="kd-count">{{ i18n.t('kd.count', shownCount()) }}</span>
-      </div>
-
       @if (error(); as message) {
         <div class="section-card p-6 text-center space-y-3" role="alert">
           <p class="text-slate-500 text-sm">{{ message }}</p>
@@ -132,6 +111,26 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
           }
         </div>
 
+        <!-- the table's own bar, touching it: the tabs, the search, the unit, the period (one date field) -->
+        <div class="kd-bar" data-testid="kd-bar">
+          <div class="kd-tabs" role="tablist">
+            @for (t of tabs; track t) {
+              <button type="button" role="tab" class="kd-tab" [class.on]="tab() === t" [attr.aria-selected]="tab() === t" (click)="openTab(t)" [attr.data-testid]="'kd-tab-' + t">{{ tabLabel(t) }}</button>
+            }
+          </div>
+          <input class="kd-input kd-search" type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" [placeholder]="i18n.t('kd.search')" [attr.aria-label]="i18n.t('kd.search')" data-testid="kd-search">
+          @if (tab() !== 'units') {
+            <select class="kd-input" [ngModel]="unitFilter()" (ngModelChange)="unitFilter.set($event)" [attr.aria-label]="i18n.t('dep.col.unit')" data-testid="kd-unit">
+              <option value="">{{ i18n.t('kd.unit.all') }}</option>
+              @for (u of d.units; track u.id) { <option [value]="'' + u.id">{{ unitName(u.id, u.label) }}</option> }
+            </select>
+          }
+          <app-period-picker [mode]="mode()" [date]="anchor()" (picked)="onPick($event)" />
+          <button type="button" (click)="load()" [disabled]="loading()" class="kd-refresh" [title]="i18n.t('common.refresh')" [attr.aria-label]="i18n.t('common.refresh')">
+            <svg class="w-4 h-4" [class.animate-spin]="loading()" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          </button>
+          <span class="kd-count" data-testid="kd-count">{{ i18n.t('kd.count', shownCount()) }}</span>
+        </div>
         <div #box class="table-scroll-container kd-scroll" [style.max-height.px]="boxHeight()" data-testid="kd-box">
         @if (tab() === 'items') {
             <table class="grid-table g-grid" data-testid="kd-items">
@@ -285,15 +284,6 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     </div>
     }
 
-    <!-- The period: ONE date field; its calendar picks a day, a week, a month or a year (it opens on today) -->
-    <ng-template #headerBar>
-      <div class="dash-bar" data-testid="kd-bar">
-        <app-period-picker [mode]="mode()" [date]="anchor()" (picked)="onPick($event)" />
-        <button type="button" (click)="load()" [disabled]="loading()" class="dash-refresh" [title]="i18n.t('common.refresh')" [attr.aria-label]="i18n.t('common.refresh')">
-          <svg class="w-4 h-4" [class.animate-spin]="loading()" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-        </button>
-      </div>
-    </ng-template>
   `,
   styles: [`
     .kd-page { display: flex; flex-direction: column; gap: 12px; }
@@ -307,6 +297,22 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     .kd-search { max-width: 240px; height: 36px; }
     .kd-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
     .kd-note { font-size: 11.5px; margin: 0; }
+    .kd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; margin-bottom: -12px; border: 1px solid #cbd5e1; border-bottom: 0; border-radius: 10px 10px 0 0; background: #f1f5f9; }
+    .kd-bar + .kd-scroll { border-top-left-radius: 0; border-top-right-radius: 0; }
+    .kd-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: #e2e8f0; }
+    .kd-tab { padding: 0 12px; height: 34px; border-radius: 8px; font-size: 13px; font-weight: 800; color: #475569; cursor: pointer; white-space: nowrap; }
+    .kd-tab.on { background: #1d4ed8; color: #fff; }
+    .kd-input { height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-size: 13.5px; font-weight: 700; }
+    .kd-search { width: 200px; }
+    .kd-refresh { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; cursor: pointer; }
+    .kd-refresh:disabled { opacity: .6; cursor: not-allowed; }
+    .kd-count { margin-left: auto; padding: 0 6px; font-size: 12px; font-weight: 700; opacity: .7; white-space: nowrap; }
+    :host-context(.theme-phone) .kd-bar { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.18); }
+    :host-context(.theme-phone) .kd-tabs { background: rgba(255,255,255,.08); }
+    :host-context(.theme-phone) .kd-tab { color: rgba(255,255,255,.8); }
+    :host-context(.theme-phone) .kd-tab.on { background: #20b8ce; color: #04202a; }
+    :host-context(.theme-phone) .kd-input, :host-context(.theme-phone) .kd-refresh { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.25); color: #fff; }
+    :host-context(.theme-phone) .kd-input option { color: #0f172a; }
     /* only the table scrolls: its box reaches the bottom of the window, the header row stays on top */
     .table-scroll-container.kd-scroll { overflow: auto !important; min-height: 160px; }
     .kd-scroll thead th { position: sticky; top: 0; z-index: 2; }
@@ -321,14 +327,12 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
 export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  private readonly slot = inject(HeaderSlotService);
   protected readonly deps = inject(DepartmentsService);
   protected readonly i18n = inject(I18nService);
   protected readonly motion = inject(MotionService);
   protected readonly tsh = tsh;
 
   /** The period bar lives in the breadcrumb row at the top of the page, as on the dashboard. */
-  @ViewChild('headerBar', { static: true }) private headerBar!: TemplateRef<unknown>;
   @ViewChild('box') private box?: ElementRef<HTMLElement>;
 
   protected readonly kind = signal<Kind>('services');
@@ -349,7 +353,6 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   // the filters
   protected readonly query = signal('');
   protected readonly unitFilter = signal('');
-  protected readonly onlyLow = signal(false);
 
   protected readonly data = signal<KindDetails | null>(null);
   protected readonly loading = signal(false);
@@ -363,8 +366,7 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   private readonly has = (...parts: (string | null | undefined)[]) => !this.q() || parts.some((p) => (p ?? '').toLowerCase().includes(this.q()));
 
   protected readonly items = computed(() => (this.data()?.items ?? []).filter((i) =>
-    (this.unitId() === null || i.departmentId === this.unitId())
-    && (!this.onlyLow() || (i.active && (i.stock ?? 0) <= (i.minStock ?? 0))) && this.has(i.name, i.category)));
+    (this.unitId() === null || i.departmentId === this.unitId()) && this.has(i.name, i.category)));
   protected readonly lines = computed(() => (this.data()?.lines ?? []).filter((l) =>
     (this.unitId() === null || l.departmentId === this.unitId()) && this.has(l.item, l.client, l.staff, l.receipt)));
   protected readonly expenses = computed(() => (this.data()?.expenses ?? []).filter((e) =>
@@ -408,12 +410,10 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    queueMicrotask(() => this.slot.show(this.headerBar));
     if (typeof window !== 'undefined') window.addEventListener('resize', this.fit);
   }
 
   ngOnDestroy(): void {
-    this.slot.clear(this.headerBar);
     if (typeof window !== 'undefined') window.removeEventListener('resize', this.fit);
   }
 

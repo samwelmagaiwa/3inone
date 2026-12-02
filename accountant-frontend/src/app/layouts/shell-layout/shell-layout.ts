@@ -143,6 +143,9 @@ export class ShellLayout implements OnDestroy {
   protected readonly initials = computed(() => (this.user().name || '?').trim().slice(0, 2).toUpperCase());
   protected readonly serviceNames: Record<ServiceName, string> = { inventory: 'service.inventory', salon: 'service.salon', groups: 'service.groups' };
 
+  /** The salon's service and goods details pages carry their own bar (tabs, search, the date): no breadcrumb row above them. */
+  protected readonly noCrumb = computed(() => /^\/salon\/(services|goods)-details(\/|$)/.test(this.currentUrl().split(/[?#]/)[0]));
+
   protected readonly breadcrumb = computed(() => {
     // the page whose address is this one, or the longest that holds it as a whole folder ("/groups/members" is not "/groups/me")
     const url = this.currentUrl().split(/[?#]/)[0];

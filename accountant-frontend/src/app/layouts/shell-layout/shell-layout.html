@@ -243,6 +243,7 @@
 
     <!-- Page Content Container -->
     <main class="page-content">
+      @if (!noCrumb()) {
       <div class="breadcrumb-strip">
         <div class="breadcrumb-content">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="breadcrumb-home-icon">
@@ -256,6 +257,7 @@
         @if (slot.template(); as bar) { <div class="breadcrumb-slot" data-testid="header-slot"><ng-container [ngTemplateOutlet]="bar" /></div> }
         <span class="breadcrumb-date">{{ today() }}</span>
       </div>
+      }
 
       @if (planBanner(); as banner) {
         <div class="plan-banner" [class.plan-banner--bad]="banner.tone === 'bad'" role="status" data-testid="plan-banner">{{ banner.text }}@if (payPhone()) { <b> {{ payPhone() }}</b> }</div>
