@@ -310,9 +310,9 @@ export class LatePage implements OnInit {
     void this.load();
   }
 
-  /** Paying, taking a payment back and cancelling a line: the business admin (the settings right), as on Payroll. */
+  /** Paying, taking a payment back and cancelling a line: the business admin (the settings right) and the accountant, who keeps the till (the daily cash). */
   protected mayPay(): boolean {
-    return this.auth.can('inv_manage_settings');
+    return this.auth.can('inv_manage_settings') || this.auth.can('inv_view_cash');
   }
 
   protected onPick(p: PeriodPick): void {

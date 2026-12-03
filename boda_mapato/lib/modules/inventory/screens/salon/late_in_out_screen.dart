@@ -16,7 +16,7 @@ import 'salon_period.dart';
 import 'salon_text.dart';
 
 /// Late in/out: the salon's Late in/out services (kept out of the business at the till) per staff member, and what is paid to them out of
-/// it. Never an expense of the business. Paying, taking a payment back and cancelling a line are for the business admin.
+/// it. Never an expense of the business. Paying, taking a payment back and cancelling a line are for the business admin and the accountant.
 class LateInOutScreen extends StatefulWidget {
   const LateInOutScreen({super.key, this.api, this.today, this.mayPay});
 
@@ -52,7 +52,8 @@ class _LateInOutScreenState extends State<LateInOutScreen> {
   bool get _mayPay {
     if (widget.mayPay != null) return widget.mayPay!;
     try {
-      return context.read<AuthProvider>().permissions.has('inv_manage_settings');
+      final p = context.read<AuthProvider>().permissions;
+      return p.has('inv_manage_settings') || p.has('inv_view_cash');
     } on Object {
       return false;
     }

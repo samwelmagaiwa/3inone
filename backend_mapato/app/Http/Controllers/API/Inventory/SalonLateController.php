@@ -36,10 +36,12 @@ class SalonLateController extends Controller
         abort_unless(SalonLateShift::active(), 503, 'Late in/out haipo bado kwenye seva hii. / Late in/out is not on this server yet.');
     }
 
-    private function requireOwner(Request $request): void
+    /** Paying staff, taking a payment back, cancelling a line: the business admin (settings) and the accountant, who keeps the till (the daily cash). */
+    private function requirePayer(Request $request): void
     {
         $this->requireManager($request);
-        abort_unless(SalonAccess::canConfigure($request->user()), 403, 'Ni msimamizi wa biashara tu anayeweza kufanya hivi. / Only the business admin can do this.');
+        $me = $request->user();
+        abort_unless(SalonAccess::canConfigure($me) || SalonAccess::can($me, 'inv_view_cash'), 403, 'Ni mmiliki au mhasibu tu anayeweza kufanya hivi. / Only the owner or the accountant can do this.');
     }
 
     /** @return array{0: string, 1: string} the days asked for (this month by default) */
@@ -169,7 +171,7 @@ class SalonLateController extends Controller
     #[OA\Post(path: '/inventory/salon/late/payments', summary: 'Late in/out: pay a staff member out of what their services brought in (never a business expense)', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 201, description: 'Created')])]
     public function pay(Request $request): JsonResponse
     {
-        $this->requireOwner($request);
+        $this->requirePayer($request);
         $data = $request->validate([
             'staff_id' => 'required|string|max:64',
             'amount' => 'required|numeric|min:1|max:100000000',
@@ -223,7 +225,7 @@ class SalonLateController extends Controller
     #[OA\Delete(path: '/inventory/salon/late/payments/{id}', summary: 'Late in/out: take back a payment recorded by mistake', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 200, description: 'Success')])]
     public function destroyPayment(Request $request, int $id): JsonResponse
     {
-        $this->requireOwner($request);
+        $this->requirePayer($request);
         abort_if(DB::table('inventory_late_payments')->where('id', $id)->doesntExist(), 404, 'Not found');
         DB::table('inventory_late_payments')->where('id', $id)->delete();
 
@@ -233,7 +235,7 @@ class SalonLateController extends Controller
     #[OA\Post(path: '/inventory/salon/late/entries/{id}/cancel', summary: 'Late in/out: cancel a line rung up by mistake', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 200, description: 'Success')])]
     public function cancel(Request $request, int $id): JsonResponse
     {
-        $this->requireOwner($request);
+        $this->requirePayer($request);
         $data = $request->validate(['reason' => 'required|string|min:3|max:160']);
         $row = DB::table('inventory_late_entries')->where('id', $id)->first();
         abort_if($row === null, 404, 'Not found');

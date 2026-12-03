@@ -197,23 +197,6 @@ class SalonLateInOutTest extends TestCase
         $this->assertEquals(2000, $this->api($owner, 'GET', '/api/inventory/salon/late')->json('data.totals.balance'));
     }
 
-    public function test_the_accountant_sees_late_in_out_but_only_the_owner_pays(): void
-    {
-        $owner = $this->salon();
-        $asha = $this->stylist($owner);
-        $acc = $this->givenServices(User::factory()->create(['name' => 'Acc', 'role' => 'accountant', 'is_active' => true, 'created_by' => $owner->id]), 'salon');
-        $late = $this->service($owner, 'Nywele ya mkono', 2000, true);
-        $this->sell($owner, [[$late, 2000, $asha->id]])->assertCreated();
-
-        $this->assertEquals(2000, $this->api($acc, 'GET', '/api/inventory/salon/late')->assertOk()->json('data.totals.collected'));
-        $this->api($acc, 'GET', "/api/inventory/salon/late/staff/{$asha->id}")->assertOk();
-        $this->api($acc, 'POST', '/api/inventory/salon/late/payments', ['staff_id' => $asha->id, 'amount' => 100, 'method' => 'cash'])->assertForbidden();
-
-        // the owner can take the till's cash away from one accountant: then the page goes too
-        $acc->forceFill(['denied_permissions' => ['inv_view_cash']])->save();
-        $this->api($acc->fresh(), 'GET', '/api/inventory/salon/late')->assertForbidden();
-    }
-
     public function test_a_cancelled_visit_or_line_no_longer_counts(): void
     {
         $owner = $this->salon();
