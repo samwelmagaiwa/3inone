@@ -497,7 +497,7 @@ class SalonStaffTest extends TestCase
         $this->assertCount(1, $this->sms->sent);
         $this->assertSame($owner->phone_number, $this->sms->sent[0]['to']);
         $this->assertSame(
-            'Leo Glow Salon: mapato TSh 40,000, matumizi TSh 10,000, faida TSh 30,000, wateja 1. Tofauti ya faida na jana: +TSh 30,000.',
+            'Leo Glow Salon: huduma mapato TSh 40,000, matumizi TSh 10,000; bidhaa mapato TSh 0, matumizi TSh 0. Jumla: mapato TSh 40,000, matumizi TSh 10,000, faida TSh 30,000, wateja 1. Tofauti ya faida na jana: +TSh 30,000.',
             $this->sms->sent[0]['message']
         );
 
@@ -544,8 +544,8 @@ class SalonStaffTest extends TestCase
         $toTwo = $this->sms->to($two->phone_number)[0];
         $this->assertSame('GLOWSAL', $toOne['sender']);
         $this->assertSame('ROSESAL', $toTwo['sender']);
-        $this->assertStringContainsString('Leo Glow Salon: mapato TSh 40,000', $toOne['message']);
-        $this->assertStringContainsString('Leo Rose Salon: mapato TSh 15,000', $toTwo['message']);
+        $this->assertStringContainsString('Leo Glow Salon: huduma mapato TSh 40,000', $toOne['message']);
+        $this->assertStringContainsString('Leo Rose Salon: huduma mapato TSh 15,000', $toTwo['message']);
         $this->assertStringNotContainsString('Rose', $toOne['message']);
         $this->assertStringNotContainsString('Kesho', $toOne['message']);
         $this->assertStringNotContainsString('tomorrow', $toOne['message']);

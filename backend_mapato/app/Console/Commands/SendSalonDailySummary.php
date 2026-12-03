@@ -8,6 +8,7 @@ use App\Services\SmsService;
 use App\Support\Inventory\ShopTexts;
 use App\Support\Salon\AppointmentPlanner;
 use App\Support\Salon\DailySummary;
+use App\Support\Salon\SalonKindDetails;
 use App\Support\Salon\SalonFinance;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -65,7 +66,16 @@ class SendSalonDailySummary extends Command
         };
         [$s, $personal] = $figures($today);
         [$before] = $figures($today->copy()->subDay());
-        $text = DailySummary::message((string) $business->name, $s, (float) $before['net_profit'], $personal);
+        // What the services and the goods each brought in and spent (an expense in the Shop unit is the goods', any other the services'),
+        // the same as the "All service details" / "All goods details" pages; if that cannot be worked out the text is the short one.
+        $split = null;
+        try {
+            $kind = fn (string $k): array => (fn (array $c) => [(float) $c['sales'], (float) $c['expenses']])(SalonKindDetails::build($k, $today, $today)['cards']);
+            $split = ['services' => $kind('services'), 'goods' => $kind('goods')];
+        } catch (\Throwable $e) {
+            report($e);
+        }
+        $text = DailySummary::message((string) $business->name, $s, (float) $before['net_profit'], $personal, $split);
         if ($dry) {
             $this->note("would text {$business->name}: {$text}");
 
