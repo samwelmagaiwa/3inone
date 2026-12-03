@@ -15,7 +15,7 @@ class ReportGridColumn {
 
 /// One row: its cells (in the columns' order), and the key its first cell carries so tests and taps can find it.
 class ReportGridRow {
-  const ReportGridRow({required this.cells, this.key, this.onTap, this.sub});
+  const ReportGridRow({required this.cells, this.key, this.onTap, this.sub, this.action});
 
   final List<String> cells;
   final String? key;
@@ -23,12 +23,15 @@ class ReportGridRow {
 
   /// A small line under the first cell.
   final String? sub;
+
+  /// The row's three dots (shown in the last column when the table has [ReportGridTable.actions]).
+  final Widget? action;
 }
 
 /// The monthly report's small lists as grid tables, in the look of Profit by category: a teal-to-blue heading with white capitals, numbered
 /// rows with lines between every cell and soft stripes, and an optional total row at the foot. On a narrow phone it scrolls sideways.
 class ReportGridTable extends StatelessWidget {
-  const ReportGridTable({super.key, required this.columns, required this.rows, this.total, this.numbered = true});
+  const ReportGridTable({super.key, required this.columns, required this.rows, this.total, this.numbered = true, this.actions = false});
 
   final List<ReportGridColumn> columns;
   final List<ReportGridRow> rows;
@@ -36,6 +39,11 @@ class ReportGridTable extends StatelessWidget {
   /// A last row in bold on a tinted band (its first cell is the label).
   final List<String>? total;
   final bool numbered;
+
+  /// A narrow last column holding each row's three dots ([ReportGridRow.action]).
+  final bool actions;
+
+  static const double _actW = 44;
 
   static const Color _line = Colors.white24;
   static const double _noW = 34;
@@ -48,13 +56,14 @@ class ReportGridTable extends StatelessWidget {
     for (final ReportGridColumn c in columns) {
       w[i++] = c.number ? FixedColumnWidth(c.width) : const FlexColumnWidth();
     }
+    if (actions) w[i] = const FixedColumnWidth(_actW);
     return w;
   }
 
   @override
   Widget build(final BuildContext context) {
     return LayoutBuilder(builder: (final BuildContext context, final BoxConstraints box) {
-      final double needed = (numbered ? _noW : 0) + columns.fold<double>(0, (final double s, final ReportGridColumn c) => s + (c.number ? c.width : _textMinW));
+      final double needed = (numbered ? _noW : 0) + (actions ? _actW : 0) + columns.fold<double>(0, (final double s, final ReportGridColumn c) => s + (c.number ? c.width : _textMinW));
       final double width = box.maxWidth.isFinite ? math.max(box.maxWidth, needed) : needed;
       const TextStyle head = TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w900, letterSpacing: 0.6);
 
@@ -74,6 +83,7 @@ class ReportGridTable extends StatelessWidget {
                   children: <Widget>[
                     if (numbered) _cell(const Text('#', style: head)),
                     for (final ReportGridColumn c in columns) _cell(Text(c.label.toUpperCase(), style: head, textAlign: c.number ? TextAlign.right : TextAlign.left), right: c.number),
+                    if (actions) const SizedBox.shrink(),
                   ],
                 ),
                 for (int r = 0; r < rows.length; r++)
@@ -82,6 +92,7 @@ class ReportGridTable extends StatelessWidget {
                     children: <Widget>[
                       if (numbered) _tap(rows[r], _cell(Text('${r + 1}', style: const TextStyle(color: Colors.white60, fontSize: 12, fontWeight: FontWeight.w700)))),
                       for (int c = 0; c < columns.length; c++) _tap(rows[r], _body(rows[r], c), first: c == 0),
+                      if (actions) Center(child: rows[r].action ?? const SizedBox.shrink()),
                     ],
                   ),
                 if (total != null)
@@ -94,6 +105,7 @@ class ReportGridTable extends StatelessWidget {
                           Text(c < total!.length ? total![c] : '', textAlign: columns[c].number ? TextAlign.right : TextAlign.left, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
                           right: columns[c].number,
                         ),
+                      if (actions) const SizedBox.shrink(),
                     ],
                   ),
               ],

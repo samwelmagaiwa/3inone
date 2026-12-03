@@ -134,6 +134,7 @@ export class ProductsPage implements OnInit {
   protected fCommission = '';
   protected fCommissionFixed = '';
   protected fCommissionOn = false;
+  protected fLate = false;
   protected readonly fOptions = signal<OptionRow[]>([]);
   protected readonly fStaff = signal<string[]>([]);
   protected fIsPackage = false;
@@ -310,6 +311,7 @@ export class ProductsPage implements OnInit {
     this.fCommission = p?.commission_percent === null || p?.commission_percent === undefined ? '' : String(p.commission_percent);
     this.fCommissionFixed = p?.commission_fixed ? String(p.commission_fixed) : '';
     this.fCommissionOn = !!(p?.commission_percent || p?.commission_fixed);
+    this.fLate = !!p?.late_in_out;
     this.fStaff.set(p?.staff_ids ?? []);
     this.fIsPackage = !!p?.package_sessions;
     this.fPkgService = p?.package_service_id ? String(p.package_service_id) : '';
@@ -447,6 +449,7 @@ export class ProductsPage implements OnInit {
       rebook_after_weeks: rebook,
       commission_percent: commission,
       commission_fixed: commissionFixed,
+      late_in_out: this.fIsService && this.fLate,
       package_sessions: pkgSessions,
       package_service_id: pkgService,
       package_valid_days: pkgDays,

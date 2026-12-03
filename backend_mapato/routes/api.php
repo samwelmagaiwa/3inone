@@ -893,12 +893,18 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('inventory/salon/staff-profiles',       [SalonMoneyController::class, 'profiles'])->middleware('salon_module:inv_salon_schedule,inv_salon_payroll');
         Route::get('inventory/salon/payroll',              [SalonMoneyController::class, 'payroll'])->middleware('salon_module:inv_salon_payroll');
         Route::get('inventory/salon/payouts',              [SalonMoneyController::class, 'payouts'])->middleware('salon_module:inv_salon_payroll');
+        // Late in/out: services kept out of the business, paid to the staff (the owner and managers; checked in the controller too).
+        Route::get('inventory/salon/late',                 [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'index'])->middleware('salon_module:inv_salon_payroll');
+        Route::get('inventory/salon/late/staff/{staffId}', [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'staff'])->middleware('salon_module:inv_salon_payroll');
     });
     Route::middleware('inv_perm:inv_manage_settings')->group(function () {
         Route::put('inventory/salon/settings',             [SalonController::class, 'updateSettings']);
         Route::match(['put', 'patch'], 'inventory/salon/staff-profiles/{staffId}', [SalonMoneyController::class, 'saveProfile'])->middleware('salon_module:inv_salon_schedule,inv_salon_payroll');
         Route::post('inventory/salon/payouts',             [SalonMoneyController::class, 'storePayout'])->middleware('salon_module:inv_salon_payroll');
         Route::delete('inventory/salon/payouts/{id}',      [SalonMoneyController::class, 'destroyPayout'])->middleware('salon_module:inv_salon_payroll');
+        Route::post('inventory/salon/late/payments',       [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'pay'])->middleware('salon_module:inv_salon_payroll');
+        Route::delete('inventory/salon/late/payments/{id}', [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'destroyPayment'])->whereNumber('id')->middleware('salon_module:inv_salon_payroll');
+        Route::post('inventory/salon/late/entries/{id}/cancel', [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'cancel'])->whereNumber('id')->middleware('salon_module:inv_salon_payroll');
     });
 
     // ── Product units & pricing ───────────────────────────────────────────────

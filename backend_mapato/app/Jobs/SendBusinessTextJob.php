@@ -32,6 +32,9 @@ class SendBusinessTextJob implements ShouldQueue
 
     public const SALON_FEEDBACK = 'salon_feedback';
 
+    /** A salon visit of Late in/out services only (no sale): args [the visit's L- reference]. */
+    public const SALON_FEEDBACK_LATE = 'salon_feedback_late';
+
     /** @param  array<int, int|float|string>  $args */
     public function __construct(
         public string $kind,
@@ -71,6 +74,7 @@ class SendBusinessTextJob implements ShouldQueue
                 self::RECEIPT => ShopTexts::afterSale((int) $this->args[0]),
                 self::DEBT_THANKS => ShopTexts::afterDebtPayment((int) $this->args[0], (float) $this->args[1]),
                 self::SALON_FEEDBACK => SalonFeedback::afterPaid((int) $this->args[0]),
+                self::SALON_FEEDBACK_LATE => SalonFeedback::afterLate((string) $this->args[0]),
                 default => Log::warning("Unknown business text: {$this->kind}"),
             };
         };

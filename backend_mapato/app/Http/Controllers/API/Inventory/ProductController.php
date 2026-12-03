@@ -296,6 +296,8 @@ class ProductController extends Controller
             'commission_percent' => 'nullable|numeric|min:0|max:100',
             // ... or a fixed amount each time it is done (the fixed amount wins when both are given).
             'commission_fixed' => 'nullable|numeric|min:0',
+            // Salon: a Late in/out service: what it brings in is not the business's, it goes to the staff page of its own.
+            'late_in_out' => 'sometimes|boolean',
             // Salon: a package gives N visits of another service, for so many days.
             'package_sessions' => 'nullable|integer|min:2|max:100',
             'package_service_id' => 'nullable|integer',
@@ -403,6 +405,9 @@ class ProductController extends Controller
                 ]
                 : []),
             'tax_percent' => $p['tax_percent'] ?? null,
+            ...(\Illuminate\Support\Facades\Schema::hasColumn('inventory_products', 'late_in_out') && \App\Support\Tenancy\TenantContext::service() === 'salon'
+                ? ['late_in_out' => !empty($p['is_service']) && !empty($p['late_in_out'])]
+                : []),
             ...(\Illuminate\Support\Facades\Schema::hasColumn('inventory_products', 'department_id') && \App\Support\Tenancy\TenantContext::service() === 'salon'
                 ? ['department_id' => $p['department_id'] ?? null]
                 : []),
@@ -710,6 +715,8 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             'commission_percent' => 'nullable|numeric|min:0|max:100',
             // ... or a fixed amount each time it is done (the fixed amount wins when both are given).
             'commission_fixed' => 'nullable|numeric|min:0',
+            // Salon: a Late in/out service: what it brings in is not the business's, it goes to the staff page of its own.
+            'late_in_out' => 'sometimes|boolean',
             // Salon: a package gives N visits of another service, for so many days.
             'package_sessions' => 'nullable|integer|min:2|max:100',
             'package_service_id' => 'nullable|integer',
@@ -742,6 +749,14 @@ responses: [new OA\Response(response: 200, description: 'Success')],
         if (!empty($data['is_service'])) {
             $data['quantity'] = 0;
             $data['min_stock'] = 0;
+        }
+        // Late in/out is a salon service's mark only: goods never carry it.
+        if (\App\Support\Tenancy\TenantContext::service() !== 'salon' || !\Illuminate\Support\Facades\Schema::hasColumn('inventory_products', 'late_in_out')) {
+            unset($data['late_in_out']);
+        } elseif (array_key_exists('is_service', $data) && empty($data['is_service'])) {
+            $data['late_in_out'] = false;
+        } elseif (!empty($data['late_in_out']) && !array_key_exists('is_service', $data) && empty($existing->is_service)) {
+            $data['late_in_out'] = false;
         }
 
         // How an item is counted can be changed: pieces <-> weight <-> volume, or a different label (pcs, pack, kg ...). A different LABEL

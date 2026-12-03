@@ -58,6 +58,8 @@ final class TenantTables
         'inventory_feedback_requests',
         'inventory_goods_receipt_lines',
         'inventory_goods_receipts',
+        'inventory_late_entries',
+        'inventory_late_payments',
         'inventory_loyalty_ledger',
         'inventory_month_snapshots',
         'inventory_notifications',

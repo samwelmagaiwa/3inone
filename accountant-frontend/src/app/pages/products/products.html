@@ -300,6 +300,11 @@
       <!-- Two sides: what is paid (commission, price options) on the left, who does it and the package on the right -->
       <div class="md:col-span-2 lg:col-span-3 grid grid-cols-1 lg:grid-cols-2 gap-x-8 gap-y-5" data-testid="prod-service-sides">
         <div class="space-y-4" data-testid="prod-side-left">
+      <!-- Late in/out: what this service brings in is the staff's (collected apart, paid on the Late in/out page), never the business's -->
+      <label class="flex items-start gap-3 text-sm font-bold text-slate-700 cursor-pointer">
+        <input type="checkbox" name="pLate" [(ngModel)]="fLate" data-testid="prod-late" style="margin-top: 3px">
+        <span>{{ i18n.t('prod.form.late') }}<br><span class="text-xs text-slate-400 font-semibold">{{ i18n.t('prod.form.late.hint') }}</span></span>
+      </label>
       <label class="flex items-center gap-3 text-sm font-bold text-slate-700 cursor-pointer">
         <input type="checkbox" name="pCommissionOn" [(ngModel)]="fCommissionOn" data-testid="prod-commission-on"> {{ i18n.t('prod.form.commission.on') }}
       </label>

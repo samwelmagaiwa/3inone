@@ -28,6 +28,7 @@ import 'hubs/finance_reports_hub_screen.dart';
 import 'notifications/approval_notifications_screen.dart';
 import 'reports/profit_by_product_screen.dart';
 import 'hubs/salon_finance_hub_screen.dart';
+import 'salon/late_in_out_screen.dart';
 import 'salon/branch_stock_screen.dart';
 import 'salon/branch_sales_screen.dart';
 import 'salon/branches_screen.dart';
@@ -307,6 +308,14 @@ List<_InvMenuEntry> _salonEntries(LocalizationService loc) {
       color: ThemeConstants.successGreen,
       pageBuilder: () => const SalonFinanceHubScreen(),
       visible: (UserPermissions p) => p.has('inv_salon_money'),
+    ),
+    _InvMenuEntry(
+      key: 'late_in_out',
+      staticTitle: 'Late in/out',
+      icon: Icons.schedule_rounded,
+      color: ThemeConstants.warningAmber,
+      pageBuilder: () => ThemeConstants.buildScaffold(flat: true, title: 'Late in/out', body: const LateInOutScreen()),
+      visible: (UserPermissions p) => p.has('inv_salon_payroll'),
     ),
     _InvMenuEntry(
       key: 'team',

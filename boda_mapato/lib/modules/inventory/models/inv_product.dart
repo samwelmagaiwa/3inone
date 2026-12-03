@@ -39,6 +39,7 @@ class InvProduct {
     this.departmentId,
     this.commissionPercent,
     this.commissionFixed,
+    this.lateInOut = false,
     this.packageSessions,
     this.packageServiceId,
     this.packageValidDays,
@@ -96,6 +97,9 @@ class InvProduct {
 
   /// Salon: a fixed amount the stylist earns each time it is done (wins over the percent when both are given).
   double? commissionFixed;
+
+  /// Salon: a Late in/out service: what it brings in is the staff's (the Late in/out page), never the business's.
+  bool lateInOut;
 
   /// Salon: a package is a service that, once bought, gives the client [packageSessions] visits of [packageServiceId]
   /// (valid for [packageValidDays] days, or for ever when null).

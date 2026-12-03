@@ -64,6 +64,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   final TextEditingController _commission = TextEditingController();
   final TextEditingController _commissionFixed = TextEditingController();
   bool _commissionOn = false;
+  // Salon: a Late in/out service (its money is the staff's, never the business's)
+  bool _lateInOut = false;
   final TextEditingController _packageSessions = TextEditingController();
   final TextEditingController _packageDays = TextEditingController();
   bool _isPackage = false;
@@ -177,6 +179,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _commission.text = p.commissionPercent == null ? '' : _plainNumber(p.commissionPercent!);
       _commissionFixed.text = p.commissionFixed == null ? '' : formatAmount(p.commissionFixed);
       _commissionOn = p.commissionPercent != null || p.commissionFixed != null;
+      _lateInOut = p.lateInOut;
       _isPackage = p.isPackage;
       _packageServiceId = p.packageServiceId;
       _packageSessions.text = p.packageSessions?.toString() ?? '';
@@ -776,6 +779,15 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 keyboard: TextInputType.number, hint: 'e.g. 120', inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
             right: _input(sw ? 'Mkumbushe baada ya (wiki)' : 'Remind after (weeks)', _rebook,
                 keyboard: TextInputType.number, hint: 'e.g. 6', inputFormatters: [FilteringTextInputFormatter.digitsOnly]),
+          ),
+          SizedBox(height: 8.h),
+          _switchRow(sw ? 'Huduma ya Late in/out' : 'Late in/out service', _lateInOut, (bool v) => setState(() => _lateInOut = v), key: const ValueKey<String>('service_late_switch')),
+          Padding(
+            padding: EdgeInsets.only(top: 4.h, left: 4.w),
+            child: Text(
+              sw ? 'Inachoingiza si cha biashara: kinawekwa kando kwa wafanyakazi (Late in/out) na hakihesabiwi kwenye mauzo.' : 'What it brings in does not belong to the business: it is kept apart for the staff (Late in/out) and never counted in sales.',
+              style: ThemeConstants.captionStyle,
+            ),
           ),
           SizedBox(height: 8.h),
           _switchRow(sw ? 'Mhudumu apate kamisheni' : 'Stylist earns a commission', _commissionOn, (bool v) => setState(() => _commissionOn = v), key: const ValueKey<String>('service_commission_switch')),
@@ -1666,6 +1678,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         departmentId: _unitToSend(),
         commissionPercent: _isService ? commission : null,
         commissionFixed: _isService ? commissionFixed : null,
+        lateInOut: _isService ? _lateInOut : null,
         packageSessions: _isService && _isPackage ? packageSessions : null,
         packageServiceId: _isService && _isPackage ? _packageServiceId : null,
         packageValidDays: _isService && _isPackage ? packageDays : null,
@@ -1706,6 +1719,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         departmentId: _unitToSend(),
         commissionPercent: _isService ? commission : null,
         commissionFixed: _isService ? commissionFixed : null,
+        lateInOut: _isService ? _lateInOut : null,
         packageSessions: _isService && _isPackage ? packageSessions : null,
         packageServiceId: _isService && _isPackage ? _packageServiceId : null,
         packageValidDays: _isService && _isPackage ? packageDays : null,

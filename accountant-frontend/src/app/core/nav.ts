@@ -7,7 +7,7 @@ import { gCan, groupHasMember, groupRights } from './groups/groups-rights';
  * The server enforces the same rights; this keeps the screens honest.
  */
 export interface NavItem {
-  key: 'dashboard' | 'kind_services' | 'kind_goods' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'sms_usage' | 'departments' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
+  key: 'dashboard' | 'kind_services' | 'kind_goods' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'sms_usage' | 'departments' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'team' | 'payroll' | 'late' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings';
   path: string;
   labelKey: string;
   hintKey: string;
@@ -234,6 +234,15 @@ export const NAV: NavItem[] = [
     hintKey: 'nav.payroll.hint',
     group: 'money',
     icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z',
+    allowed: (a) => a.service() === 'salon' && a.can('inv_salon_payroll'),
+  },
+  {
+    key: 'late',
+    path: '/late',
+    labelKey: 'nav.late',
+    hintKey: 'nav.late.hint',
+    group: 'money',
+    icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
     allowed: (a) => a.service() === 'salon' && a.can('inv_salon_payroll'),
   },
   {

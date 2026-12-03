@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../../../services/api_service.dart';
 import '../models/kind_details.dart';
+import '../models/late_in_out.dart';
 import '../models/salon_models.dart';
 
 /// The salon's calls to the server. The screens take one of these so a test can hand them a fake with canned
@@ -181,6 +182,34 @@ class SalonApi {
 
   Future<void> deletePayout(final int id) async {
     await _api.delete('/inventory/salon/payouts/$id');
+  }
+
+  // ---------------------------------------------------------------- Late in/out (never the business's money)
+
+  Future<LateReport> late({required final DateTime from, required final DateTime to}) async =>
+      LateReport.fromJson(_data(await _api.get('/inventory/salon/late?from=${_day(from)}&to=${_day(to)}')));
+
+  Future<LateStaffPage> lateStaff(final String staffId, {required final DateTime from, required final DateTime to}) async =>
+      LateStaffPage.fromJson(_data(await _api.get('/inventory/salon/late/staff/$staffId?from=${_day(from)}&to=${_day(to)}')));
+
+  /// Pays a staff member out of what their Late in/out services brought in (never more than their balance; not cash needs a reference).
+  Future<void> payLate({required final String staffId, required final double amount, required final DateTime paidOn, required final String method, final String? reference, final String? note}) async {
+    await _api.post('/inventory/salon/late/payments', <String, dynamic>{
+      'staff_id': staffId,
+      'amount': amount,
+      'paid_on': _day(paidOn),
+      'method': method,
+      if (method != 'cash' && reference != null && reference.trim().isNotEmpty) 'reference': reference.trim(),
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    });
+  }
+
+  Future<void> deleteLatePayment(final int id) async {
+    await _api.delete('/inventory/salon/late/payments/$id');
+  }
+
+  Future<void> cancelLateEntry(final int id, final String reason) async {
+    await _api.post('/inventory/salon/late/entries/$id/cancel', <String, dynamic>{'reason': reason});
   }
 
   Future<List<StaffProfile>> staffProfiles() async {

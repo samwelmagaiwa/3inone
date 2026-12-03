@@ -130,6 +130,9 @@ final class SalonFeedback
             return;
         }
 
+        // The visit's Late in/out services were taken out of the sale, but the client paid for them too: the text says the whole visit.
+        [$lateAmount, $lateServices] = SalonLateShift::forSale($saleId);
+
         $token = Str::random(40);
         $business = self::business();
         $id = DB::table('inventory_feedback_requests')->insertGetId([
@@ -146,7 +149,50 @@ final class SalonFeedback
         try {
             $services = DB::table('inventory_sale_items as si')->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
                 ->where('si.sale_id', $saleId)->where('si.is_service', true)->pluck('p.name')->filter()->unique()->values()->all();
-            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total, $services));
+            $services = array_values(array_unique(array_merge($services, $lateServices)));
+            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total + $lateAmount, $services));
+        } catch (\Throwable) {
+            $sent = false;
+        }
+        if (!$sent) {
+            DB::table('inventory_feedback_requests')->where('id', $id)->delete();
+        }
+    }
+
+    /**
+     * A visit of Late in/out services only (no sale was made): the client gets the same text as after any visit, once.
+     */
+    public static function afterLate(string $number): void
+    {
+        if (!self::active() || !self::isOn() || !SalonLateShift::active()) {
+            return;
+        }
+        $lines = DB::table('inventory_late_entries')->where('number', $number)->whereNull('sale_id')->whereNull('cancelled_at')->orderByDesc('amount')->orderBy('id')->get();
+        $first = $lines->first();
+        if ($first === null || $first->customer_id === null || !\Illuminate\Support\Facades\Cache::add('salon_late_text:' . $number, 1, now()->addDays(self::VALID_DAYS))) {
+            return;
+        }
+        $client = DB::table('inventory_customers')->where('id', $first->customer_id)->first();
+        $phone = trim((string) ($client->phone ?? ''));
+        if ($client === null || $phone === '' || (bool) ($client->sms_opt_out ?? false)) {
+            return;
+        }
+
+        $token = Str::random(40);
+        $business = self::business();
+        $id = DB::table('inventory_feedback_requests')->insertGetId([
+            'token' => $token,
+            'customer_id' => (int) $first->customer_id,
+            'sale_id' => null,
+            'staff_id' => $first->staff_id,
+            'staff_name' => $first->staff_name,
+            'expires_at' => now()->addDays(self::VALID_DAYS),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        try {
+            $services = $lines->pluck('product_name')->filter()->unique()->values()->all();
+            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $lines->sum('amount'), $services));
         } catch (\Throwable) {
             $sent = false;
         }

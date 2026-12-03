@@ -165,8 +165,9 @@ export class TillApi {
     return this.http.get<{ data: CreditCheck }>(`${API}/inventory/credit/customers/${customerId}/check`, { params: { amount } }).pipe(map((r) => r.data));
   }
 
-  createSale(body: Record<string, unknown>): Observable<{ id: number; number: string }> {
-    return this.http.post<{ data: { id: number; number: string } }>(`${API}/inventory/sales`, body).pipe(map((r) => r.data));
+  /** `late_only`: a salon visit of Late in/out services alone, which makes no sale (nothing to open). */
+  createSale(body: Record<string, unknown>): Observable<{ id: number; number: string; late_only?: boolean; total?: number }> {
+    return this.http.post<{ data: { id: number; number: string; late_only?: boolean; total?: number } }>(`${API}/inventory/sales`, body).pipe(map((r) => r.data));
   }
 
   sale(id: number): Observable<SaleDetail> {

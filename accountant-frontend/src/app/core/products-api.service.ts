@@ -41,6 +41,7 @@ export function parseProduct(r: Record<string, unknown>): Product {
     rebook_after_weeks: numOrNull(r['rebook_after_weeks']),
     commission_percent: numOrNull(r['commission_percent']),
     commission_fixed: numOrNull(r['commission_fixed']),
+    late_in_out: r['late_in_out'] === true || r['late_in_out'] === 1 || r['late_in_out'] === '1',
     package_sessions: numOrNull(r['package_sessions']),
     package_service_id: numOrNull(r['package_service_id']),
     package_valid_days: numOrNull(r['package_valid_days']),

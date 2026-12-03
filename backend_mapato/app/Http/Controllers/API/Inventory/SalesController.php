@@ -794,6 +794,13 @@ responses: [new OA\Response(response: 200, description: 'Success')],
 
             \App\Support\Salon\SalonMaterials::restore($this->ledger, (int) $id, (string) $sale->number, optional($request->user())->id);
 
+            // The visit's Late in/out services go with it (a cancelled visit is rung up again in full).
+            if (\App\Support\Salon\SalonLateShift::active()) {
+                DB::table('inventory_late_entries')->where('sale_id', $id)->whereNull('cancelled_at')->update([
+                    'cancelled_at' => now(), 'cancelled_by' => optional($request->user())->id, 'cancel_reason' => mb_substr((string) $data['reason'], 0, 160), 'updated_at' => now(),
+                ]);
+            }
+
             $this->audit->record($request, 'sale', $id, 'cancelled', [
                 'payment_status' => $sale->payment_status,
                 'total'          => $sale->total,
@@ -1171,6 +1178,13 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             }
         }
 
+        // A salon's Late in/out services are not the business's: they leave the sale here (paid out of what the client gave) and are
+        // written apart, per staff member. A visit of nothing else makes no sale.
+        $late = \App\Support\Salon\SalonLateShift::split($request);
+        if ($late !== null && $late['only']) {
+            return \App\Support\Salon\SalonLateShift::answerAlone($late, $request);
+        }
+
         if (in_array($request->payment_status, ['debt', 'partial']) && empty($request->customer_id)) {
             return response()->json(['message' => 'Customer required for debt/partial'], 422);
         }
@@ -1205,7 +1219,7 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             $units[$index] = $unit;
         }
 
-        $response = DB::transaction(function () use ($request, $units, $perksPlan) {
+        $response = DB::transaction(function () use ($request, $units, $perksPlan, $late) {
             // Never sell more than is in stock. Checked first, for the whole cart and under a row lock, so
             // the same product on two lines (or two tills at once) cannot slip past, and nothing is written
             // when it is short.
@@ -1473,6 +1487,10 @@ responses: [new OA\Response(response: 200, description: 'Success')],
                         : 'Auto: customer returned crates at sale ' . $number,
                     userId: optional($request->user())->id,
                 );
+            }
+
+            if ($late !== null) {
+                \App\Support\Salon\SalonLateShift::record($late, (int) $saleId, $request);
             }
 
             $this->audit->record($request, 'sale', (int) $saleId, 'created', null, [

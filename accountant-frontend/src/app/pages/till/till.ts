@@ -1162,8 +1162,13 @@ export class TillPage implements OnInit, OnDestroy {
     this.formError.set('');
     try {
       const made = await firstValueFrom(this.api.createSale(built.payload!));
-      const sale = await firstValueFrom(this.api.sale(made.id));
-      this.done.set(sale);
+      if (made.late_only) {
+        // Late in/out services alone: no sale of the business, they went to the Late in/out page
+        this.toast.success(this.i18n.t('till.late.only', tsh(made.total ?? 0), made.number), this.i18n.t('till.done.title'));
+        this.step.set(1);
+      } else {
+        this.done.set(await firstValueFrom(this.api.sale(made.id)));
+      }
       this.tried.set(false);
       this.till.clear();
       this.paidText = '';

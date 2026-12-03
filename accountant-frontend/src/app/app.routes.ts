@@ -38,6 +38,7 @@ export const routes: Routes = [
       { path: 'rebook', canActivate: [canOpen('rebook')], loadComponent: () => import('./pages/rebook/rebook').then((m) => m.RebookPage) },
       { path: 'team', canActivate: [canOpen('team')], loadComponent: () => import('./pages/team/team').then((m) => m.TeamPage) },
       { path: 'payroll', canActivate: [canOpen('payroll')], loadComponent: () => import('./pages/payroll/payroll').then((m) => m.PayrollPage) },
+      { path: 'late', canActivate: [canOpen('late')], loadComponent: () => import('./pages/late/late').then((m) => m.LatePage) },
       { path: 'export', canActivate: [canOpen('export')], loadComponent: () => import('./pages/export/export').then((m) => m.ExportPage) },
       { path: 'business', canActivate: [canOpen('business')], loadComponent: () => import('./pages/business/business').then((m) => m.BusinessPage) },
       { path: 'salon-settings', canActivate: [canOpen('salon_settings')], loadComponent: () => import('./pages/salon-settings/salon-settings').then((m) => m.SalonSettingsPage) },

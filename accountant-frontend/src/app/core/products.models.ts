@@ -26,6 +26,8 @@ export interface Product {
   rebook_after_weeks: number | null;
   commission_percent: number | null;
   commission_fixed: number | null;
+  /** Salon: a Late in/out service (its money is the staff's, never the business's). */
+  late_in_out: boolean;
   package_sessions: number | null;
   package_service_id: number | null;
   package_valid_days: number | null;
@@ -72,6 +74,7 @@ export interface ProductBody {
   rebook_after_weeks: number | null;
   commission_percent: number | null;
   commission_fixed: number | null;
+  late_in_out?: boolean;
   package_sessions: number | null;
   package_service_id: number | null;
   package_valid_days: number | null;
