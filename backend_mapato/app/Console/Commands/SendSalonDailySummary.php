@@ -73,7 +73,7 @@ class SendSalonDailySummary extends Command
             $kind = function (string $k) use ($today): array {
                 $d = SalonKindDetails::build($k, $today, $today);
 
-                return array_intersect_key($d['cards'], array_flip(['sales', 'expenses', 'cash_received', 'cash_expenses', 'cash_in_hand'])) + ['received' => $d['received']];
+                return array_intersect_key($d['cards'], array_flip(['sales', 'expenses', 'cash_received', 'cash_expenses', 'cash_in_hand', 'received_total', 'bank'])) + ['received' => $d['received']];
             };
             $split = ['services' => $kind('services'), 'goods' => $kind('goods')];
         } catch (\Throwable $e) {

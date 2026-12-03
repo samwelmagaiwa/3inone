@@ -500,8 +500,8 @@ class SalonStaffTest extends TestCase
             implode("
 ", [
                 'Glow Salon - Ripoti ya 07/10/2026', '',
-                'HUDUMA', 'Mauzo: TSh 40,000', 'Matumizi: TSh 10,000', 'Taslimu TSh 40,000 - matumizi ya taslimu TSh 10,000 = mkononi TSh 30,000', '',
-                'BIDHAA', 'Mauzo: TSh 0', 'Matumizi: TSh 0', 'Taslimu TSh 0 - matumizi ya taslimu TSh 0 = mkononi TSh 0', '',
+                'HUDUMA', 'Mauzo: TSh 40,000', 'Matumizi: TSh 10,000', 'Taslimu TSh 40,000 - matumizi ya taslimu TSh 10,000 = mkononi TSh 30,000', 'NMB Bank: yote TSh 40,000 - matumizi TSh 10,000 = TSh 30,000', '',
+                'BIDHAA', 'Mauzo: TSh 0', 'Matumizi: TSh 0', 'Taslimu TSh 0 - matumizi ya taslimu TSh 0 = mkononi TSh 0', 'NBC Bank: yote TSh 0 - matumizi TSh 0 = TSh 0', '',
                 'JUMLA', 'Mauzo: TSh 40,000', 'Matumizi: TSh 10,000', 'Faida: TSh 30,000', 'Wateja: 1', 'Tofauti ya faida na jana: +TSh 30,000',
             ]),
             $this->sms->sent[0]['message']

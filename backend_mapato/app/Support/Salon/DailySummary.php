@@ -38,7 +38,9 @@ final class DailySummary
      *   Matumizi: TSh 30,000
      *   Taslimu TSh 100,000 - matumizi ya taslimu TSh 20,000 = mkononi TSh 80,000
      *   M-Pesa: TSh 50,000
-     *   BIDHAA
+     *   NMB Bank: yote TSh 150,000 - matumizi TSh 30,000 = TSh 120,000
+     *   BIDHAA ...
+     *   NBC Bank: yote TSh 35,000 - matumizi TSh 0 = TSh 35,000
      *   ...
      *   JUMLA
      *   Mauzo: TSh 185,000 ... Faida ... Wateja: 9
@@ -85,6 +87,11 @@ final class DailySummary
                     continue;
                 }
                 $lines[] = (self::WAYS[$way] ?? ucfirst(str_replace('_', ' ', $way))) . ': ' . $money($r['amount']);
+            }
+            // what goes to the bank (the services' to NMB, the goods' to NBC): all that was paid, any way (lipa namba, cash, bank),
+            // less all the expenses; the same as the bank card on the "All service / goods details" pages
+            if (array_key_exists('bank', $k)) {
+                $lines[] = ($kind === 'services' ? 'NMB Bank' : 'NBC Bank') . ': yote ' . $money($k['received_total'] ?? 0) . ' - matumizi ' . $money($k['expenses']) . ' = ' . $money($k['bank']);
             }
         }
         $lines[] = '';
