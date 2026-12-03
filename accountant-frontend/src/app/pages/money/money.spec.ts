@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TestBed } from '@angular/core/testing';
 
-import { byTestId, configure, settle, type } from '../../testing';
+import { byTestId, configure, settle } from '../../testing';
 import { MoneyPage, periodRange, readProfitLoss } from './money';
 
 describe('money page', () => {
@@ -48,50 +48,43 @@ describe('money page layout and dates', () => {
     return { h, fixture, el: fixture.nativeElement as HTMLElement, first };
   };
 
-  it('shows the statements as grid-lines tables under pinned figure cards, and the period is chosen with dates', async () => {
+  type Picker = { onPick: (p: { mode: 'day' | 'week' | 'month' | 'year'; date: string }) => void };
+
+  it('shows the statements as grid-lines tables under pinned figure cards, and the period is the one date field', async () => {
     const { el } = await open();
 
     expect(byTestId(el, 'pl-joined')!.querySelectorAll('table.grid-table.g-grid').length).toBeGreaterThanOrEqual(2);
     expect(el.querySelector('.g-pin [data-testid="pl-tiles"]')).not.toBeNull();
     expect(el.querySelectorAll('section.glass').length).toBe(0);
-    expect(el.querySelectorAll('.pl-chips .pill-tab').length).toBe(0);
-    expect((byTestId(el, 'pl-from') as HTMLInputElement).type).toBe('date');
-    expect((byTestId(el, 'pl-to') as HTMLInputElement).type).toBe('date');
+    expect(el.querySelector('[data-testid="pl-dates"] app-period-picker')).not.toBeNull();
+    expect(byTestId(el, 'pl-from')).toBeNull();
   });
 
   it('starts on this month: the first day of the month to today', async () => {
-    const { el, first } = await open();
+    const { first } = await open();
     const today = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
 
-    expect((byTestId(el, 'pl-from') as HTMLInputElement).value).toBe(`${today.getFullYear()}-${pad(today.getMonth() + 1)}-01`);
     expect(first.request.params.get('from')).toBe(`${today.getFullYear()}-${pad(today.getMonth() + 1)}-01`);
+    expect(first.request.params.get('to')).toBe(`${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`);
   });
 
-  it('the report follows when a date is written, with the two dates sent', async () => {
-    const { h, fixture, el } = await open();
+  it('a month picked asks for that whole month, a day for that day', async () => {
+    const { h, fixture } = await open();
+    const page = fixture.componentInstance as unknown as Picker;
 
-    type(el, '[data-testid=pl-from]', '2026-10-01');
-    type(el, '[data-testid=pl-to]', '2026-10-31');
+    page.onPick({ mode: 'month', date: '2026-10-05' });
     await settle(fixture);
-
-    const asked = h.http.match((r) => r.url.endsWith('/inventory/salon/profit-loss'));
-    const last = asked[asked.length - 1];
-    expect(last.request.params.get('from')).toBe('2026-10-01');
-    expect(last.request.params.get('to')).toBe('2026-10-31');
+    let asked = h.http.match((r) => r.url.endsWith('/inventory/salon/profit-loss'));
+    expect(asked[asked.length - 1].request.params.get('from')).toBe('2026-10-01');
+    expect(asked[asked.length - 1].request.params.get('to')).toBe('2026-10-31');
     asked.forEach((r) => r.flush({ data: {} }));
-  });
 
-  it('a quick pick fills in the two dates', async () => {
-    const { h, fixture, el } = await open();
-    const quick = byTestId(el, 'pl-quick') as HTMLSelectElement;
-
-    quick.value = 'today';
-    quick.dispatchEvent(new Event('change', { bubbles: true }));
+    page.onPick({ mode: 'day', date: '2026-10-07' });
     await settle(fixture);
-
-    const day = (byTestId(el, 'pl-from') as HTMLInputElement).value;
-    expect((byTestId(el, 'pl-to') as HTMLInputElement).value).toBe(day);
-    h.http.match((r) => r.url.endsWith('/inventory/salon/profit-loss')).forEach((r) => r.flush({ data: {} }));
+    asked = h.http.match((r) => r.url.endsWith('/inventory/salon/profit-loss'));
+    expect(asked[asked.length - 1].request.params.get('from')).toBe('2026-10-07');
+    expect(asked[asked.length - 1].request.params.get('to')).toBe('2026-10-07');
+    asked.forEach((r) => r.flush({ data: {} }));
   });
 });

@@ -35,11 +35,7 @@
       <app-table-toolbar [compact]="true" [search]="query()" (searchChange)="setQuery($event)" [placeholder]="i18n.t('exp.search')" [count]="rows().length" [noun]="noun()">
         <!-- The period, the export and the add button, on the same slim row as the search -->
         <div class="flex flex-wrap items-center gap-2">
-          <div class="flex flex-wrap gap-2" role="tablist">
-            @for (p of periods; track p) {
-              <button type="button" role="tab" class="pill-tab slim-tab" [class.is-active]="period() === p" [attr.aria-selected]="period() === p" (click)="setPeriod(p)" [attr.data-testid]="'period-' + p">{{ i18n.t('period.' + p) }}</button>
-            }
-          </div>
+          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
           @if (hasUnits()) {
             <select class="filter-select" name="expUnitFilter" [ngModel]="unitFilter()" (ngModelChange)="unitFilter.set($event); page.set(1)" [attr.aria-label]="i18n.t('exp.col.unit')" data-testid="exp-unit-filter">
               <option value="">{{ i18n.t('exp.unit.all') }}</option>

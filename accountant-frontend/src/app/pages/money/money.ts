@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { dayLabel, dayOf, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 
 type Period = 'today' | 'yesterday' | 'last7' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'custom';
 
@@ -114,19 +115,13 @@ export function periodRange(p: Period, now: Date, from = '', to = ''): [string, 
 
 @Component({
   selector: 'app-money',
-  imports: [FormsModule],
+  imports: [FormsModule, PeriodPickerComponent],
   template: `
     <div class="ad ph-page" data-testid="money-page">
       <!-- the dates and the main figures stay pinned while the statements scroll -->
       <div class="g-pin">
         <div class="g-toolbar pl-dates" data-testid="pl-dates">
-          <label class="pl-field">{{ i18n.t('pl.quick') }}
-            <select class="g-select" [ngModel]="period()" (ngModelChange)="pick($event)" data-testid="pl-quick">
-              @for (p of periods; track p) { <option [value]="p">{{ periodName(p) }}</option> }
-            </select>
-          </label>
-          <label class="pl-field">{{ i18n.t('ad.from') }} <input class="g-select" type="date" [ngModel]="from()" (ngModelChange)="setFrom($event)" data-testid="pl-from" /></label>
-          <label class="pl-field">{{ i18n.t('ad.to') }} <input class="g-select" type="date" [ngModel]="to()" (ngModelChange)="setTo($event)" data-testid="pl-to" /></label>
+          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
           <span class="ph-muted pl-range">{{ rangeLabel() }}</span>
         </div>
         @if (data(); as d) {
@@ -321,6 +316,25 @@ export class MoneyPage implements OnInit {
       case 'card': return this.i18n.t('pl.ch.card');
       default: return method.replace(/_/g, ' ');
     }
+  }
+
+  // the one date field of every page: a day, a week, a month or a year around one date; never past today
+  protected readonly ppMode = signal<PeriodMode>('month');
+  protected readonly ppDate = signal(dayOf(new Date()));
+  protected ppRange(): [string, string] {
+    const today = dayOf(new Date());
+    const [f, t] = periodOf(this.ppMode(), this.ppDate());
+    return [f, t > today ? today : t];
+  }
+  protected onPick(p: PeriodPick): void {
+    const today = dayOf(new Date());
+    this.ppMode.set(p.mode);
+    this.ppDate.set(p.date > today ? today : p.date);
+    const [a, b] = this.ppRange();
+    this.period.set('custom');
+    this.from.set(a);
+    this.to.set(b);
+    void this.load();
   }
 
   /** A quick pick fills in the two dates and shows the report; "Pick dates" leaves them for the person to set. */

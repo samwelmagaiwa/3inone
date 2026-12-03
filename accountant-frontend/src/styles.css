@@ -2221,3 +2221,15 @@ body:has(.theme-phone) .swal-bs-pre { background: rgba(255,255,255,.08) !importa
 
 /* The row a message of the bell was about, brought into view: marked for a few seconds */
 .is-focus, tr.is-focus > td { outline: 2px solid #20b8ce; outline-offset: -2px; background: rgba(32, 184, 206, 0.18) !important; transition: background .4s; }
+
+/* ═══ Every page's bar above its table, in the look of "All goods details": controls close together, all 38px high, the tabs a
+   segmented block of rounded squares (the chosen one filled teal), the date field and the buttons beside them. ═══ */
+.g-toolbar { gap: 4px; }
+.g-toolbar .g-seg { gap: 2px; padding: 2px; border-radius: 10px; }
+.g-toolbar .g-seg:has(> .pill-tab:nth-child(7)) { border-radius: 10px; }
+.g-toolbar .g-seg .pill-tab { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+.theme-phone .g-toolbar .g-seg .pill-tab.is-active { background: #20b8ce !important; border-color: #20b8ce !important; color: #04202a !important; }
+.g-toolbar .ph-btn, .g-toolbar .bar-cta, .g-toolbar .btn-outline, .g-toolbar .btn-primary { height: 38px; display: inline-flex; align-items: center; }
+app-table-toolbar .pill-tab.slim-tab { display: inline-flex; align-items: center; height: 34px; border-radius: 8px !important; }
+.theme-phone app-table-toolbar .pill-tab.is-active { background: #20b8ce !important; border-color: #20b8ce !important; color: #04202a !important; }
+app-table-toolbar .bar-cta { height: 38px; }

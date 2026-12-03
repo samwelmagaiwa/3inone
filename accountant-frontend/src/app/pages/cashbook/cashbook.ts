@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { dayLabel, dayOf, parseAmount, serverMessage, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 
@@ -96,17 +97,13 @@ export function cashRange(p: Period, now: Date): [string, string] {
 
 @Component({
   selector: 'app-cashbook',
-  imports: [FormsModule, ModalDialogComponent, RowMenuComponent],
+  imports: [FormsModule, ModalDialogComponent, RowMenuComponent, PeriodPickerComponent],
   template: `
     <div class="ad ph-page" data-testid="cashbook-page">
       <!-- the period, the two actions and what each place should hold stay pinned while the tables scroll -->
       <div class="g-pin">
         <div class="g-toolbar">
-          <div class="ph-chips g-seg">
-            @for (p of periods; track p) {
-              <button type="button" class="pill-tab" [class.is-active]="period() === p" [attr.data-testid]="'cb-period-' + p" (click)="pick(p)">{{ periodName(p) }}</button>
-            }
-          </div>
+          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
           <span class="ph-muted">{{ rangeLabel() }}</span>
           <span class="g-grow"></span>
           <button type="button" class="btn-outline ph-btn" (click)="openCount()" data-testid="cb-count">{{ i18n.t('cb.count') }}</button>
@@ -303,7 +300,7 @@ export class CashbookPage implements OnInit {
   protected readonly problem = signal('');
   protected readonly busy = signal(false);
 
-  protected readonly range = computed(() => cashRange(this.period(), new Date()));
+  protected readonly range = computed(() => this.ppRange());
   protected readonly rangeLabel = computed(() => {
     const [a, b] = this.range();
 
@@ -344,6 +341,21 @@ export class CashbookPage implements OnInit {
 
   protected toggle(p: string): void {
     this.open.update((l) => (l.includes(p) ? l.filter((x) => x !== p) : [...l, p]));
+  }
+
+  // the one date field of every page: a day, a week, a month or a year around one date; never past today
+  protected readonly ppMode = signal<PeriodMode>('month');
+  protected readonly ppDate = signal(dayOf(new Date()));
+  protected ppRange(): [string, string] {
+    const today = dayOf(new Date());
+    const [f, t] = periodOf(this.ppMode(), this.ppDate());
+    return [f, t > today ? today : t];
+  }
+  protected onPick(p: PeriodPick): void {
+    const today = dayOf(new Date());
+    this.ppMode.set(p.mode);
+    this.ppDate.set(p.date > today ? today : p.date);
+    void this.load();
   }
 
   protected pick(p: Period): void {

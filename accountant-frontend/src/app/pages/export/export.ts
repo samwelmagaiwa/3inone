@@ -6,6 +6,7 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
 import { dayLabel, dayOf, serverMessage } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 
 export const EXPORT_TYPES = ['sales', 'expenses', 'payroll', 'stylists', 'profit-loss', 'tax', 'cashbook'] as const;
@@ -40,17 +41,13 @@ export function exportUrl(type: ExportType, format: 'pdf' | 'csv', lang: string,
 
 @Component({
   selector: 'app-export',
-  imports: [RowMenuComponent],
+  imports: [RowMenuComponent, PeriodPickerComponent],
   template: `
     <div class="ad ph-page" data-testid="export-page">
       <!-- the period and the file kind stay pinned; every report is a row with its three dots -->
       <div class="g-pin">
         <div class="g-toolbar">
-          <div class="ph-chips g-seg">
-            <button type="button" class="pill-tab" [class.is-active]="period() === 'today'" (click)="period.set('today')" data-testid="ex-today">{{ i18n.t('pl.p.today') }}</button>
-            <button type="button" class="pill-tab" [class.is-active]="period() === 'month'" (click)="period.set('month')" data-testid="ex-month">{{ i18n.t('pl.p.thisMonth') }}</button>
-            <button type="button" class="pill-tab" [class.is-active]="period() === 'last'" (click)="period.set('last')" data-testid="ex-last">{{ i18n.t('pl.p.lastMonth') }}</button>
-          </div>
+          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
           <div class="ph-chips g-seg">
             <button type="button" class="pill-tab" [class.is-active]="format() === 'pdf'" (click)="format.set('pdf')" data-testid="ex-pdf">PDF</button>
             <button type="button" class="pill-tab" [class.is-active]="format() === 'csv'" (click)="format.set('csv')" data-testid="ex-csv">CSV</button>
@@ -103,9 +100,24 @@ export class ExportPage {
 
   protected readonly allowed = computed(() => EXPORT_TYPES.filter((t) => this.auth.can(EXPORT_RIGHTS[t])));
   protected readonly rangeLabel = computed(() => {
-    const [a, b] = exportRange(this.period(), new Date());
+    const [a, b] = this.ppRange();
     return a === b ? dayLabel(a) : `${dayLabel(a)} – ${dayLabel(b)}`;
   });
+
+  // the one date field of every page: a day, a week, a month or a year around one date; never past today
+  protected readonly ppMode = signal<PeriodMode>('month');
+  protected readonly ppDate = signal(dayOf(new Date()));
+  protected ppRange(): [string, string] {
+    const today = dayOf(new Date());
+    const [f, t] = periodOf(this.ppMode(), this.ppDate());
+    return [f, t > today ? today : t];
+  }
+  protected onPick(p: PeriodPick): void {
+    const today = dayOf(new Date());
+    this.ppMode.set(p.mode);
+    this.ppDate.set(p.date > today ? today : p.date);
+    this.period.set('month');
+  }
 
   /** The row's three dots: the file in the kind chosen first, then the other kind. */
   protected menuFor(): MenuItem[] {
@@ -139,7 +151,7 @@ export class ExportPage {
     const list = this.allowed();
     const type = list.includes(this.type()) ? this.type() : list[0];
     if (!type) return;
-    const [from, to] = exportRange(this.period(), new Date());
+    const [from, to] = this.ppRange();
     this.busy.set(true);
     this.error.set('');
     try {

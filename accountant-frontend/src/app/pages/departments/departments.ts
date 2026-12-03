@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth.service';
 import { Department, DepartmentReport, DepartmentsService } from '../../core/departments.service';
 import { dayOf, offline, serverMessage, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 import { ConfirmService } from '../../core/services/confirm.service';
 import { MotionService } from '../../core/services/motion.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -51,7 +52,7 @@ export function readUnitItems(j: unknown): { items: UnitItem[]; lastPage: number
  */
 @Component({
   selector: 'app-departments',
-  imports: [FormsModule, RowMenuComponent, ModalDialogComponent],
+  imports: [FormsModule, RowMenuComponent, ModalDialogComponent, PeriodPickerComponent],
   template: `
     @for (k of [motion.tick()]; track k) {
     <div class="space-y-4 animate-fade-in-up">
@@ -63,9 +64,7 @@ export function readUnitItems(j: unknown): { items: UnitItem[]; lastPage: number
         </div>
         <span class="g-grow"></span>
         @if (tab() === 'report') {
-          @for (p of periods; track p) {
-            <button type="button" class="pill-tab slim-tab" [class.is-active]="period() === p" (click)="setPeriod(p)" [attr.data-testid]="'dep-period-' + p">{{ i18n.t('period.' + p) }}</button>
-          }
+          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
         }
         @if (tab() === 'units' && canManage()) {
           <button type="button" class="btn-primary ph-btn" (click)="openAdd()" data-testid="dep-add">+ {{ i18n.t('dep.add') }}</button>
@@ -258,23 +257,28 @@ export class DepartmentsPage implements OnInit {
     void this.reload();
   }
 
+  // the one date field of every page: a day, a week, a month or a year around one date; never past today
+  protected readonly ppMode = signal<PeriodMode>('month');
+  protected readonly ppDate = signal(dayOf(new Date()));
+  protected ppRange(): [string, string] {
+    const today = dayOf(new Date());
+    const [f, t] = periodOf(this.ppMode(), this.ppDate());
+    return [f, t > today ? today : t];
+  }
+  protected onPick(p: PeriodPick): void {
+    const today = dayOf(new Date());
+    this.ppMode.set(p.mode);
+    this.ppDate.set(p.date > today ? today : p.date);
+    void this.loadReport();
+  }
+
   protected setPeriod(p: Period): void {
     this.period.set(p);
     void this.loadReport();
   }
 
   private range(): [string, string] {
-    const now = new Date();
-    const to = dayOf(now);
-    const p = this.period();
-    if (p === 'today') return [to, to];
-    if (p === 'week') {
-      const monday = new Date(now);
-      monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-      return [dayOf(monday), to];
-    }
-    if (p === 'month') return [dayOf(new Date(now.getFullYear(), now.getMonth(), 1)), to];
-    return [dayOf(new Date(now.getFullYear(), 0, 1)), to];
+    return this.ppRange();
   }
 
   private async loadReport(): Promise<void> {

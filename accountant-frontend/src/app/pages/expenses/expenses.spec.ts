@@ -81,7 +81,7 @@ describe('expenses', () => {
   it('a period button asks again for that period', async () => {
     const { h, fixture, el } = await open();
 
-    byTestId(el, 'period-today')!.click();
+    (fixture.componentInstance as unknown as { onPick: (p: { mode: 'day'; date: string }) => void }).onPick({ mode: 'day', date: new Date().toISOString().slice(0, 10) });
     const list = h.http.expectOne((r) => r.url.endsWith('/expenses') && r.params.get('period') === 'custom');
     expect(list.request.params.get('from')).toBe(list.request.params.get('to'));
     list.flush({ data: [] });

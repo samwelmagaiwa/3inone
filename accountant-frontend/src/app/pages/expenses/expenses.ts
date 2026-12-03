@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth.service';
 import { DepartmentsService } from '../../core/departments.service';
 import { dayLabel, dayOf, offline, parseAmount, serverMessage, today, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 import { Expense, ExpenseSummary } from '../../core/models';
 import { PAYMENT_CHANNELS } from '../../core/till.service';
 import { ConfirmService } from '../../core/services/confirm.service';
@@ -39,7 +40,7 @@ const PERSONAL_CATEGORIES = ['drawings', 'family'];
  */
 @Component({
   selector: 'app-expenses',
-  imports: [FormsModule, ModalDialogComponent, TableToolbarComponent, ListBarComponent, RowMenuComponent, ExportMenuComponent, StickyRowDirective, BsDateDirective, BsSelectDirective, CountUpDirective, MoneyDirective],
+  imports: [FormsModule, ModalDialogComponent, TableToolbarComponent, ListBarComponent, RowMenuComponent, ExportMenuComponent, StickyRowDirective, BsDateDirective, BsSelectDirective, CountUpDirective, MoneyDirective, PeriodPickerComponent],
   templateUrl: './expenses.html',
 })
 export class ExpensesPage implements OnInit {
@@ -202,7 +203,7 @@ export class ExpensesPage implements OnInit {
       business: this.caps.receiptHeader().business,
       title: this.i18n.t('exp.title'),
       facts: [
-        `${this.i18n.t('period.' + this.period())}: ${dayLabel(from)} – ${dayLabel(to)}`,
+        `${dayLabel(from)} – ${dayLabel(to)}`,
         `${this.i18n.t('exp.kpi.business')}: ${tsh(s?.total_expenses ?? 0)}`,
         `${this.i18n.t('exp.kpi.personal')}: ${tsh(s?.personal_total ?? 0)}`,
         `${rows.length} ${this.noun()}`,
@@ -225,17 +226,24 @@ export class ExpensesPage implements OnInit {
   };
 
   /** The dates the period covers, on this computer's calendar. */
-  private range(p: Period): [string, string] {
-    const now = new Date();
-    const to = dayOf(now);
-    if (p === 'today') return [to, to];
-    if (p === 'week') {
-      const monday = new Date(now);
-      monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-      return [dayOf(monday), to];
-    }
-    if (p === 'month') return [dayOf(new Date(now.getFullYear(), now.getMonth(), 1)), to];
-    return [dayOf(new Date(now.getFullYear(), 0, 1)), to];
+  private range(_p?: Period): [string, string] {
+    return this.ppRange();
+  }
+
+  // the one date field of every page: a day, a week, a month or a year around one date; never past today
+  protected readonly ppMode = signal<PeriodMode>('month');
+  protected readonly ppDate = signal(dayOf(new Date()));
+  protected ppRange(): [string, string] {
+    const today = dayOf(new Date());
+    const [f, t] = periodOf(this.ppMode(), this.ppDate());
+    return [f, t > today ? today : t];
+  }
+  protected onPick(p: PeriodPick): void {
+    const today = dayOf(new Date());
+    this.ppMode.set(p.mode);
+    this.ppDate.set(p.date > today ? today : p.date);
+    this.page.set(1);
+    void this.load();
   }
 
   protected setPeriod(p: Period): void {

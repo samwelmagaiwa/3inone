@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { dayLabel, dayOf, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 import { periodRange } from '../money/money';
 
 type Period = 'today' | 'yesterday' | 'last7' | 'thisWeek' | 'lastWeek' | 'thisMonth' | 'lastMonth' | 'thisYear' | 'custom';
@@ -94,24 +95,15 @@ export function readStylistReport(j: Record<string, unknown>): StylistReportView
 
 @Component({
   selector: 'app-stylists',
-  imports: [FormsModule],
+  imports: [FormsModule, PeriodPickerComponent],
   template: `
     <div class="ad ph-page" data-testid="stylists-page">
       <!-- the periods and the figures stay pinned at the top while the table scrolls under them -->
       <div class="g-pin" data-testid="st-pin">
         <div class="ph-chips">
-          @for (p of periods; track p) {
-            <button type="button" class="pill-tab" [class.is-active]="period() === p" [attr.data-testid]="'st-period-' + p" (click)="pick(p)">{{ periodName(p) }}</button>
-          }
+          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
           <span class="ph-muted st-range" data-testid="st-range">{{ rangeLabel() }}</span>
         </div>
-        @if (period() === 'custom') {
-          <div class="ph-row" style="flex-wrap: wrap; align-items: end; gap: 8px">
-            <label class="ph-field">{{ i18n.t('ad.from') }} <input type="date" [ngModel]="from()" (ngModelChange)="from.set($event)" /></label>
-            <label class="ph-field">{{ i18n.t('ad.to') }} <input type="date" [ngModel]="to()" (ngModelChange)="to.set($event)" /></label>
-            <button type="button" class="btn-primary ph-btn" (click)="load()">{{ i18n.t('ad.apply') }}</button>
-          </div>
-        }
         @if (data(); as d) {
           <div class="ph-tiles g-tiles-row" data-testid="st-tiles">
             <div class="ph-tile g-t-green"><span class="ph-muted">{{ i18n.t('pl.revenue') }}</span><b class="ph-good">{{ tsh(d.revenue) }}</b></div>
@@ -228,7 +220,7 @@ export class StylistsPage implements OnInit {
   protected readonly error = signal('');
   private asked = 0;
 
-  protected readonly range = computed(() => periodRange(this.period(), new Date(), this.from(), this.to()));
+  protected readonly range = computed(() => this.ppRange());
   protected readonly rangeLabel = computed(() => {
     const [a, b] = this.range();
 
@@ -277,6 +269,21 @@ export class StylistsPage implements OnInit {
 
   protected paceClass(pace: string): string {
     return pace === 'reached' || pace === 'ahead' ? 'ph-good' : pace === 'on_track' ? 'ph-warn' : 'ph-bad';
+  }
+
+  // the one date field of every page: a day, a week, a month or a year around one date; never past today
+  protected readonly ppMode = signal<PeriodMode>('month');
+  protected readonly ppDate = signal(dayOf(new Date()));
+  protected ppRange(): [string, string] {
+    const today = dayOf(new Date());
+    const [f, t] = periodOf(this.ppMode(), this.ppDate());
+    return [f, t > today ? today : t];
+  }
+  protected onPick(p: PeriodPick): void {
+    const today = dayOf(new Date());
+    this.ppMode.set(p.mode);
+    this.ppDate.set(p.date > today ? today : p.date);
+    void this.load();
   }
 
   protected pick(p: Period): void {
