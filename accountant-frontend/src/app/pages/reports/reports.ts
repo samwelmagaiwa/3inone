@@ -107,6 +107,11 @@ export function reportRange(p: Period, now: Date): [string, string] {
     .rp-range { margin-left: auto; font-size: 12.5px; font-weight: 700; opacity: .75; white-space: nowrap; }
     .rp-t { width: 100%; margin-top: 6px; }
     .rp-note { margin-top: 6px; font-size: 12px; }
+    /* two flowing columns: each part sits right under the one before it (a grid made every row as tall as its taller part, leaving gaps) */
+    @media (min-width: 1100px) {
+      .rp-cols { display: block; column-count: 2; column-gap: 0; column-rule: 1px solid rgba(127, 140, 170, .22); }
+      .rp-cols > .ph-sec { break-inside: avoid; display: block; }
+    }
   `,
   template: `
     <div class="ad ph-page" data-testid="reports-page">
@@ -126,7 +131,7 @@ export function reportRange(p: Period, now: Date): [string, string] {
       } @else {
         @let d = data()!;
         <!-- One card; each part a grid-line table -->
-        <div class="ph-card ph-joined ph-cols" data-testid="rp-joined">
+        <div class="ph-card ph-joined rp-cols" data-testid="rp-joined">
           <section class="ph-sec" data-testid="rp-summary">
             <h3>{{ i18n.t('rp.summary') }}</h3>
             <table class="grid-table g-grid rp-t"><tbody>
