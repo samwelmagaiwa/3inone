@@ -9,7 +9,7 @@ import { KindDetailsPage, periodOf, readKindDetails } from './kind-details';
 const GOODS = { data: {
   kind: 'goods', from: '2026-12-01', to: '2026-12-03', shop_unit_id: 17, profit_hidden: false,
   received: [{ method: 'cash', amount: 10000 }, { method: 'mpesa', amount: 5000 }, { method: 'bank_transfer', amount: 5000 }],
-  cards: { received_total: 20000, sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, cash_received: 10000, cash_expenses: 2000, cash_in_hand: 8000, products_count: 2, low_stock: 0, stock_value: 485000, cost: 6000, profit: 2000 },
+  cards: { received_total: 20000, sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, cash_received: 10000, cash_expenses: 2000, cash_in_hand: 8000, bank: 18000, products_count: 2, low_stock: 0, stock_value: 485000, cost: 6000, profit: 2000 },
   units: [{ id: 17, code: 'shop', name: null, label: 'Duka / Shop', active: true, sales: 10000, qty: 1, lines: 1, expenses: 2000, expense_count: 1, balance: 8000, cost: 6000, profit: 2000 }],
   items: [
     { id: 5, name: 'Shampoo', sku: 'S1', category: null, department_id: 17, unit_label: 'Duka / Shop', price: 10000, active: true, qty: 1, sales: 10000, stock: 49, min_stock: 0, measure: 'pcs', cost_price: 6000, stock_value: 294000, cost: 6000, profit: 4000 },
@@ -22,7 +22,7 @@ const GOODS = { data: {
 
 const SERVICES_HIDDEN = { data: {
   kind: 'services', from: '2026-12-01', to: '2026-12-03', profit_hidden: true,
-  cards: { sales: 60000, qty: 2, lines: 2, expenses: 8000, expense_count: 2, cash_received: 40000, cash_expenses: 5000, cash_in_hand: 35000, services_count: 2 },
+  cards: { sales: 60000, qty: 2, lines: 2, expenses: 8000, expense_count: 2, cash_received: 40000, cash_expenses: 5000, cash_in_hand: 35000, bank: 52000, services_count: 2 },
   units: [], items: [], lines: [], expenses: [], truncated: { lines: false, expenses: false },
 } };
 
@@ -96,6 +96,10 @@ describe('salon services / goods details', () => {
     expect(byTestId(el, 'kd-card-cash_in_hand')).toBeTruthy();
     expect(text(byTestId(el, 'kd-card-cash_in_hand')!)).toContain('8,000');
     expect(text(byTestId(el, 'kd-card-profit')!)).toContain('2,000');
+    // the goods' money goes to NBC: in place of the goods-sold count
+    expect(text(byTestId(el, 'kd-card-bank')!)).toContain('NBC Bank');
+    expect(text(byTestId(el, 'kd-card-bank')!)).toContain('18,000');
+    expect(byTestId(el, 'kd-card-stock')).toBeNull();
     expect(byTestId(el, 'kd-item-6')).toBeTruthy();
     expect(text(byTestId(el, 'kd-items-total')!)).toContain('10,000');
 
@@ -110,6 +114,10 @@ describe('salon services / goods details', () => {
     expect(byTestId(el, 'kd-card-profit')).toBeNull();
     expect(text(byTestId(el, 'kd-card-cash_in_hand')!)).toContain('35,000');
     expect(text(byTestId(el, 'kd-card-sales')!)).toContain('60,000');
+    // the services' money goes to NMB: in place of the services-sold count
+    expect(text(byTestId(el, 'kd-card-bank')!)).toContain('NMB Bank');
+    expect(text(byTestId(el, 'kd-card-bank')!)).toContain('52,000');
+    expect(byTestId(el, 'kd-card-count')).toBeNull();
   });
 
   it('a whole month asks for the month up to today; the search and the unit filter narrow the table and its total', async () => {

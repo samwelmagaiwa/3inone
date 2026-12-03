@@ -198,6 +198,9 @@ final class SalonKindDetails
             'received_total' => SalonFinance::money(array_sum($received)),
             'cash_expenses' => SalonFinance::money($cashSpent),
             'cash_in_hand' => SalonFinance::money($cashReceived - $cashSpent),
+            // what goes to the bank (the goods' to NBC, the services' to NMB): all the money received for this kind, by any way
+            // (lipa namba, cash, bank), less all its expenses. Late in/out money is never in it (it is not in the sale's payments).
+            'bank' => SalonFinance::money(array_sum($received) - $spent),
         ];
         if ($service) {
             $cards['services_count'] = count($items);

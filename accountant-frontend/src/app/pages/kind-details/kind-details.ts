@@ -27,7 +27,7 @@ export interface KindItem {
 export interface KindLine { id: number; departmentId: number | null; receipt: string; at: string; client: string | null; item: string; staff: string | null; qty: number; price: number; amount: number; status: string; cost: number | null; profit: number | null }
 export interface KindExpense { id: number; date: string; category: string; description: string; amount: number; method: string; departmentId: number | null; unitLabel: string | null }
 export interface KindCards {
-  sales: number; qty: number; lines: number; expenses: number; expenseCount: number; cashReceived: number; cashExpenses: number; cashInHand: number; receivedTotal: number;
+  sales: number; qty: number; lines: number; expenses: number; expenseCount: number; cashReceived: number; cashExpenses: number; cashInHand: number; receivedTotal: number; bank: number;
   count: number; lowStock: number; stockValue: number | null; cost: number | null; profit: number | null;
 }
 export interface KindDetails {
@@ -54,7 +54,7 @@ export function readKindDetails(j: unknown): KindDetails {
     to: String(d['to'] ?? ''),
     cards: {
       sales: num(c['sales']), qty: num(c['qty']), lines: num(c['lines']), expenses: num(c['expenses']), expenseCount: num(c['expense_count']),
-      cashReceived: num(c['cash_received']), cashExpenses: num(c['cash_expenses']), cashInHand: num(c['cash_in_hand']), receivedTotal: num(c['received_total']),
+      cashReceived: num(c['cash_received']), cashExpenses: num(c['cash_expenses']), cashInHand: num(c['cash_in_hand']), receivedTotal: num(c['received_total']), bank: num(c['bank']),
       count: num(kind === 'goods' ? c['products_count'] : c['services_count']), lowStock: num(c['low_stock']),
       stockValue: numOrNull(c['stock_value']), cost: numOrNull(c['cost']), profit: numOrNull(c['profit']),
     },
@@ -490,10 +490,12 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
       { key: 'cash_in_hand', label: this.i18n.t('kd.card.cash_in_hand'), value: tsh(c.cashInHand), hint: this.i18n.t('kd.hint.cash_in_hand'), tone: 'g-t-purple', bad: c.cashInHand < 0 },
     ];
     if (goods) {
-      out.push({ key: 'stock', label: this.i18n.t('kd.card.products'), value: String(c.count), hint: this.i18n.t('kd.hint.low_stock', c.lowStock), tone: 'g-t-blue' });
+      // what goes to the bank: the goods' money to NBC (all received, any way, less the expenses)
+      out.push({ key: 'bank', label: this.i18n.t('kd.card.bank_nbc'), value: tsh(c.bank), hint: this.i18n.t('kd.hint.bank'), tone: 'g-t-blue', bad: c.bank < 0 });
       if (c.profit !== null) out.push({ key: 'profit', label: this.i18n.t('kd.card.profit'), value: tsh(c.profit), hint: this.i18n.t('kd.hint.profit'), tone: 'g-t-violet', bad: c.profit < 0 });
     } else {
-      out.push({ key: 'count', label: this.i18n.t('kd.card.services'), value: String(c.count), hint: this.i18n.t('kd.hint.kinds'), tone: 'g-t-blue' });
+      // the services' money to NMB (all received, any way, less the expenses)
+      out.push({ key: 'bank', label: this.i18n.t('kd.card.bank_nmb'), value: tsh(c.bank), hint: this.i18n.t('kd.hint.bank'), tone: 'g-t-blue', bad: c.bank < 0 });
     }
     return out;
   });
