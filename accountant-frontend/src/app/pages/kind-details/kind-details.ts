@@ -140,7 +140,18 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
           <button type="button" (click)="load()" [disabled]="loading()" class="kd-refresh" [title]="i18n.t('common.refresh')" [attr.aria-label]="i18n.t('common.refresh')">
             <svg class="w-4 h-4" [class.animate-spin]="loading()" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           </button>
-          <span class="kd-count" data-testid="kd-count">{{ i18n.t('kd.count', shownCount()) }}</span>
+          <div class="kd-pager" data-testid="kd-pager">
+            <select class="kd-input kd-size" [ngModel]="'' + pageSize()" (ngModelChange)="setPageSize(+$event)" [attr.aria-label]="i18n.t('table.rows')" [title]="i18n.t('table.rows')" data-testid="kd-size">
+              @for (n of pageSizes; track n) { <option [value]="'' + n">{{ n }}</option> }
+            </select>
+            <span class="kd-range" data-testid="kd-range">{{ rangeFrom() }}–{{ rangeTo() }} {{ i18n.t('table.of') }} {{ shownCount() }}</span>
+            <button type="button" class="kd-refresh" (click)="goPage(pageNow() - 1)" [disabled]="pageNow() <= 1" [title]="i18n.t('table.prev')" [attr.aria-label]="i18n.t('table.prev')" data-testid="kd-prev">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <button type="button" class="kd-refresh" (click)="goPage(pageNow() + 1)" [disabled]="pageNow() >= pages()" [title]="i18n.t('table.next')" [attr.aria-label]="i18n.t('table.next')" data-testid="kd-next">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
         </div>
         <div #box class="table-scroll-container kd-scroll" [style.max-height.px]="boxHeight()" data-testid="kd-box">
         @if (tab() === 'items') {
@@ -163,9 +174,9 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
                 <th>{{ i18n.t('g.status') }}</th>
               </tr></thead>
               <tbody>
-                @for (i of items(); track i.id) {
+                @for (i of paged(items()); track i.id) {
                   <tr [attr.data-testid]="'kd-item-' + i.id">
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ offset() + $index + 1 }}</td>
                     <td class="font-bold">{{ i.name }}</td>
                     <td>{{ unitName(i.departmentId, i.unitLabel) }}</td>
                     <td>{{ i.category ?? '—' }}</td>
@@ -207,9 +218,9 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
                 @if (goods() && !d.profitHidden) { <th class="text-right">{{ i18n.t('dep.col.profit') }}</th> }
               </tr></thead>
               <tbody>
-                @for (l of lines(); track l.id) {
+                @for (l of paged(lines()); track l.id) {
                   <tr [attr.data-testid]="'kd-line-' + l.id">
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ offset() + $index + 1 }}</td>
                     <td>{{ l.at }}</td>
                     <td>{{ l.receipt }}</td>
                     <td>{{ l.client ?? '—' }}</td>
@@ -240,9 +251,9 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
                 <th>{{ i18n.t('kd.col.description') }}</th><th>{{ i18n.t('kd.col.method') }}</th><th class="text-right">{{ i18n.t('kd.col.amount') }}</th>
               </tr></thead>
               <tbody>
-                @for (e of expenses(); track e.id) {
+                @for (e of paged(expenses()); track e.id) {
                   <tr [attr.data-testid]="'kd-expense-' + e.id">
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ offset() + $index + 1 }}</td>
                     <td>{{ e.date }}</td>
                     <td>{{ unitName(e.departmentId, e.unitLabel) }}</td>
                     <td>{{ e.category }}</td>
@@ -267,9 +278,9 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
                 <th class="text-right">{{ i18n.t('kd.col.sales') }}</th><th class="text-right">{{ i18n.t('dep.col.expenses') }}</th><th class="text-right">{{ i18n.t('kd.col.balance') }}</th>
               </tr></thead>
               <tbody>
-                @for (u of units(); track u.id) {
+                @for (u of paged(units()); track u.id) {
                   <tr [attr.data-testid]="'kd-unit-' + (u.code ?? u.id)">
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ offset() + $index + 1 }}</td>
                     <td class="font-bold">{{ unitName(u.id, u.label) }}</td>
                     <td class="text-right">{{ u.qty }}</td>
                     <td class="text-right">{{ tsh(u.sales) }}</td>
@@ -346,7 +357,10 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     .kd-search { width: 200px; }
     .kd-refresh { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; cursor: pointer; }
     .kd-refresh:disabled { opacity: .6; cursor: not-allowed; }
-    .kd-count { margin-left: auto; padding: 0 6px; font-size: 12px; font-weight: 700; opacity: .7; white-space: nowrap; }
+    .kd-pager { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+    .kd-size { width: 64px; padding: 0 6px; cursor: pointer; }
+    .kd-range { padding: 0 6px; font-size: 12px; font-weight: 700; opacity: .75; white-space: nowrap; }
+    .kd-refresh:disabled { opacity: .45; cursor: not-allowed; }
     :host-context(.theme-phone) .kd-bar { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.18); }
     :host-context(.theme-phone) .kd-tabs { background: rgba(255,255,255,.08); }
     :host-context(.theme-phone) .kd-tab { color: rgba(255,255,255,.8); }
@@ -420,6 +434,35 @@ export class KindDetailsPage implements OnInit, AfterViewInit, OnDestroy {
   }), { qty: 0, sales: 0, profit: 0, stockValue: 0 }));
   protected readonly lineTotals = computed(() => this.lines().reduce((t, l) => ({ qty: t.qty + l.qty, amount: t.amount + l.amount, profit: t.profit + (l.profit ?? 0) }), { qty: 0, amount: 0, profit: 0 }));
   protected readonly expenseTotals = computed(() => this.expenses().reduce((t, e) => ({ amount: t.amount + e.amount, cash: t.cash + (e.method === 'cash' ? e.amount : 0) }), { amount: 0, cash: 0 }));
+  // one page of the table at a time; the page goes back to the first when the tab, the search, the unit or the data change
+  protected readonly pageSizes = [10, 25, 50, 100];
+  protected readonly pageSize = signal(25);
+  private readonly page = signal(1);
+  private readonly pageKey = computed(() => [this.tab(), this.q(), this.unitFilter(), this.data()]);
+  private lastKey: unknown[] = [];
+  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.shownCount() / this.pageSize())));
+  protected readonly pageNow = computed(() => {
+    const key = this.pageKey();
+    const page = this.page(); // always read, so a new page is seen even right after a tab change
+    const fresh = key.some((k, i) => k !== this.lastKey[i]);
+    return fresh ? 1 : Math.min(page, this.pages());
+  });
+  protected readonly offset = computed(() => (this.pageNow() - 1) * this.pageSize());
+  protected readonly rangeFrom = computed(() => (this.shownCount() === 0 ? 0 : this.offset() + 1));
+  protected readonly rangeTo = computed(() => Math.min(this.offset() + this.pageSize(), this.shownCount()));
+  protected paged<T>(rows: T[]): T[] {
+    return rows.slice(this.offset(), this.offset() + this.pageSize());
+  }
+  protected goPage(n: number): void {
+    this.lastKey = this.pageKey();
+    this.page.set(Math.min(Math.max(1, n), this.pages()));
+  }
+  protected setPageSize(n: number): void {
+    this.lastKey = this.pageKey();
+    this.pageSize.set(n);
+    this.page.set(1);
+  }
+
   protected readonly shownCount = computed(() => {
     const t = this.tab();
     return t === 'items' ? this.items().length : t === 'lines' ? this.lines().length : t === 'expenses' ? this.expenses().length : this.units().length;

@@ -67,6 +67,30 @@ describe('salon services / goods details', () => {
     expect(NAV.find((n) => n.key === 'kind_goods')!.allowed(auth)).toBe(false);
   });
 
+  it('the table shows one page at a time: the pager sits in the bar, the totals count every row', async () => {
+    const many = { data: { ...GOODS.data, lines: Array.from({ length: 30 }, (_, k) => ({ ...GOODS.data.lines[0], id: k + 1, amount: 1000 })) } };
+    const { fixture, el } = await open('goods', many);
+    (byTestId(el, 'kd-tab-lines') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'kd-range')!)).toContain('1–25');
+    expect(text(byTestId(el, 'kd-range')!)).toContain('30');
+    expect(byTestId(el, 'kd-line-25')).toBeTruthy();
+    expect(byTestId(el, 'kd-line-26')).toBeNull();
+    expect(text(byTestId(el, 'kd-lines-total')!)).toContain('30,000');
+    expect((byTestId(el, 'kd-prev') as HTMLButtonElement).disabled).toBe(true);
+
+    (byTestId(el, 'kd-next') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'kd-range')!)).toContain('26–30');
+    expect(byTestId(el, 'kd-line-26')).toBeTruthy();
+    expect((byTestId(el, 'kd-next') as HTMLButtonElement).disabled).toBe(true);
+
+    // another tab starts on its first page
+    (byTestId(el, 'kd-tab-items') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(text(byTestId(el, 'kd-range')!)).toContain('1–2');
+  });
+
   it('the goods page: coloured cards in one row with the cash in hand, every product, and the Shop expenses', async () => {
     const { fixture, el } = await open('goods', GOODS);
     expect(byTestId(el, 'kd-card-cash_in_hand')).toBeTruthy();
