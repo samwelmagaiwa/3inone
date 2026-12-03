@@ -131,7 +131,7 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
           </div>
           <input class="kd-input kd-search" type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" [placeholder]="i18n.t('kd.search')" [attr.aria-label]="i18n.t('kd.search')" data-testid="kd-search">
           @if (tab() !== 'units') {
-            <select class="kd-input" [ngModel]="unitFilter()" (ngModelChange)="unitFilter.set($event)" [attr.aria-label]="i18n.t('dep.col.unit')" data-testid="kd-unit">
+            <select class="kd-input kd-unit" [ngModel]="unitFilter()" (ngModelChange)="unitFilter.set($event)" [attr.aria-label]="i18n.t('dep.col.unit')" data-testid="kd-unit">
               <option value="">{{ i18n.t('kd.unit.all') }}</option>
               @for (u of d.units; track u.id) { <option [value]="'' + u.id">{{ unitName(u.id, u.label) }}</option> }
             </select>
@@ -348,25 +348,31 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
     .kd-search { max-width: 240px; height: 36px; }
     .kd-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
     .kd-note { font-size: 11.5px; margin: 0; }
-    .kd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px; margin-bottom: -12px; border: 1px solid #cbd5e1; border-bottom: 0; border-radius: 10px 10px 0 0; background: #f1f5f9; }
+    .kd-bar { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; gap: 4px; padding: 6px; margin-bottom: -12px; border: 1px solid #cbd5e1; border-bottom: 0; border-radius: 10px 10px 0 0; background: #f1f5f9; }
     .kd-bar + .kd-scroll { border-top-left-radius: 0; border-top-right-radius: 0; }
     .kd-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 10px; background: #e2e8f0; }
     .kd-tab { padding: 0 12px; height: 34px; border-radius: 8px; font-size: 13px; font-weight: 800; color: #475569; cursor: pointer; white-space: nowrap; }
     .kd-tab.on { background: #1d4ed8; color: #fff; }
     .kd-input { height: 38px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font-size: 13.5px; font-weight: 700; }
-    .kd-search { width: 200px; }
+    .kd-search { flex: 1 1 120px; width: 120px; min-width: 80px; max-width: 170px; }
+    .kd-unit { flex: 0 1 140px; width: 140px; min-width: 96px; }
+    .kd-bar > * { flex-shrink: 0; }
+    .kd-bar > .kd-search, .kd-bar > .kd-unit { flex-shrink: 1; }
+    .kd-bar::-webkit-scrollbar { display: none; }
+    .kd-bar ::ng-deep .pp-field { min-width: 0; }
     .kd-refresh { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; cursor: pointer; }
     .kd-refresh:disabled { opacity: .6; cursor: not-allowed; }
     .kd-pager { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-    .kd-size { width: 64px; padding: 0 6px; cursor: pointer; }
+    .kd-size { width: 58px; padding: 0 4px; cursor: pointer; }
     .kd-range { padding: 0 6px; font-size: 12px; font-weight: 700; opacity: .75; white-space: nowrap; }
+    .kd-pager .kd-refresh { width: 32px; }
     .kd-refresh:disabled { opacity: .45; cursor: not-allowed; }
     :host-context(.theme-phone) .kd-bar { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.18); }
     :host-context(.theme-phone) .kd-tabs { background: rgba(255,255,255,.08); }
     :host-context(.theme-phone) .kd-tab { color: rgba(255,255,255,.8); }
     :host-context(.theme-phone) .kd-tab.on { background: #20b8ce; color: #04202a; }
     :host-context(.theme-phone) .kd-input, :host-context(.theme-phone) .kd-refresh { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.25); color: #fff; }
-    :host-context(.theme-phone) .kd-input option { color: #0f172a; }
+    :host-context(.theme-phone) .kd-input option { background: #0d3d4d; color: #fff; }
     /* only the table scrolls: its box reaches the bottom of the window, the header row stays on top */
     .table-scroll-container.kd-scroll { overflow: auto !important; min-height: 160px; }
     .kd-scroll thead th { position: sticky; top: 0; z-index: 2; }
