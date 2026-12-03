@@ -272,5 +272,20 @@ class SalonLateInOutTest extends TestCase
         $this->assertSame('0711000001', $this->sms->sent[1]['to']);
         $this->assertStringContainsString('Umelipa TSh 2,000 kwa Kutinda nyusi - Glow Salon.', $this->sms->sent[1]['message']);
         $this->assertStringContainsString('https://3inone.example/f/', $this->sms->sent[1]['message']);
+
+        // goods with a Late in/out service: still one text, the whole visit, with the link (not the goods receipt)
+        $oil = $this->goods($owner, 'Mafuta');
+        $this->sell($owner, [[$oil, 8000], [$late, 2000, $asha->id]], null, ['customer_id' => $neema])->assertCreated();
+        $this->assertCount(3, $this->sms->sent);
+        $this->assertStringContainsString('Umelipa TSh 10,000 kwa Kutinda nyusi - Glow Salon.', $this->sms->sent[2]['message']);
+        $this->assertStringContainsString('https://3inone.example/f/', $this->sms->sent[2]['message']);
+        $token = substr($this->sms->sent[2]['message'], strrpos($this->sms->sent[2]['message'], '/f/') + 3);
+        $this->assertSame($asha->name, DB::table('inventory_feedback_requests')->where('token', $token)->value('staff_name'));
+
+        // goods alone: one text, the receipt (the total, no link)
+        $this->sell($owner, [[$oil, 8000]], null, ['customer_id' => $neema])->assertCreated();
+        $this->assertCount(4, $this->sms->sent);
+        $this->assertStringContainsString('Umelipa TSh 8,000 - Glow Salon. Karibu tena!', $this->sms->sent[3]['message']);
+        $this->assertStringNotContainsString('/f/', $this->sms->sent[3]['message']);
     }
 }

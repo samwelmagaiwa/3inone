@@ -121,17 +121,19 @@ final class SalonFeedback
             return;
         }
 
-        // The visit's stylist: whoever did the most expensive service on it.
-        $line = DB::table('inventory_sale_items')->where('sale_id', $saleId)->where('is_service', true)->orderByDesc('total')->orderBy('id')->first(['staff_id', 'staff_name']);
+        // The visit's Late in/out services were taken out of the sale, but the client paid for them too: the text says the whole visit
+        // (goods with a Late in/out service is a visit with a service: one text with the link, never the goods receipt).
+        [$lateAmount, $lateServices] = SalonLateShift::forSale($saleId);
+
+        // The visit's stylist: whoever did the most expensive service on it (a Late in/out one when that is all there was).
+        $line = DB::table('inventory_sale_items')->where('sale_id', $saleId)->where('is_service', true)->orderByDesc('total')->orderBy('id')->first(['staff_id', 'staff_name'])
+            ?? ($lateServices === [] ? null : DB::table('inventory_late_entries')->where('sale_id', $saleId)->whereNull('cancelled_at')->orderByDesc('amount')->orderBy('id')->first(['staff_id', 'staff_name']));
         if ($line === null) {
             // Goods only: no stylist to ask about, but the client still gets the receipt (the total paid), once per sale.
             self::receiptOnly($saleId, (string) $client->name, $phone, (float) $sale->total);
 
             return;
         }
-
-        // The visit's Late in/out services were taken out of the sale, but the client paid for them too: the text says the whole visit.
-        [$lateAmount, $lateServices] = SalonLateShift::forSale($saleId);
 
         $token = Str::random(40);
         $business = self::business();
@@ -222,6 +224,9 @@ final class SalonFeedback
                 ->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
                 ->where('si.sale_id', $row->sale_id)->where('si.is_service', true)
                 ->pluck('p.name')->filter()->unique()->values()->all();
+            if ($row->sale_id !== null) {
+                $services = array_values(array_unique(array_merge($services, SalonLateShift::forSale((int) $row->sale_id)[1])));
+            }
 
             $biz = Business::forOwnerId((string) $owner->id);
 
