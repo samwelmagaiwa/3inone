@@ -333,16 +333,17 @@ interface Card { key: string; label: string; value: string; hint: string; tone: 
   `,
   styles: [`
     .kd-page { display: flex; flex-direction: column; gap: 12px; }
-    .kd-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; position: static; padding: 0; }
-    @media (min-width: 900px) { .kd-cards { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
+    /* as many cards in a row as fit at a width where the whole amount shows; the rest go to the next row (never cut with "...") */
+    .kd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; position: static; padding: 0; }
+    @media (max-width: 600px) { .kd-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .kd-card { position: relative; min-width: 0; border-top: 3px solid var(--g-t, #cbd5e1); }
     .kd-card-btn { position: absolute; right: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 8px; border: 1.5px solid var(--g-t, #14b8a6); background: color-mix(in srgb, var(--g-t, #14b8a6) 18%, transparent); color: var(--g-tl, #0f766e); font-size: 11px; font-weight: 800; cursor: pointer; }
     .kd-card-btn:hover { background: color-mix(in srgb, var(--g-t, #14b8a6) 32%, transparent); }
     .kd-card-btn:focus-visible { outline: 2px solid var(--g-t, #14b8a6); outline-offset: 2px; }
     .kd-methods { width: 100%; }
     .kd-card:has(.kd-card-btn) .kd-hint { padding-right: 92px; }
-    .kd-num { font-size: clamp(14px, 1.15vw, 20px); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .kd-hint { font-size: 10.5px; opacity: .7; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kd-num { font-size: clamp(15px, 1.25vw, 21px); margin-top: 2px; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+    .kd-hint { font-size: 10.5px; opacity: .7; margin-top: 1px; white-space: normal; overflow-wrap: anywhere; }
     .kd-bad { color: #dc2626 !important; }
     .kd-good { color: #059669; }
     .kd-search { max-width: 240px; height: 36px; }
