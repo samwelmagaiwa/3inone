@@ -894,8 +894,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::get('inventory/salon/payroll',              [SalonMoneyController::class, 'payroll'])->middleware('salon_module:inv_salon_payroll');
         Route::get('inventory/salon/payouts',              [SalonMoneyController::class, 'payouts'])->middleware('salon_module:inv_salon_payroll');
         // Late in/out: services kept out of the business, paid to the staff (the owner and managers; checked in the controller too).
-        Route::get('inventory/salon/late',                 [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'index'])->middleware('salon_module:inv_salon_payroll');
-        Route::get('inventory/salon/late/staff/{staffId}', [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'staff'])->middleware('salon_module:inv_salon_payroll');
+        Route::get('inventory/salon/late',                 [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'index'])->middleware('salon_module:inv_salon_payroll,inv_view_cash');
+        Route::get('inventory/salon/late/staff/{staffId}', [\App\Http\Controllers\API\Inventory\SalonLateController::class, 'staff'])->middleware('salon_module:inv_salon_payroll,inv_view_cash');
     });
     Route::middleware('inv_perm:inv_manage_settings')->group(function () {
         Route::put('inventory/salon/settings',             [SalonController::class, 'updateSettings']);

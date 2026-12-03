@@ -83,7 +83,8 @@ export const NAV: NavItem[] = [
     hintKey: 'nav.late.hint',
     group: 'money',
     icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
-    allowed: (a) => a.service() === 'salon' && a.can('inv_salon_payroll'),
+    // The owner (payroll) and the accountant, who keeps the till where this money comes in (the daily cash). Paying out stays the owner's.
+    allowed: (a) => a.service() === 'salon' && (a.can('inv_salon_payroll') || a.can('inv_view_cash')),
   },
   {
     key: 'credit',

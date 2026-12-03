@@ -315,7 +315,8 @@ List<_InvMenuEntry> _salonEntries(LocalizationService loc) {
       icon: Icons.schedule_rounded,
       color: ThemeConstants.warningAmber,
       pageBuilder: () => ThemeConstants.buildScaffold(flat: true, title: 'Late in/out', body: const LateInOutScreen()),
-      visible: (UserPermissions p) => p.has('inv_salon_payroll'),
+      // the owner (payroll) and the accountant, who keeps the till (the daily cash); paying out stays the owner's
+      visible: (UserPermissions p) => p.has('inv_salon_payroll') || p.has('inv_view_cash'),
     ),
     _InvMenuEntry(
       key: 'team',
