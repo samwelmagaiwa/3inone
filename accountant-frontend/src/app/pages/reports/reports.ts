@@ -110,7 +110,9 @@ export function reportRange(p: Period, now: Date): [string, string] {
     /* two flowing columns: each part sits right under the one before it (a grid made every row as tall as its taller part, leaving gaps) */
     @media (min-width: 1100px) {
       .rp-cols { display: block; column-count: 2; column-gap: 0; column-rule: 1px solid rgba(127, 140, 170, .22); }
-      .rp-cols > .ph-sec { break-inside: avoid; display: block; }
+      .rp-cols > .ph-sec { break-inside: avoid; display: block; overflow-x: auto; }
+      /* the tables with many columns take the whole width, so they never run into the other column */
+      .rp-cols > .ph-sec.rp-wide { column-span: all; border-top: 1px solid rgba(127, 140, 170, .22); border-bottom: 1px solid rgba(127, 140, 170, .22) !important; }
     }
   `,
   template: `
@@ -163,7 +165,7 @@ export function reportRange(p: Period, now: Date): [string, string] {
             </section>
           }
 
-          <section class="ph-sec">
+          <section class="ph-sec rp-wide">
             <h3>{{ i18n.t('rp.by.service') }}</h3>
             <table class="grid-table g-grid rp-t">
               <thead><tr>
@@ -188,7 +190,7 @@ export function reportRange(p: Period, now: Date): [string, string] {
           </section>
 
           @if (d.goodsSold.length) {
-            <section class="ph-sec">
+            <section class="ph-sec rp-wide">
               <h3>{{ i18n.t('rp.goods.sold') }}</h3>
               <table class="grid-table g-grid rp-t">
                 <thead><tr>
