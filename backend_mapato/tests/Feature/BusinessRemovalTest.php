@@ -189,7 +189,7 @@ class BusinessRemovalTest extends TestCase
             ->assertJsonPath('data.usage.limit', 1000)
             ->assertJsonPath('data.usage.used', 2)
             ->assertJsonPath('data.sender.status', 'none')
-            ->assertJsonPath('data.log_days', 3)
+            ->assertJsonPath('data.log_days', 1)
             ->assertJsonCount(2, 'data.recent');
         $this->api($admin, 'GET', "/api/admin/users/{$masai['staff']->id}/sms-controls")->assertNotFound();
         $this->api($masai['owner'], 'GET', "/api/admin/users/{$masai['owner']->id}/sms-controls")->assertForbidden();

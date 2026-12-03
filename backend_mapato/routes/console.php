@@ -68,9 +68,10 @@ Schedule::command('inventory:month-close')
     ->dailyAt('04:30')
     ->withoutOverlapping();
 
-// The list of each business's texts keeps 3 days; the counters (used / limit, this week) are kept.
+// Every night at midnight in Tanzania (21:00 UTC), right after 23:59: the list of each business's texts starts again (yesterday's are
+// deleted); the counters (used / limit, this week) are kept.
 Schedule::command('sms:prune-log')
-    ->dailyAt('00:30')
+    ->dailyAt('21:00')
     ->withoutOverlapping();
 
 // Expired API tokens are already rejected; this just removes the dead rows.

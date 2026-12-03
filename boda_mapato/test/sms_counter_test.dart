@@ -182,7 +182,7 @@ void main() {
     expect(find.text('20/1000'), findsOneWidget);
     expect(find.text('980 left'), findsOneWidget);
     expect(find.text('This week: 12 texts (20 SMS)'), findsOneWidget);
-    expect(find.text('Texts of the last 3 days'), findsOneWidget);
+    expect(find.text('Texts sent today (the list starts again every night)'), findsOneWidget);
     expect(find.text('To 0743519104'), findsOneWidget);
     expect(find.text('Habari Happy, unadaiwa TSh 100,000'), findsOneWidget);
   });

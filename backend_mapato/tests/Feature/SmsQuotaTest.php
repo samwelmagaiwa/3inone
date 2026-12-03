@@ -159,17 +159,22 @@ class SmsQuotaTest extends TestCase
         $this->api($masai, 'PUT', "/api/admin/sms-usage/{$id}/limit", ['sms_limit' => 5])->assertForbidden();
     }
 
-    public function test_the_list_keeps_three_days_and_the_counters_stay(): void
+    public function test_the_list_holds_today_only_and_starts_again_every_night_and_the_counters_stay(): void
     {
         $masai = $this->owner('masai mitumba bora');
+        Carbon::setTestNow(Carbon::parse('2026-12-03 23:58', 'Africa/Dar_es_Salaam'));
         $this->text($masai);
-        Carbon::setTestNow(now()->addDays(4));
+        $this->assertCount(1, SmsQuota::recent($this->business($masai)), 'sent at 23:58: in today\'s list');
+
+        Carbon::setTestNow(Carbon::parse('2026-12-04 00:00', 'Africa/Dar_es_Salaam'));
+        $this->assertCount(0, SmsQuota::recent($this->business($masai)), 'midnight: the list starts again');
         $this->text($masai, '0711000002');
 
         Artisan::call('sms:prune-log');
+        $this->assertSame(1, DB::table('sms_logs')->count(), 'the night\'s run deleted yesterday\'s text and kept today\'s');
 
         $recent = SmsQuota::recent($this->business($masai));
-        $this->assertCount(1, $recent, 'the text from 4 days ago is gone from the list');
+        $this->assertCount(1, $recent);
         $this->assertSame('0711000002', $recent[0]['to']);
         $this->assertSame(2, SmsQuota::usage($this->business($masai)->fresh())['used'], 'the counter keeps both');
         $this->assertSame(2, (int) DB::table('sms_daily_counts')->sum('messages'));
@@ -190,7 +195,7 @@ class SmsQuotaTest extends TestCase
         $this->api($admin, 'GET', '/api/admin/sms-usage?q=masai')->assertOk()->assertJsonPath('data.0.usage.used', 1)->assertJsonPath('data.0.owner.name', 'masai mitumba bora Owner');
         $id = $this->business($masai)->id;
         $this->api($admin, 'GET', "/api/admin/sms-usage/{$id}")->assertOk()
-            ->assertJsonPath('data.recent.0.to', '0711000001')->assertJsonPath('data.recent.0.message', 'Habari, asante kwa kununua.')->assertJsonPath('data.log_days', 3);
+            ->assertJsonPath('data.recent.0.to', '0711000001')->assertJsonPath('data.recent.0.message', 'Habari, asante kwa kununua.')->assertJsonPath('data.log_days', 1);
         $this->api($masai, 'GET', '/api/admin/sms-usage')->assertForbidden();
     }
 

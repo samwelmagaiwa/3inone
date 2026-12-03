@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Log;
  * How many SMS a business has used, the limit the super admin set for it, and what happens at the limit.
  *
  *   - Every text the business sends (through SmsService::sendFor, once the provider took it) adds to its counter `sms_used`, is written to
- *     `sms_logs` (kept 3 days, see prune()) and to `sms_daily_counts` (kept, for "this week"). Platform texts (sign-in codes, billing,
+ *     `sms_logs` (today's only: the list starts again every night, see prune()) and to `sms_daily_counts` (kept, for "this week"). Platform texts (sign-in codes, billing,
  *     these alerts) are not the business's and are not counted.
  *   - A count is in SMS parts, as the provider bills them (160 plain characters, 70 with other letters; longer texts in 153/67 pieces),
  *     unless `sms.count_by` is "messages".
@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Log;
  */
 final class SmsQuota
 {
-    public const LOG_DAYS = 3;
+    /** The list of texts holds the current day (Tanzania) only: it is emptied every night at midnight, right after 23:59. */
+    public const LOG_DAYS = 1;
 
     private const TIMEZONE = 'Africa/Dar_es_Salaam';
 
@@ -210,11 +211,17 @@ final class SmsQuota
         ];
     }
 
-    /** The texts the business sent in the last 3 days, newest first. @return array<int, array<string, mixed>> */
+    /** The start of today in Tanzania, as the UTC time the log is written in. */
+    private static function todayStart(): Carbon
+    {
+        return Carbon::now(self::TIMEZONE)->startOfDay()->utc();
+    }
+
+    /** The texts the business sent today (Tanzania), newest first: the list starts again every night. @return array<int, array<string, mixed>> */
     public static function recent(Business $business, int $limit = 300): array
     {
         // from the counter's start only (a fresh start shows none of the texts before it)
-        return DB::table('sms_logs')->where('business_id', $business->id)
+        return DB::table('sms_logs')->where('business_id', $business->id)->where('sent_at', '>=', self::todayStart())
             ->when($business->sms_counter_started_at !== null, fn ($q) => $q->where('sent_at', '>=', $business->sms_counter_started_at))
             ->orderByDesc('sent_at')->orderByDesc('id')->limit($limit)
             ->get(['id', 'to_phone', 'message', 'parts', 'sender', 'sent_at'])
@@ -228,10 +235,10 @@ final class SmsQuota
             ])->all();
     }
 
-    /** Delete the logged texts older than 3 days. The counters stay. Returns how many rows went. */
+    /** Delete the logged texts of the days before today (Tanzania). The counters (used / left, this week) stay. Returns how many rows went. */
     public static function prune(): int
     {
-        return DB::table('sms_logs')->where('sent_at', '<', now()->subDays(self::LOG_DAYS))->delete();
+        return DB::table('sms_logs')->where('sent_at', '<', self::todayStart())->delete();
     }
 
     // ------------------------------------------------------------------ the texts
