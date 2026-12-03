@@ -118,6 +118,13 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
       .li-c4 { --g-t: #06b6d4; --g-tl: #a5f3fc; }
       .li-c5 { --g-t: #a3e635; --g-tl: #d9f99d; }
       .li-wide { grid-column: 1 / -1; }
+      .li-ask { display: grid; gap: 0; border: 1px solid var(--g-line, rgba(148,163,184,.25)); border-radius: 12px; overflow: hidden; }
+      .li-ask-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--g-line, rgba(148,163,184,.18)); }
+      .li-ask-row:last-child { border-bottom: 0; }
+      .li-ask-sum { background: rgba(239,68,68,.10); }
+      .li-ask-sum b { color: #f87171; font-size: 16px; }
+      .li-reason { width: 100%; margin-top: 4px; resize: vertical; min-height: 64px; }
+      .li-warn { margin: 0; padding: 8px 12px; border-left: 3px solid #f59e0b; border-radius: 6px; background: rgba(245,158,11,.10); font-size: 13px; }
       h3.li-title { margin: 0 0 6px; font-size: 16px; font-weight: 900; }
       .li-range { margin-left: 8px; align-self: center; }
     `,
@@ -269,6 +276,31 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
         <button type="button" class="btn-primary is-success" [disabled]="busy()" (click)="savePay()" data-testid="li-save">{{ i18n.t('pr.save.payment') }}</button>
       </div>
     </app-modal-dialog>
+
+    <!-- yes / no before a line is cancelled or a payment deleted (with the reason for a line) -->
+    <app-modal-dialog [show]="ask() !== null" [eyebrow]="i18n.t('li.title')" [title]="ask()?.kind === 'cancel' ? i18n.t('li.cancel.title') : i18n.t('li.remove.title')" size="sm" variant="danger" (close)="ask.set(null)">
+      <div slot="body" class="ph-page" style="gap: 12px">
+        @if (ask(); as a) {
+          <div class="li-ask" data-testid="li-ask">
+            <div class="li-ask-row"><span class="ph-muted">{{ a.kind === 'cancel' ? i18n.t('li.service') : i18n.t('pr.paid.by') }}</span><b>{{ a.what }}</b></div>
+            @if (a.client) { <div class="li-ask-row"><span class="ph-muted">{{ i18n.t('li.client') }}</span><b>{{ a.client }}</b></div> }
+            <div class="li-ask-row"><span class="ph-muted">{{ i18n.t('g.date') }}</span><b>{{ a.at }}</b></div>
+            <div class="li-ask-row li-ask-sum"><span class="ph-muted">{{ i18n.t('pr.amount') }}</span><b>{{ tsh(a.amount) }}</b></div>
+          </div>
+          @if (a.kind === 'cancel') {
+            <label class="ph-field">{{ i18n.t('li.cancel.reason') }} *
+              <textarea class="modal-input li-reason" rows="2" maxlength="160" [ngModel]="fReason()" (ngModelChange)="fReason.set($event)" [placeholder]="i18n.t('li.cancel.ph')" name="liReason" data-testid="li-reason"></textarea>
+            </label>
+          }
+          <p class="li-warn">{{ a.kind === 'cancel' ? i18n.t('li.cancel.note') : i18n.t('li.remove.note') }}</p>
+          @if (askProblem()) { <p class="ph-bad" data-testid="li-ask-problem">{{ askProblem() }}</p> }
+        }
+      </div>
+      <div slot="footer" class="flex gap-2 justify-end">
+        <button type="button" class="modal-cancel-btn" (click)="ask.set(null)">{{ i18n.t('li.keep') }}</button>
+        <button type="button" class="btn-danger" [disabled]="busy()" (click)="confirmAsk()" data-testid="li-ask-go">{{ ask()?.kind === 'cancel' ? i18n.t('li.cancel.go') : i18n.t('li.remove.go') }}</button>
+      </div>
+    </app-modal-dialog>
   `,
 })
 export class LatePage implements OnInit {
@@ -292,6 +324,9 @@ export class LatePage implements OnInit {
   protected readonly fNote = signal('');
   protected readonly problem = signal('');
   protected readonly busy = signal(false);
+  protected readonly ask = signal<{ kind: 'cancel' | 'remove'; id: number; what: string; client: string | null; at: string; amount: number } | null>(null);
+  protected readonly fReason = signal('');
+  protected readonly askProblem = signal('');
 
   // the one date field of every page: a day, a week, a month or a year around one date; never past today
   protected readonly ppMode = signal<PeriodMode>('month');
@@ -436,25 +471,32 @@ export class LatePage implements OnInit {
     this.busy.set(false);
   }
 
-  protected async removePayment(p: LateOne['payments'][number]): Promise<void> {
-    if (typeof window !== 'undefined' && !window.confirm(`${this.i18n.t('pr.delete.ask')}\n${tsh(p.amount)}`)) return;
-    try {
-      await firstValueFrom(this.http.delete(`${API}/inventory/salon/late/payments/${p.id}`));
-      await Promise.all([this.load(), this.who() ? this.loadOne(this.who()!.staffId) : Promise.resolve()]);
-    } catch (e) {
-      this.problem.set(serverMessage(e) || this.i18n.t('pl.error'));
-    }
+  protected removePayment(p: LateOne['payments'][number]): void {
+    this.askProblem.set('');
+    this.ask.set({ kind: 'remove', id: p.id, what: this.channel(p.method) + (p.reference ? ` · ${p.reference}` : ''), client: null, at: dayLabel(p.paidOn), amount: p.amount });
   }
 
-  protected async cancelEntry(e: LateOne['entries'][number]): Promise<void> {
-    if (typeof window === 'undefined') return;
-    const reason = window.prompt(`${this.i18n.t('li.cancel.ask')}\n${e.service} • ${tsh(e.amount)}`)?.trim() ?? '';
-    if (reason.length < 3) return;
+  protected cancelEntry(e: LateOne['entries'][number]): void {
+    this.fReason.set('');
+    this.askProblem.set('');
+    this.ask.set({ kind: 'cancel', id: e.id, what: e.service, client: e.client || null, at: this.when(e.at), amount: e.amount });
+  }
+
+  /** The yes of the popup: cancel the line (with its reason) or delete the payment, then read the page and the staff member again. */
+  protected async confirmAsk(): Promise<void> {
+    const a = this.ask();
+    if (!a) return;
+    const reason = this.fReason().trim();
+    if (a.kind === 'cancel' && reason.length < 3) return this.askProblem.set(this.i18n.t('li.cancel.short'));
+    this.busy.set(true);
     try {
-      await firstValueFrom(this.http.post(`${API}/inventory/salon/late/entries/${e.id}/cancel`, { reason }));
+      if (a.kind === 'cancel') await firstValueFrom(this.http.post(`${API}/inventory/salon/late/entries/${a.id}/cancel`, { reason }));
+      else await firstValueFrom(this.http.delete(`${API}/inventory/salon/late/payments/${a.id}`));
+      this.ask.set(null);
       await Promise.all([this.load(), this.who() ? this.loadOne(this.who()!.staffId) : Promise.resolve()]);
     } catch (err) {
-      this.problem.set(serverMessage(err) || this.i18n.t('pl.error'));
+      this.askProblem.set(serverMessage(err) || this.i18n.t('pl.error'));
     }
+    this.busy.set(false);
   }
 }
