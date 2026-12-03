@@ -70,12 +70,16 @@ class SendSalonDailySummary extends Command
         // the same as the "All service details" / "All goods details" pages; if that cannot be worked out the text is the short one.
         $split = null;
         try {
-            $kind = fn (string $k): array => (fn (array $c) => [(float) $c['sales'], (float) $c['expenses']])(SalonKindDetails::build($k, $today, $today)['cards']);
+            $kind = function (string $k) use ($today): array {
+                $d = SalonKindDetails::build($k, $today, $today);
+
+                return array_intersect_key($d['cards'], array_flip(['sales', 'expenses', 'cash_received', 'cash_expenses', 'cash_in_hand'])) + ['received' => $d['received']];
+            };
             $split = ['services' => $kind('services'), 'goods' => $kind('goods')];
         } catch (\Throwable $e) {
             report($e);
         }
-        $text = DailySummary::message((string) $business->name, $s, (float) $before['net_profit'], $personal, $split);
+        $text = DailySummary::message((string) $business->name, $s, (float) $before['net_profit'], $personal, $split, $today->toDateString());
         if ($dry) {
             $this->note("would text {$business->name}: {$text}");
 
