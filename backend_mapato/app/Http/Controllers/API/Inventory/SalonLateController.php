@@ -75,6 +75,12 @@ class SalonLateController extends Controller
         return $all;
     }
 
+    /** The Late in/out account: everything the services ever brought in less everything ever paid out of it, to anyone. */
+    private function pool(): float
+    {
+        return round((float) DB::table('inventory_late_entries')->whereNull('cancelled_at')->sum('amount') - (float) DB::table('inventory_late_payments')->sum('amount'), 2);
+    }
+
     #[OA\Get(path: '/inventory/salon/late', summary: 'Late in/out: what the services brought in, per service and per staff member, what was paid and what is left', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 200, description: 'Success')])]
     public function index(Request $request): JsonResponse
     {
@@ -120,7 +126,8 @@ class SalonLateController extends Controller
                 'collected' => SalonFinance::money($this->lines($from, $to)->sum('amount')),
                 'count' => (int) $this->lines($from, $to)->sum('quantity'),
                 'paid' => SalonFinance::money(DB::table('inventory_late_payments')->whereBetween('paid_on', [$from, $to])->sum('amount')),
-                'balance' => SalonFinance::money(array_sum($balances)),
+                // the account: any staff member can be paid out of it, whoever brought the money in
+                'balance' => SalonFinance::money($this->pool()),
             ],
             // the services marked Late in/out today, so the page can say which they are even before any was done
             'marked' => DB::table('inventory_products')->where('is_service', true)->where('late_in_out', true)->orderBy('name')
@@ -163,12 +170,14 @@ class SalonLateController extends Controller
             'earned' => SalonFinance::money($entries->sum('amount')),
             'paid' => SalonFinance::money($payments->sum('amount')),
             'balance' => SalonFinance::money($this->balances()[(string) $member->id] ?? 0),
+            // what the whole Late in/out account holds: the most this staff member can be paid now
+            'pool' => SalonFinance::money($this->pool()),
             'entries' => $entries,
             'payments' => $payments,
         ]]);
     }
 
-    #[OA\Post(path: '/inventory/salon/late/payments', summary: 'Late in/out: pay a staff member out of what their services brought in (never a business expense)', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 201, description: 'Created')])]
+    #[OA\Post(path: '/inventory/salon/late/payments', summary: 'Late in/out: pay any staff member out of the Late in/out account (never a business expense)', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 201, description: 'Created')])]
     public function pay(Request $request): JsonResponse
     {
         $this->requirePayer($request);
@@ -188,11 +197,12 @@ class SalonLateController extends Controller
         }
 
         $id = DB::transaction(function () use ($data, $member, $method, $reference, $request) {
-            // never more than what is left for them (checked under a lock, so two clicks cannot pay twice)
-            DB::table('inventory_late_payments')->where('staff_id', $member->id)->lockForUpdate()->get(['id']);
-            $left = $this->balances()[(string) $member->id] ?? 0.0;
+            // any staff member can be paid, whoever brought the money in, but never more than the whole Late in/out account holds
+            // (checked under a lock, so two clicks cannot pay twice)
+            DB::table('inventory_late_payments')->lockForUpdate()->get(['id']);
+            $left = $this->pool();
             if ((float) $data['amount'] > $left + 0.01) {
-                throw ValidationException::withMessages(['amount' => ['Kiasi kinazidi salio lake la Late in/out (TSh ' . number_format(max(0, $left)) . '). / The amount is more than their Late in/out balance (TSh ' . number_format(max(0, $left)) . ').']]);
+                throw ValidationException::withMessages(['amount' => ['Kiasi kinazidi salio la akaunti ya Late in/out (TSh ' . number_format(max(0, $left)) . '). / The amount is more than the Late in/out account holds (TSh ' . number_format(max(0, $left)) . ').']]);
             }
 
             return DB::table('inventory_late_payments')->insertGetId([

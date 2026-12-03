@@ -106,13 +106,15 @@ class LatePayment {
 }
 
 class LateStaffPage {
-  const LateStaffPage({required this.name, required this.earned, required this.paid, required this.balance, required this.entries, required this.payments});
+  const LateStaffPage({required this.name, required this.earned, required this.paid, required this.balance, required this.entries, required this.payments, this.pool = 0});
 
   factory LateStaffPage.fromJson(final Map<String, dynamic> j) => LateStaffPage(
         name: _text(j['name']),
         earned: _num(j['earned']),
         paid: _num(j['paid']),
         balance: _num(j['balance']),
+        // the whole Late in/out account (an older server sent only their own balance)
+        pool: j.containsKey('pool') ? _num(j['pool']) : _num(j['balance']),
         entries: <LateEntry>[
           for (final Map<String, dynamic> r in _rows(j['entries']))
             LateEntry(id: _num(r['id']).toInt(), at: _text(r['at']), service: _text(r['service']), quantity: _num(r['quantity']).toInt(), amount: _num(r['amount']), client: _text(r['client'])),
@@ -134,6 +136,8 @@ class LateStaffPage {
   final double earned;
   final double paid;
   final double balance;
+  /// What the whole Late in/out account holds: any staff member can be paid out of it, whoever brought the money in.
+  final double pool;
   final List<LateEntry> entries;
   final List<LatePayment> payments;
 }

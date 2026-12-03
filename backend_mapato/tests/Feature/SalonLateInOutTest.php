@@ -197,6 +197,28 @@ class SalonLateInOutTest extends TestCase
         $this->assertEquals(2000, $this->api($owner, 'GET', '/api/inventory/salon/late')->json('data.totals.balance'));
     }
 
+    public function test_any_staff_member_can_be_paid_out_of_the_account_whoever_brought_the_money(): void
+    {
+        $owner = $this->salon();
+        $asha = $this->stylist($owner);
+        $neema = $this->stylist($owner, 'Neema');
+        $late = $this->service($owner, 'Kutinda nyusi', 2000, true);
+        $this->sell($owner, [[$late, 2000, $asha->id]])->assertCreated();
+        $this->sell($owner, [[$late, 2000, $asha->id]])->assertCreated();
+
+        // Neema brought nothing in, yet she is paid out of the account; never more than it holds
+        $this->api($owner, 'POST', '/api/inventory/salon/late/payments', ['staff_id' => $neema->id, 'amount' => 4500, 'method' => 'cash'])->assertStatus(422);
+        $this->api($owner, 'POST', '/api/inventory/salon/late/payments', ['staff_id' => $neema->id, 'amount' => 3000, 'method' => 'cash'])->assertCreated();
+        $this->api($owner, 'POST', '/api/inventory/salon/late/payments', ['staff_id' => $asha->id, 'amount' => 1500, 'method' => 'cash'])->assertStatus(422);
+        $this->api($owner, 'POST', '/api/inventory/salon/late/payments', ['staff_id' => $asha->id, 'amount' => 1000, 'method' => 'cash'])->assertCreated();
+
+        $page = $this->api($owner, 'GET', '/api/inventory/salon/late')->json('data');
+        $this->assertEquals(4000, $page['totals']['paid']);
+        $this->assertEquals(0, $page['totals']['balance']);
+        $this->assertEquals(3000, collect($page['staff'])->firstWhere('staff_id', (string) $neema->id)['paid']);
+        $this->assertEquals(0, $this->api($owner, 'GET', "/api/inventory/salon/late/staff/{$neema->id}")->json('data.pool'));
+    }
+
     public function test_a_cancelled_visit_or_line_no_longer_counts(): void
     {
         $owner = $this->salon();

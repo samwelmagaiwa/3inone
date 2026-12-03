@@ -141,7 +141,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
             <div class="ph-tile g-t-blue"><span class="ph-muted">{{ i18n.t('li.collected') }}</span><b data-testid="li-collected">{{ tsh(r.collected) }}</b></div>
             <div class="ph-tile g-t-gray"><span class="ph-muted">{{ i18n.t('li.count') }}</span><b>{{ r.count }}</b></div>
             <div class="ph-tile g-t-green"><span class="ph-muted">{{ i18n.t('li.paid') }}</span><b class="ph-good" data-testid="li-paid">{{ tsh(r.paid) }}</b></div>
-            <div class="ph-tile" [class.g-t-red]="r.balance > 0" [class.g-t-teal]="r.balance <= 0"><span class="ph-muted">{{ i18n.t('li.balance') }}</span><b [class.ph-bad]="r.balance > 0" data-testid="li-balance">{{ tsh(r.balance) }}</b></div>
+            <div class="ph-tile" [class.g-t-red]="r.balance > 0" [class.g-t-teal]="r.balance <= 0"><span class="ph-muted">{{ i18n.t('li.pool') }}</span><b [class.ph-bad]="r.balance > 0" data-testid="li-balance">{{ tsh(r.balance) }}</b></div>
             <!-- each Late in/out service, in the same row -->
             @for (s of serviceTiles(r); track s.name) {
               <div class="ph-tile" [class]="'ph-tile li-c' + ($index % 6)" data-testid="li-service-tile"><span class="ph-muted">{{ s.name }} · {{ s.count }}</span><b>{{ tsh(s.amount) }}</b></div>
@@ -165,7 +165,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
               <thead><tr>
                 <th class="no-col">#</th><th>{{ i18n.t('g.name') }}</th><th class="text-right">{{ i18n.t('li.col.services') }}</th>
                 <th class="text-right">{{ i18n.t('li.col.earned') }}</th><th class="text-right">{{ i18n.t('li.paid') }}</th>
-                <th class="text-right">{{ i18n.t('li.balance') }}</th><th class="text-right">{{ i18n.t('g.actions') }}</th>
+                <th class="text-right">{{ i18n.t('g.actions') }}</th>
               </tr></thead>
               <tbody>
                 @for (s of r.staff; track s.staffId) {
@@ -175,18 +175,17 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
                     <td class="text-right">{{ s.services || '—' }}</td>
                     <td class="text-right">{{ tsh(s.earned) }}</td>
                     <td class="text-right"><span class="ph-good">{{ tsh(s.paid) }}</span></td>
-                    <td class="text-right"><b [class.ph-warn]="s.balance > 0" [attr.data-testid]="'li-balance-' + s.staffId">{{ tsh(s.balance) }}</b></td>
                     <td class="text-right"><app-row-menu [items]="staffMenu(s)" [testid]="'li-menu-' + s.staffId" (picked)="staffPicked($event, s)" /></td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="7" class="ph-muted">{{ i18n.t('pr.none') }}</td></tr>
+                  <tr><td colspan="6" class="ph-muted">{{ i18n.t('pr.none') }}</td></tr>
                 }
               </tbody>
               @if (r.staff.length) {
                 <tfoot><tr>
                   <td class="no-col"></td><td class="font-bold">{{ i18n.t('st.total') }}</td>
                   <td class="text-right"><b>{{ r.count }}</b></td><td class="text-right"><b>{{ tsh(r.collected) }}</b></td>
-                  <td class="text-right"><b>{{ tsh(r.paid) }}</b></td><td class="text-right"><b>{{ tsh(r.balance) }}</b></td><td></td>
+                  <td class="text-right"><b>{{ tsh(r.paid) }}</b></td><td></td>
                 </tr></tfoot>
               }
             </table>
@@ -202,7 +201,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
           <div class="ph-tiles g-tiles-row">
             <div class="ph-tile g-t-blue"><span class="ph-muted">{{ i18n.t('li.col.earned') }}</span><b data-testid="li-one-earned">{{ tsh(o.earned) }}</b></div>
             <div class="ph-tile g-t-green"><span class="ph-muted">{{ i18n.t('li.paid') }}</span><b>{{ tsh(o.paid) }}</b></div>
-            <div class="ph-tile" [class.g-t-red]="o.balance > 0" [class.g-t-teal]="o.balance <= 0"><span class="ph-muted">{{ i18n.t('li.balance') }}</span><b>{{ tsh(o.balance) }}</b></div>
+            <div class="ph-tile" [class.g-t-red]="pool() > 0" [class.g-t-teal]="pool() <= 0"><span class="ph-muted">{{ i18n.t('li.pool') }}</span><b>{{ tsh(pool()) }}</b></div>
           </div>
           <h3 class="li-title">{{ i18n.t('li.col.services') }}</h3>
           <div class="table-scroll-container">
@@ -256,7 +255,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
 
     <app-modal-dialog [show]="dialog() === 'pay'" [eyebrow]="i18n.t('li.pay.title')" [title]="who()?.name ?? ''" size="sm" (close)="dialog.set('')">
       <div slot="body" class="ph-page" style="gap: 12px">
-        <p class="ph-muted">{{ i18n.t('li.pay.left', tsh(who()?.balance ?? 0)) }}</p>
+        <p class="ph-muted">{{ i18n.t('li.pay.left', tsh(pool())) }}</p>
         <label class="ph-field">{{ i18n.t('pr.amount') }} *<input class="modal-input" inputmode="numeric" [ngModel]="fAmount()" (ngModelChange)="fAmount.set($event)" data-testid="li-amount" name="liAmount" /></label>
         <div>
           <p class="ph-field">{{ i18n.t('pr.paid.by') }}</p>
@@ -324,6 +323,8 @@ export class LatePage implements OnInit {
   protected readonly fNote = signal('');
   protected readonly problem = signal('');
   protected readonly busy = signal(false);
+  /** What the whole Late in/out account holds: any staff member can be paid out of it, whoever brought the money in. */
+  protected readonly pool = computed(() => this.report()?.balance ?? 0);
   protected readonly ask = signal<{ kind: 'cancel' | 'remove'; id: number; what: string; client: string | null; at: string; amount: number } | null>(null);
   protected readonly fReason = signal('');
   protected readonly askProblem = signal('');
@@ -368,7 +369,7 @@ export class LatePage implements OnInit {
   protected staffMenu(s: LateStaffRow): MenuItem[] {
     return [
       { id: 'view', label: this.i18n.t('li.view') },
-      ...(this.mayPay() ? [{ id: 'pay', label: this.i18n.t('pr.pay'), primary: true, disabled: s.balance <= 0 }] : []),
+      ...(this.mayPay() ? [{ id: 'pay', label: this.i18n.t('pr.pay'), primary: true, disabled: this.pool() <= 0 }] : []),
     ];
   }
 
@@ -436,7 +437,7 @@ export class LatePage implements OnInit {
 
   protected openPay(s: LateStaffRow): void {
     this.who.set(s);
-    this.fAmount.set(s.balance > 0 ? String(Math.round(s.balance)) : '');
+    this.fAmount.set('');
     this.fMethod.set('cash');
     this.fRef.set('');
     this.fNote.set('');
@@ -449,7 +450,7 @@ export class LatePage implements OnInit {
     if (!s) return;
     const amount = parseAmount(this.fAmount());
     if (!(amount > 0)) return this.problem.set(this.i18n.t('pr.err.amount'));
-    if (amount > s.balance + 0.01) return this.problem.set(this.i18n.t('li.err.more', tsh(s.balance)));
+    if (amount > this.pool() + 0.01) return this.problem.set(this.i18n.t('li.err.more', tsh(this.pool())));
     if (this.fMethod() !== 'cash' && !this.fRef().trim()) return this.problem.set(this.i18n.t('li.err.ref'));
     this.busy.set(true);
     try {

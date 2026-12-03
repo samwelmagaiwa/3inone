@@ -111,7 +111,7 @@ class _LateInOutScreenState extends State<LateInOutScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (BuildContext sheet) => _PaySheet(api: _api, staff: s, today: _today),
+      builder: (BuildContext sheet) => _PaySheet(api: _api, staff: s, today: _today, pool: _report?.balance ?? 0),
     );
     if (saved == true && mounted) _load();
   }
@@ -161,7 +161,7 @@ class _LateInOutScreenState extends State<LateInOutScreen> {
         Expanded(
           child: InvStatTile(
             key: const ValueKey<String>('late_balance'),
-            label: sw ? 'Salio' : 'Balance',
+            label: sw ? 'Salio la akaunti' : 'Account balance',
             value: tsh(d.balance),
             icon: Icons.account_balance_wallet_outlined,
             accent: d.balance > 0 ? ThemeConstants.warningAmber : ThemeConstants.successGreen,
@@ -194,14 +194,14 @@ class _LateInOutScreenState extends State<LateInOutScreen> {
         columns: <ReportGridColumn>[
           ReportGridColumn(sw ? 'Jina' : 'Name'),
           ReportGridColumn(sw ? 'Alizoingiza' : 'Brought in', number: true),
-          ReportGridColumn(sw ? 'Salio' : 'Balance', number: true),
+          ReportGridColumn(sw ? 'Amelipwa' : 'Paid', number: true),
         ],
         rows: <ReportGridRow>[
           for (final LateStaff s in d.staff)
             ReportGridRow(
               key: 'late_staff_${s.staffId}',
-              cells: <String>[s.name, formatAmount(s.earned), formatAmount(s.balance)],
-              sub: '${sw ? 'Huduma' : 'Services'} ${s.services} • ${sw ? 'Amelipwa' : 'Paid'} ${formatAmount(s.paid)}',
+              cells: <String>[s.name, formatAmount(s.earned), formatAmount(s.paid)],
+              sub: '${sw ? 'Huduma' : 'Services'} ${s.services}',
               action: PopupMenuButton<String>(
                 key: ValueKey<String>('late_menu_${s.staffId}'),
                 icon: const Icon(Icons.more_vert, color: Colors.white70),
@@ -213,14 +213,14 @@ class _LateInOutScreenState extends State<LateInOutScreen> {
                     PopupMenuItem<String>(
                       key: ValueKey<String>('late_pay_${s.staffId}'),
                       value: 'pay',
-                      enabled: s.balance > 0,
-                      child: Text(sw ? 'Lipa' : 'Pay', style: TextStyle(color: s.balance > 0 ? ThemeConstants.successGreen : Colors.white38, fontWeight: FontWeight.w800)),
+                      enabled: d.balance > 0,
+                      child: Text(sw ? 'Lipa' : 'Pay', style: TextStyle(color: d.balance > 0 ? ThemeConstants.successGreen : Colors.white38, fontWeight: FontWeight.w800)),
                     ),
                 ],
               ),
             ),
         ],
-        total: <String>[sw ? 'Jumla' : 'Total', formatAmount(d.collected), formatAmount(d.balance)],
+        total: <String>[sw ? 'Jumla' : 'Total', formatAmount(d.collected), formatAmount(d.paid)],
       ),
       if (d.staff.isEmpty) Padding(padding: EdgeInsets.only(top: 8.h), child: Text(sw ? 'Hakuna wafanyakazi bado.' : 'No staff yet.', style: ThemeConstants.captionStyle)),
     ];
@@ -339,7 +339,7 @@ class _StaffSheetState extends State<_StaffSheet> {
               SizedBox(width: 8.w),
               Expanded(child: InvStatTile(label: sw ? 'Amelipwa' : 'Paid', value: tsh(p.paid), icon: Icons.payments_outlined, accent: ThemeConstants.successGreen)),
               SizedBox(width: 8.w),
-              Expanded(child: InvStatTile(key: const ValueKey<String>('late_one_balance'), label: sw ? 'Salio' : 'Balance', value: tsh(p.balance), icon: Icons.account_balance_wallet_outlined, accent: ThemeConstants.warningAmber)),
+              Expanded(child: InvStatTile(key: const ValueKey<String>('late_one_balance'), label: sw ? 'Salio la akaunti' : 'Account balance', value: tsh(p.pool), icon: Icons.account_balance_wallet_outlined, accent: ThemeConstants.warningAmber)),
             ]),
             SizedBox(height: 10.h),
             Text(sw ? 'Huduma' : 'Services', style: ThemeConstants.bodyStyle.copyWith(fontWeight: FontWeight.w900)),
@@ -379,7 +379,7 @@ class _StaffSheetState extends State<_StaffSheet> {
               ],
             ),
             if (p.payments.isEmpty) Padding(padding: EdgeInsets.only(top: 6.h), child: Text(sw ? 'Hajalipwa katika kipindi hiki.' : 'Not paid in this period.', style: ThemeConstants.captionStyle)),
-            if (widget.mayPay && p.balance > 0) ...<Widget>[
+            if (widget.mayPay && p.pool > 0) ...<Widget>[
               SizedBox(height: 14.h),
               InvPrimaryButton(
                 key: const ValueKey<String>('late_sheet_pay'),
@@ -398,13 +398,14 @@ class _StaffSheetState extends State<_StaffSheet> {
   }
 }
 
-/// Pay one staff member out of their Late in/out balance.
+/// Pay a staff member (anyone, whoever brought the money in) out of the Late in/out account.
 class _PaySheet extends StatefulWidget {
-  const _PaySheet({required this.api, required this.staff, required this.today});
+  const _PaySheet({required this.api, required this.staff, required this.today, required this.pool});
 
   final SalonApi api;
   final LateStaff staff;
   final DateTime today;
+  final double pool;
 
   @override
   State<_PaySheet> createState() => _PaySheetState();
@@ -421,7 +422,6 @@ class _PaySheetState extends State<_PaySheet> {
   @override
   void initState() {
     super.initState();
-    _amount.text = widget.staff.balance > 0 ? formatAmount(widget.staff.balance) : '';
   }
 
   @override
@@ -438,8 +438,8 @@ class _PaySheetState extends State<_PaySheet> {
     String? problem;
     if (amount <= 0) {
       problem = sw ? 'Andika kiasi.' : 'Write the amount.';
-    } else if (amount > widget.staff.balance + 0.01) {
-      problem = sw ? 'Inazidi salio lake (${tsh(widget.staff.balance)}).' : 'More than their balance (${tsh(widget.staff.balance)}).';
+    } else if (amount > widget.pool + 0.01) {
+      problem = sw ? 'Inazidi kilichopo kwenye akaunti ya Late in/out (${tsh(widget.pool)}).' : 'More than the Late in/out account holds (${tsh(widget.pool)}).';
     } else if (_method != 'cash' && _ref.text.trim().isEmpty) {
       problem = sw ? 'Weka namba ya muamala (si taslimu).' : 'Give the transaction reference (not cash).';
     }
@@ -471,7 +471,10 @@ class _PaySheetState extends State<_PaySheet> {
     return InvSheetShell(
       title: sw ? 'Lipa ${widget.staff.name}' : 'Pay ${widget.staff.name}',
       children: <Widget>[
-        Text(sw ? 'Salio: ${tsh(widget.staff.balance)}' : 'Balance: ${tsh(widget.staff.balance)}', style: ThemeConstants.captionStyle),
+        Text(
+          sw ? 'Akaunti ya Late in/out ina ${tsh(widget.pool)}. Mhudumu yeyote anaweza kulipwa kutoka humo.' : 'The Late in/out account holds ${tsh(widget.pool)}. Any staff member can be paid out of it.',
+          style: ThemeConstants.captionStyle,
+        ),
         SizedBox(height: 10.h),
         InvTextField(key: const ValueKey<String>('late_amount'), controller: _amount, label: sw ? 'Kiasi (TZS)' : 'Amount (TZS)', keyboardType: TextInputType.number, inputFormatters: <TextInputFormatter>[ThousandsFormatter()]),
         SizedBox(height: 10.h),
