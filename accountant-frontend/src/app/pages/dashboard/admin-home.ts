@@ -11,6 +11,7 @@ import { I18nService } from '../../core/i18n.service';
 import { ByCategoryData, MonthlyReport } from '../../core/models';
 import { Product } from '../../core/products.models';
 import { ProductsApi } from '../../core/products-api.service';
+import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 import { SalonHomeApi, SalonOverview, TodayKpis } from '../../core/salon-home.service';
 
 type Period = 'today' | 'week' | 'month' | 'year' | 'custom';
@@ -23,7 +24,7 @@ type Period = 'today' | 'week' | 'month' | 'year' | 'custom';
  */
 @Component({
   selector: 'app-admin-home',
-  imports: [FormsModule, RouterLink, CategoryProfitComponent],
+  imports: [FormsModule, RouterLink, CategoryProfitComponent, PeriodPickerComponent],
   templateUrl: './admin-home.html',
 })
 export class AdminHomeComponent implements OnInit {
@@ -57,7 +58,9 @@ export class AdminHomeComponent implements OnInit {
 
   // the filter
   protected readonly period = signal<Period>('today');
-  protected readonly sheet = signal(false);
+  // the one date field: a day, a week, a month or a year around one date (it opens on today)
+  protected readonly ppMode = signal<PeriodMode>('day');
+  protected readonly ppDate = signal(dayOf(new Date()));
   protected from = dayOf(new Date());
   protected to = dayOf(new Date());
   protected readonly todayIso = dayOf(new Date());
@@ -259,17 +262,31 @@ export class AdminHomeComponent implements OnInit {
   // ------------------------------------------------------------------ the filter
   protected pick(p: Period): void {
     this.period.set(p);
-    if (p !== 'custom') {
-      this.sheet.set(false);
-      void this.loadPeriod();
+    if (p !== 'custom') void this.loadPeriod();
+  }
+
+  /** What was picked in the date field. Today, this week, this month and this year are the named periods (so the month keeps its
+   *  target); any other day, week, month or year is its dates, never past today. */
+  protected onPick(p: PeriodPick): void {
+    const today = dayOf(new Date());
+    const date = p.date > today ? today : p.date;
+    this.ppMode.set(p.mode);
+    this.ppDate.set(date);
+    const [from, to] = periodOf(p.mode, date);
+    const now = from <= today && today <= to;
+    if (now) {
+      this.pick(p.mode === 'day' ? 'today' : p.mode);
+      return;
     }
+    this.from = from;
+    this.to = to > today ? today : to;
+    void this.applyCustom();
   }
 
   protected async applyCustom(): Promise<void> {
     if (!this.from || !this.to) return;
     if (this.to < this.from) [this.from, this.to] = [this.to, this.from];
     this.period.set('custom');
-    this.sheet.set(false);
     void this.loadPeriod();
     await this.part(
       () => firstValueFrom(this.accountant.salesSummary({ from: this.from, to: this.to })),

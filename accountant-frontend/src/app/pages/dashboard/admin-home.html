@@ -11,10 +11,7 @@
           <div class="track" role="progressbar" [attr.aria-valuenow]="v.pct" aria-valuemin="0" aria-valuemax="100"><div class="fill" [class.behind]="!v.ahead" [style.width.%]="v.pct"></div></div>
           <span class="vs" [class.behind]="!v.ahead" data-testid="ad-vs">{{ v.label }}</span>
         } @else { <span class="grow"></span> }
-        <button type="button" class="chip" (click)="sheet.set(true)" data-testid="ad-filter">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
-          {{ i18n.t('ad.filter') }}
-        </button>
+        <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" data-testid="ad-filter" />
       </div>
       <div class="mini-grid">
         <div class="mini">
@@ -190,29 +187,9 @@
   </section>
 </div>
 
-<!-- The filter, as a sheet from the bottom of the screen -->
-@if (sheet()) {
-  <div class="sheet-bg" (click)="sheet.set(false)" data-testid="ad-sheet-bg"></div>
-  <div class="sheet" role="dialog" aria-modal="true" [attr.aria-label]="i18n.t('ad.filter')" data-testid="ad-sheet">
-    <p class="sheet-title">{{ i18n.t('ad.filter') }}</p>
-    <div class="sheet-list">
-      @for (p of periods; track p) {
-        <button type="button" class="opt" [class.on]="period() === p" (click)="pick(p)" [attr.data-testid]="'ad-opt-' + p">{{ i18n.t('period.' + p) }}</button>
-      }
-      <button type="button" class="opt" [class.on]="period() === 'custom'" (click)="period.set('custom')" data-testid="ad-opt-custom">{{ i18n.t('ad.custom') }}</button>
-    </div>
-    @if (period() === 'custom') {
-      <div class="dates">
-        <label><span>{{ i18n.t('ad.from') }}</span><input type="date" [(ngModel)]="from" [max]="todayIso" data-testid="ad-from"></label>
-        <label><span>{{ i18n.t('ad.to') }}</span><input type="date" [(ngModel)]="to" [max]="todayIso" data-testid="ad-to"></label>
-      </div>
-      <button type="button" class="apply" (click)="applyCustom()" data-testid="ad-apply">{{ i18n.t('ad.apply') }}</button>
-    }
-  </div>
-}
-
 <style>
   :host { display: block; }
+  .today-head ::ng-deep .pp-field { min-width: 0; height: 34px; }
   .ad { max-width: 760px; margin: 0 auto; padding: 14px 12px 18px; border-radius: 26px; color: #fff; background: linear-gradient(180deg, #04121a 0%, #092d3a 55%, #0d485a 100%); box-shadow: 0 30px 60px -30px rgba(4, 18, 26, .9); }
   .ad * { box-sizing: border-box; }
   .ad p { margin: 0; }

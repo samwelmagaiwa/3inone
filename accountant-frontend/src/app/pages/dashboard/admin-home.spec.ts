@@ -123,31 +123,17 @@ describe("the business admin's dashboard in a salon", () => {
 
   it('the filter changes the figures: this week, this year, or dates picked', async () => {
     const { h, fixture, el } = await open();
-    byTestId(el, 'ad-filter')!.click();
+    const page = fixture.componentInstance as unknown as { onPick: (p: { mode: 'day' | 'week' | 'month' | 'year'; date: string }) => void };
+    expect(byTestId(el, 'ad-filter')).not.toBeNull(); // the date field, where the filter button was
+    page.onPick({ mode: 'week', date: new Date().toISOString().slice(0, 10) });
     await settle(fixture);
-    expect(byTestId(el, 'ad-sheet')).not.toBeNull();
-
-    byTestId(el, 'ad-opt-week')!.click();
-    await settle(fixture);
-    expect(byTestId(el, 'ad-sheet')).toBeNull();
     expect(text(byTestId(el, 'ad-sales')!)).toBe('TSH 612,000');
     expect(text(byTestId(el, 'ad-count')!)).toBe('17');
     expect(byTestId(el, 'ad-vs')).toBeNull(); // the bar against yesterday is for today only
 
-    byTestId(el, 'ad-filter')!.click();
-    await settle(fixture);
-    byTestId(el, 'ad-opt-custom')!.click();
-    await settle(fixture);
-    const from = byTestId(el, 'ad-from') as HTMLInputElement;
-    const to = byTestId(el, 'ad-to') as HTMLInputElement;
-    from.value = '2026-10-01';
-    from.dispatchEvent(new Event('input'));
-    to.value = '2026-10-15';
-    to.dispatchEvent(new Event('input'));
-    await settle(fixture);
-    byTestId(el, 'ad-apply')!.click();
+    page.onPick({ mode: 'month', date: '2026-10-01' }); // a past month: its own dates
     const req = h.http.expectOne((r) => r.url === `${API}/inventory/sales/summary` && r.params.get('from') === '2026-10-01');
-    expect(req.request.params.get('to')).toBe('2026-10-15');
+    expect(req.request.params.get('to')).toBe('2026-10-31');
     req.flush({ data: { count: 9, total: 320000, paid: 300000, debt: 20000 } });
     await settle(fixture);
     expect(text(byTestId(el, 'ad-sales')!)).toBe('TSH 320,000');
@@ -226,17 +212,7 @@ describe('every part of the owner’s dashboard follows the filter', () => {
     const { h, fixture, el } = await open(RIGHTS, { overviewFor });
     expect(text(byTestId(el, 'ad-cash-value')!)).toBe('TSH 33,000');
 
-    byTestId(el, 'ad-filter')!.click();
-    await settle(fixture);
-    byTestId(el, 'ad-opt-custom')!.click();
-    await settle(fixture);
-    for (const id of ['ad-from', 'ad-to']) {
-      const box = byTestId(el, id) as HTMLInputElement;
-      box.value = yesterday;
-      box.dispatchEvent(new Event('input'));
-    }
-    await settle(fixture);
-    byTestId(el, 'ad-apply')!.click();
+    (fixture.componentInstance as unknown as { onPick: (p: { mode: 'day'; date: string }) => void }).onPick({ mode: 'day', date: yesterday });
     answer(h, { overviewFor });
     await settle(fixture);
     answer(h, { overviewFor });
