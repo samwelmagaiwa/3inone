@@ -267,12 +267,18 @@ final class SalonKindDetails
      */
     private static function receivedByMethod(array $window, ?int $branch, string $isService, bool $service): array
     {
-        $channel = Schema::hasColumn('inventory_sale_payments', 'method_extended') ? "COALESCE(NULLIF(pay.method_extended, ''), pay.method)" : 'pay.method';
+        // Grouped by the plain columns (MariaDB's strict GROUP BY refuses an expression there); the way is worked out here.
+        $extended = Schema::hasColumn('inventory_sale_payments', 'method_extended');
         $payments = DB::table('inventory_sale_payments as pay')->join('inventory_sales as s', 's.id', '=', 'pay.sale_id')
             ->whereNull('s.cancelled_at')->whereBetween('pay.paid_at', $window)
             ->when($branch !== null, fn ($q) => $q->where('s.branch_id', $branch))
-            ->groupBy('pay.sale_id', DB::raw($channel))
-            ->selectRaw('pay.sale_id as sid, ' . $channel . ' as way, SUM(pay.amount) as amount')->get();
+            ->groupBy(array_merge(['pay.sale_id', 'pay.method'], $extended ? ['pay.method_extended'] : []))
+            ->selectRaw('pay.sale_id as sid, pay.method as method, ' . ($extended ? 'pay.method_extended' : 'NULL') . ' as method_extended, SUM(pay.amount) as amount')->get()
+            ->map(function ($p) {
+                $p->way = ($p->method_extended ?? '') !== '' ? $p->method_extended : $p->method;
+
+                return $p;
+            });
         $by = [];
         foreach ($payments->chunk(500) as $chunk) {
             $shares = DB::table('inventory_sale_items as si')->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
