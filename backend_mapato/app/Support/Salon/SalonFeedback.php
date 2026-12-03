@@ -50,26 +50,95 @@ final class SalonFeedback
     }
 
     /**
-     * The one text a client gets when a visit is paid (the owner's chosen wording, 2026-11-29): thanks by first name, what was paid
-     * and for which services, the business, then on its own line the link to say how it went. Without a link it is the receipt
-     * alone (a sale of goods only: the total, no list of goods).
+     * The one text a client gets for a visit (the owner's wording, made one on 2026-12-03): thanks by first name, what was paid
+     * and for what, the business, "Karibu tena!", and, when the visit had a service, on its own line the link to say how it went.
+     * One thing: "Umelipa TSh 2,000 kwa Kutinda nyusi". More than one: the whole amount, then each service and each good with its
+     * OWN amount (services first), so the total is never read as the price of one of them; what does not fit goes into "vingine".
      *
-     *   Asante Aniter kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 708,500 kwa Kufunga Wigi, Pedicure - MARY'S BEAUTY.
+     *   Asante Lenata kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa jumla TSh 80,000: Kutinda nyusi TSh 2,000, Mafuta TSh 78,000 - MARY'S BEAUTY EMPIRE. Karibu tena!
      *
      *   Tupe maoni yako: {link}
      *
-     * @param  array<int, string>  $services
+     * @param  array<string, float>  $services  name => what was paid for it
+     * @param  array<string, float>  $goods     name => what was paid for it
      */
-    public static function message(string $clientName, string $business, string $url, float $paid = 0, array $services = []): string
+    public static function message(string $clientName, string $business, string $url, float $paid = 0, array $services = [], array $goods = []): string
     {
         $first = ClientSegments::firstName($clientName);
         $business = trim((string) preg_replace('/\s+/u', ' ', $business)) ?: 'saluni yetu';
-        $what = trim(mb_substr(implode(', ', $services), 0, 60));
-        $amount = 'TSh ' . number_format($paid, 0, '.', ',');
-        $sw = ($first !== '' ? "Asante {$first} kwa kuwa mteja wetu, tunathamini mchango wako!" : 'Asante kwa kuwa mteja wetu, tunathamini mchango wako!')
-            . ($paid > 0 ? " Umelipa {$amount}" . ($what !== '' ? " kwa {$what}" : '') . " - {$business}." : " Karibu tena {$business}.");
+        $lines = [];
+        foreach ([$services, $goods] as $group) {
+            foreach ($group as $name => $amount) {
+                $name = trim((string) preg_replace('/\s+/u', ' ', (string) $name));
+                if ($name !== '') {
+                    $lines[$name] = ($lines[$name] ?? 0) + (float) $amount;
+                }
+            }
+        }
+        $sw = $first !== '' ? "Asante {$first} kwa kuwa mteja wetu, tunathamini mchango wako!" : 'Asante kwa kuwa mteja wetu, tunathamini mchango wako!';
+        if ($paid <= 0) {
+            $sw .= " Karibu {$business}.";
+        } elseif (count($lines) === 1) {
+            $sw .= ' Umelipa ' . self::tsh($paid) . ' kwa ' . array_key_first($lines) . " - {$business}.";
+        } elseif ($lines === []) {
+            $sw .= ' Umelipa ' . self::tsh($paid) . " - {$business}.";
+        } else {
+            // a discount on the sale: said, so the pieces add up to what was paid
+            $off = array_sum($lines) - $paid;
+            $sw .= ' Umelipa jumla ' . self::tsh($paid) . ': ' . self::breakdown($lines) . ($off >= 1 ? ', punguzo ' . self::tsh($off) : '') . " - {$business}.";
+        }
 
-        return $url === '' ? "{$sw} Karibu tena!" : "{$sw}\n\nTupe maoni yako: {$url}";
+        return $url === '' ? "{$sw} Karibu tena!" : "{$sw} Karibu tena!\n\nTupe maoni yako: {$url}";
+    }
+
+    private static function tsh(float $amount): string
+    {
+        return 'TSh ' . number_format($amount, 0, '.', ',');
+    }
+
+    /** "Kutinda nyusi TSh 2,000, Mafuta TSh 78,000": as many as fit in about 90 characters, the rest as "vingine TSh ..." (the text stays short). */
+    private static function breakdown(array $lines): string
+    {
+        $out = '';
+        $rest = 0.0;
+        $left = 0;
+        foreach ($lines as $name => $amount) {
+            $piece = "{$name} " . self::tsh($amount);
+            $next = $out === '' ? $piece : "{$out}, {$piece}";
+            if ($left > 0 || ($out !== '' && mb_strlen($next) > 90)) {
+                $rest += $amount;
+                $left++;
+                continue;
+            }
+            $out = $next;
+        }
+
+        return $left > 0 ? "{$out}, vingine " . self::tsh($rest) : $out;
+    }
+
+    /** @return array<string, float> what was on the sale, its services (is_service) or its goods: name => what was paid for it */
+    private static function amounts(int $saleId, bool $services): array
+    {
+        $out = [];
+        foreach (DB::table('inventory_sale_items as si')->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
+            ->where('si.sale_id', $saleId)->where('si.is_service', $services)->orderBy('si.id')->get(['p.name', 'si.total']) as $r) {
+            if ((string) $r->name !== '') {
+                $out[(string) $r->name] = ($out[(string) $r->name] ?? 0) + (float) $r->total;
+            }
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, float> the Late in/out services of a sale (or of a visit with no sale): name => what was paid for it */
+    private static function lateAmounts($rows): array
+    {
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(string) $r->product_name] = ($out[(string) $r->product_name] ?? 0) + (float) $r->amount;
+        }
+
+        return $out;
     }
 
     /** The salon's name as the feedback page greets with it: the short name chosen for its texts, without a trailing colon. */
@@ -88,7 +157,7 @@ final class SalonFeedback
         return $viewer === null ? null : Business::forUser($viewer);
     }
 
-    /** The receipt alone (a paid sale of goods only): the total, no link. Sent once per sale. */
+    /** A paid sale of goods only: the same text, naming the goods, without the link. Sent once per sale. */
     private static function receiptOnly(int $saleId, string $clientName, string $phone, float $total): void
     {
         if (!\Illuminate\Support\Facades\Cache::add('salon_receipt_sent:' . $saleId, 1, now()->addDays(self::VALID_DAYS))) {
@@ -96,7 +165,7 @@ final class SalonFeedback
         }
         $business = self::business();
         try {
-            SmsService::sendFor($business, $phone, self::message($clientName, (string) ($business?->name ?? ''), '', $total));
+            SmsService::sendFor($business, $phone, self::message($clientName, (string) ($business?->name ?? ''), '', $total, [], self::amounts($saleId, false)));
         } catch (\Throwable) {
             // a text never breaks the sale
         }
@@ -149,10 +218,11 @@ final class SalonFeedback
         ]);
 
         try {
-            $services = DB::table('inventory_sale_items as si')->leftJoin('inventory_products as p', 'p.id', '=', 'si.product_id')
-                ->where('si.sale_id', $saleId)->where('si.is_service', true)->pluck('p.name')->filter()->unique()->values()->all();
-            $services = array_values(array_unique(array_merge($services, $lateServices)));
-            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total + $lateAmount, $services));
+            $services = self::amounts($saleId, true);
+            foreach (self::lateAmounts(DB::table('inventory_late_entries')->where('sale_id', $saleId)->whereNull('cancelled_at')->orderBy('id')->get(['product_name', 'amount'])) as $n => $a) {
+                $services[$n] = ($services[$n] ?? 0) + $a;
+            }
+            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total + $lateAmount, $services, self::amounts($saleId, false)));
         } catch (\Throwable) {
             $sent = false;
         }
@@ -193,8 +263,7 @@ final class SalonFeedback
             'updated_at' => now(),
         ]);
         try {
-            $services = $lines->pluck('product_name')->filter()->unique()->values()->all();
-            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $lines->sum('amount'), $services));
+            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $lines->sum('amount'), self::lateAmounts($lines)));
         } catch (\Throwable) {
             $sent = false;
         }
