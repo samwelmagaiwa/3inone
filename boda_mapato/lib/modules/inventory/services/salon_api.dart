@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../../services/api_service.dart';
+import '../models/kind_details.dart';
 import '../models/salon_models.dart';
 
 /// The salon's calls to the server. The screens take one of these so a test can hand them a fake with canned
@@ -47,6 +48,12 @@ class SalonApi {
     final List<String> q = <String>[if (from != null) 'from=${_day(from)}', if (to != null) 'to=${_day(to)}'];
     final Map<String, dynamic> res = await _api.get('/inventory/salon/services${q.isEmpty ? '' : '?${q.join('&')}'}');
     return ServiceReport.fromJson(_data(res));
+  }
+
+  /// Everything about the salon's services or its goods between two days (the "All service details" / "All goods details" pages).
+  Future<KindDetails> kindDetails({required final String kind, required final DateTime from, required final DateTime to}) async {
+    final Map<String, dynamic> res = await _api.get('/inventory/salon/kind-details?kind=$kind&from=${_day(from)}&to=${_day(to)}');
+    return KindDetails.fromJson(_data(res));
   }
 
   // ---------------------------------------------------------------- payment references

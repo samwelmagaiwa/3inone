@@ -737,6 +737,7 @@ String salonDepartmentLabel({required final bool sw, final String? code, final S
       'spa' => 'Spa',
       'general' => sw ? 'Salon (jumla)' : 'Salon (general)',
       'shop' => sw ? 'Duka' : 'Shop',
+      'cashier' => sw ? 'Keshia' : 'Cashier',
       _ => (name == null || name.isEmpty) ? (sw ? 'Salon (jumla)' : 'Salon (general)') : name,
     };
 

@@ -56,6 +56,8 @@ String expenseCategoryLabel({required final bool sw, required final String categ
       return sw ? 'Kodi ya fremu' : 'Rent';
     case 'salaries':
       return sw ? 'Mishahara na posho' : 'Salaries and allowances';
+    case 'staff_allowance':
+      return sw ? 'Posho ya staff' : 'Staff allowance';
     case 'supplies':
       return sw ? 'Bidhaa na vifaa' : 'Products and supplies';
     case 'utilities':
@@ -76,7 +78,7 @@ String expenseCategoryLabel({required final bool sw, required final String categ
 }
 
 /// The order they are offered in.
-const List<String> expenseCategories = <String>['rent', 'salaries', 'supplies', 'utilities', 'transport', 'maintenance', 'marketing', 'licences', 'other'];
+const List<String> expenseCategories = <String>['rent', 'salaries', 'staff_allowance', 'supplies', 'utilities', 'transport', 'maintenance', 'marketing', 'licences', 'other'];
 
 /// "2026-10" -> "October 2026" / "Oktoba 2026".
 String monthLabel({required final bool sw, required final String month}) {

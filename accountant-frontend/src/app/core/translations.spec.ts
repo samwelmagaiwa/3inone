@@ -49,7 +49,7 @@ describe('translations', () => {
       'period.': ['today', 'week', 'month', 'year'],
       'sales.status.': ['all', 'paid', 'partial', 'debt'],
       'target.status.': ['not_started', 'on_track', 'behind', 'reached', 'missed'],
-      'cat.': ['rent', 'salaries', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'],
+      'cat.': ['rent', 'salaries', 'staff_allowance', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'],
       'pay.': ['cash', 'mobile_money', 'bank_transfer', 'mpesa', 'mixx', 'airtel_money', 'halopesa'],
       'service.': ['inventory', 'salon'],
     };

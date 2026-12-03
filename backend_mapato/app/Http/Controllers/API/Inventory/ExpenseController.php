@@ -10,7 +10,7 @@ use OpenApi\Attributes as OA;
 class ExpenseController extends Controller
 {
     private const CATEGORIES = [
-        'rent', 'salaries', 'transport', 'utilities',
+        'rent', 'salaries', 'staff_allowance', 'transport', 'utilities',
         'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other',
     ];
 

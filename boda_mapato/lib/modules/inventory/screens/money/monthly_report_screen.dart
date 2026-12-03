@@ -668,7 +668,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
 
   Widget _spendRow(final String category, final num amount, final num total) {
     final LocalizationService loc = LocalizationService.instance;
-    const List<String> known = <String>['rent', 'salaries', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'other', 'licences', 'loan_repayment'];
+    const List<String> known = <String>['rent', 'salaries', 'staff_allowance', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'other', 'licences', 'loan_repayment'];
     final String label = known.contains(category) ? loc.translate(category) : category;
     final double share = total <= 0 ? 0 : (amount / total).clamp(0.0, 1.0).toDouble();
 

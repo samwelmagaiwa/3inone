@@ -28,7 +28,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   List<Map<String, dynamic>> _expenses = [];
   Map<String, dynamic>? _summary;
   List<String> _categories = [
-    'rent', 'salaries', 'transport', 'utilities',
+    'rent', 'salaries', 'staff_allowance', 'transport', 'utilities',
     'supplies', 'maintenance', 'marketing', 'other',
   ];
 
@@ -77,7 +77,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   String _catLabel(LocalizationService loc, String cat) {
-    const known = ['rent', 'salaries', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'];
+    const known = ['rent', 'salaries', 'staff_allowance', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'];
     return known.contains(cat) ? loc.translate(cat) : cat;
   }
 
@@ -494,7 +494,7 @@ class _SummarySection extends StatelessWidget {
             ...byCategory.map((c) {
               final map = c as Map;
               final catKey = map['category']?.toString() ?? '';
-              const _known = ['rent', 'salaries', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'];
+              const _known = ['rent', 'salaries', 'staff_allowance', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'];
               final catName = _known.contains(catKey) ? loc.translate(catKey) : catKey;
               return Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -650,7 +650,7 @@ class _AddExpenseSheetState extends State<_AddExpenseSheet> {
   @override
   Widget build(BuildContext context) {
     final loc = context.watch<LocalizationService>();
-    const _known = ['rent', 'salaries', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'];
+    const _known = ['rent', 'salaries', 'staff_allowance', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other'];
     String catLabel(String c) => _known.contains(c) ? loc.translate(c) : c;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),

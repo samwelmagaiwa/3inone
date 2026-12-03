@@ -79,9 +79,9 @@ class SalonDepartmentsTest extends TestCase
         $mary = $this->salon();
         $acc = $this->person($mary, 'accountant');
 
-        $this->assertSame(['hair', 'nails', 'lashes', 'makeup', 'spa', 'general', 'shop'], array_keys($this->units($mary)));
+        $this->assertSame(['hair', 'nails', 'lashes', 'makeup', 'spa', 'general', 'shop', 'cashier'], array_keys($this->units($mary)));
         $this->assertSame(array_values($this->units($mary)), array_values($this->units($acc)), 'the same units, made once');
-        $this->assertSame(7, DB::table('inventory_departments')->count());
+        $this->assertSame(8, DB::table('inventory_departments')->count());
     }
 
     public function test_the_web_must_name_the_unit_of_a_salon_expense_while_an_old_phone_app_still_may_not(): void
@@ -155,7 +155,7 @@ class SalonDepartmentsTest extends TestCase
         // a switched-off unit is left out of the list unless all are asked for
         $this->api($mary, 'PUT', "/api/inventory/salon/departments/{$u['lashes']}", ['active' => false])->assertOk();
         $this->assertNotContains('lashes', array_keys($this->units($mary)));
-        $this->assertCount(8, $this->api($mary, 'GET', '/api/inventory/salon/departments?all=1')->json('data'));
+        $this->assertCount(9, $this->api($mary, 'GET', '/api/inventory/salon/departments?all=1')->json('data'));
     }
 
     public function test_many_services_are_put_in_a_unit_at_once_and_only_her_own(): void

@@ -61,7 +61,7 @@ export class ExpensesPage implements OnInit {
   protected readonly periods: Period[] = ['today', 'week', 'month', 'year'];
   protected readonly rowsAll = signal<Expense[]>([]);
   protected readonly summary = signal<ExpenseSummary | null>(null);
-  protected readonly categories = signal<string[]>(['rent', 'salaries', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other']);
+  protected readonly categories = signal<string[]>(['rent', 'salaries', 'staff_allowance', 'transport', 'utilities', 'supplies', 'maintenance', 'marketing', 'licences', 'loan_repayment', 'drawings', 'family', 'other']);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
 

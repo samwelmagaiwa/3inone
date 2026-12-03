@@ -45,6 +45,8 @@ import 'salon/attendance_screen.dart';
 import '../services/device_identity.dart';
 import '../services/salon_api.dart';
 import 'salon/rebook_screen.dart';
+import 'salon/kind_details_screen.dart';
+import '../models/kind_details.dart';
 import 'salon/stylists_screen.dart';
 import 'salon/salon_access.dart';
 import 'salon/stylist_home_screen.dart';
@@ -675,6 +677,27 @@ class _InventoryHomeState extends State<InventoryHome> {
           );
         },
       ));
+    }
+
+    // The salon: all the service details and all the goods details, apart (as on the web).
+    if (widget.salon && perms.has('inv_view_reports')) {
+      for (final SalonKind kind in SalonKind.values) {
+        final bool goods = kind == SalonKind.goods;
+        items.add(_GridNavItem(
+          label: loc.translate(goods ? 'kd_goods_title' : 'kd_services_title'),
+          icon: goods ? Icons.shopping_bag_rounded : Icons.content_cut_rounded,
+          color: (goods ? Colors.orange : Colors.purple).withOpacity(0.85),
+          onTap: () {
+            final NavigatorState navigator = Navigator.of(context);
+            navigator.pop(); // close the menu
+            navigator.push(
+              MaterialPageRoute<void>(
+                builder: (_) => KindDetailsScreen(kind: kind),
+              ),
+            );
+          },
+        ));
+      }
     }
 
     // Add Switch Service to quick menu
