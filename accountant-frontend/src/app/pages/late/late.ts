@@ -108,14 +108,14 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
   imports: [FormsModule, ModalDialogComponent, RowMenuComponent, PeriodPickerComponent],
   styles: [
     `
+      .li-page { align-content: start; }
       .li-wide { grid-column: 1 / -1; }
-      h3.li-title { margin: 6px 0 8px; font-size: 16px; font-weight: 900; }
+      h3.li-title { margin: 0 0 6px; font-size: 16px; font-weight: 900; }
       .li-range { margin-left: 8px; align-self: center; }
-      .li-tiles-services .ph-tile b { font-size: 15px; }
     `,
   ],
   template: `
-    <div class="ad ph-page" data-testid="late-page">
+    <div class="ad ph-page li-page" data-testid="late-page">
       <div class="g-pin">
         <div class="g-toolbar">
           <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
@@ -127,10 +127,9 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
             <div class="ph-tile g-t-gray"><span class="ph-muted">{{ i18n.t('li.count') }}</span><b>{{ r.count }}</b></div>
             <div class="ph-tile g-t-green"><span class="ph-muted">{{ i18n.t('li.paid') }}</span><b class="ph-good" data-testid="li-paid">{{ tsh(r.paid) }}</b></div>
             <div class="ph-tile" [class.g-t-red]="r.balance > 0" [class.g-t-teal]="r.balance <= 0"><span class="ph-muted">{{ i18n.t('li.balance') }}</span><b [class.ph-bad]="r.balance > 0" data-testid="li-balance">{{ tsh(r.balance) }}</b></div>
-          </div>
-          <div class="ph-tiles g-tiles-row li-tiles-services" data-testid="li-services">
+            <!-- each Late in/out service, in the same row -->
             @for (s of serviceTiles(r); track s.name) {
-              <div class="ph-tile g-t-purple"><span class="ph-muted">{{ s.name }} · {{ s.count }}</span><b>{{ tsh(s.amount) }}</b></div>
+              <div class="ph-tile g-t-purple" data-testid="li-service-tile"><span class="ph-muted">{{ s.name }} · {{ s.count }}</span><b>{{ tsh(s.amount) }}</b></div>
             } @empty {
               <div class="ph-tile g-t-gray"><span class="ph-muted">{{ i18n.t('li.no.marked') }}</span><b>—</b></div>
             }
