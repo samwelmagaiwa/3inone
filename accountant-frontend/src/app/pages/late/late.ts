@@ -108,7 +108,15 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
   imports: [FormsModule, ModalDialogComponent, RowMenuComponent, PeriodPickerComponent],
   styles: [
     `
-      .li-page { align-content: start; }
+      .li-page { align-content: start; gap: 4px; }
+      .li-page .g-pin { padding-bottom: 6px; }
+      /* each service its own colour, none the same as the totals' */
+      .li-c0 { --g-t: #6c5ce7; --g-tl: #b3a8ff; }
+      .li-c1 { --g-t: #f5b82e; --g-tl: #ffe08a; }
+      .li-c2 { --g-t: #ec4899; --g-tl: #f9a8d4; }
+      .li-c3 { --g-t: #f97316; --g-tl: #fdba74; }
+      .li-c4 { --g-t: #06b6d4; --g-tl: #a5f3fc; }
+      .li-c5 { --g-t: #a3e635; --g-tl: #d9f99d; }
       .li-wide { grid-column: 1 / -1; }
       h3.li-title { margin: 0 0 6px; font-size: 16px; font-weight: 900; }
       .li-range { margin-left: 8px; align-self: center; }
@@ -129,7 +137,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
             <div class="ph-tile" [class.g-t-red]="r.balance > 0" [class.g-t-teal]="r.balance <= 0"><span class="ph-muted">{{ i18n.t('li.balance') }}</span><b [class.ph-bad]="r.balance > 0" data-testid="li-balance">{{ tsh(r.balance) }}</b></div>
             <!-- each Late in/out service, in the same row -->
             @for (s of serviceTiles(r); track s.name) {
-              <div class="ph-tile g-t-purple" data-testid="li-service-tile"><span class="ph-muted">{{ s.name }} · {{ s.count }}</span><b>{{ tsh(s.amount) }}</b></div>
+              <div class="ph-tile" [class]="'ph-tile li-c' + ($index % 6)" data-testid="li-service-tile"><span class="ph-muted">{{ s.name }} · {{ s.count }}</span><b>{{ tsh(s.amount) }}</b></div>
             } @empty {
               <div class="ph-tile g-t-gray"><span class="ph-muted">{{ i18n.t('li.no.marked') }}</span><b>—</b></div>
             }
@@ -145,7 +153,6 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
         @let r = report()!;
         @if (error()) { <p class="ph-bad li-wide">{{ error() }}</p> }
         <section class="li-wide">
-          <h3 class="li-title">{{ i18n.t('pr.staff') }}</h3>
           <div class="table-scroll-container fit-page">
             <table class="grid-table g-grid" data-testid="li-staff">
               <thead><tr>
