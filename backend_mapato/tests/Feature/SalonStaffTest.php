@@ -499,10 +499,10 @@ class SalonStaffTest extends TestCase
         $this->assertSame(
             implode("
 ", [
-                'Glow Salon - Ripoti ya 07/10/2026', '',
-                'HUDUMA', 'Mauzo: TSh 40,000', 'Matumizi: TSh 10,000', 'Taslimu TSh 40,000 - matumizi ya taslimu TSh 10,000 = mkononi TSh 30,000', 'NMB Bank: yote TSh 40,000 - matumizi TSh 10,000 = TSh 30,000', '',
-                'BIDHAA', 'Mauzo: TSh 0', 'Matumizi: TSh 0', 'Taslimu TSh 0 - matumizi ya taslimu TSh 0 = mkononi TSh 0', 'NBC Bank: yote TSh 0 - matumizi TSh 0 = TSh 0', '',
-                'JUMLA', 'Mauzo: TSh 40,000', 'Matumizi: TSh 10,000', 'Faida: TSh 30,000', 'Wateja: 1', 'Tofauti ya faida na jana: +TSh 30,000',
+                'Glow Salon', 'Daily Report - 07/10/2026', '',
+                'SERVICES', 'Sales: TSh 40,000 | Expenses: 10,000', 'Cash: 30,000', 'NMB Bank: 30,000', '',
+                'PRODUCTS', 'Sales: TSh 0 | Expenses: 0', 'Cash: 0', 'NBC Bank: 0', '',
+                'TOTAL', 'Sales: TSh 40,000', 'Expenses: TSh 10,000', 'Profit: TSh 30,000', 'Customers: 1', 'vs yesterday: +TSh 30,000',
             ]),
             $this->sms->sent[0]['message']
         );
@@ -550,10 +550,10 @@ class SalonStaffTest extends TestCase
         $toTwo = $this->sms->to($two->phone_number)[0];
         $this->assertSame('GLOWSAL', $toOne['sender']);
         $this->assertSame('ROSESAL', $toTwo['sender']);
-        $this->assertStringContainsString('Glow Salon - Ripoti', $toOne['message']);
-        $this->assertStringContainsString("HUDUMA\nMauzo: TSh 40,000", $toOne['message']);
-        $this->assertStringContainsString('Rose Salon - Ripoti', $toTwo['message']);
-        $this->assertStringContainsString("HUDUMA\nMauzo: TSh 15,000", $toTwo['message']);
+        $this->assertStringContainsString("Glow Salon\nDaily Report", $toOne['message']);
+        $this->assertStringContainsString("SERVICES\nSales: TSh 40,000", $toOne['message']);
+        $this->assertStringContainsString("Rose Salon\nDaily Report", $toTwo['message']);
+        $this->assertStringContainsString("SERVICES\nSales: TSh 15,000", $toTwo['message']);
         $this->assertStringNotContainsString('Rose', $toOne['message']);
         $this->assertStringNotContainsString('Kesho', $toOne['message']);
         $this->assertStringNotContainsString('tomorrow', $toOne['message']);
@@ -575,8 +575,8 @@ class SalonStaffTest extends TestCase
         $this->freshSms();
         $this->artisan('salon:daily-summary')->assertExitCode(0);
         $this->assertCount(1, $this->sms->sent, 'the failed one gave the day back');
-        $this->assertStringContainsString('Hasara: TSh 5,000', $this->sms->sent[0]['message']);
-        $this->assertStringNotContainsString('loss', $this->sms->sent[0]['message'], 'Swahili only');
+        $this->assertStringContainsString('Loss: TSh 5,000', $this->sms->sent[0]['message']);
+        $this->assertStringNotContainsString('Hasara', $this->sms->sent[0]['message'], 'English only (2026-12-04, the owner asked for short English)');
     }
 
     public function test_each_salon_is_told_about_itself_only_and_the_job_is_scheduled(): void
@@ -595,7 +595,7 @@ class SalonStaffTest extends TestCase
 
         $by = collect($this->sms->sent)->keyBy('to');
         $this->assertStringContainsString('TSh 40,000', $by[$glow->phone_number]['message']);
-        $this->assertStringContainsString("JUMLA\nMauzo: TSh 0", $by[$other->phone_number]['message']);
+        $this->assertStringContainsString("TOTAL\nSales: TSh 0", $by[$other->phone_number]['message']);
         $this->artisan('schedule:list')->expectsOutputToContain('salon:daily-summary')->assertExitCode(0);
     }
 }
