@@ -360,7 +360,7 @@ describe('the menu of the business admin, on a phone and on a computer', () => {
     const { el } = await open(ADMIN);
     expect(text(el.querySelector('[data-testid=nav-phone-title]') as HTMLElement)).toBe('On the phone');
     for (const k of ['offers']) expect(el.querySelector(`[data-testid=nav-phone-${k}]`)).not.toBeNull();
-    expect(el.querySelector('[data-testid=nav-phone-feedback]')).toBeNull(); // no right for it
+    expect(el.querySelector('[data-testid=nav-phone-feedback]')).toBeNull(); // a real page now
     expect(el.querySelector('[data-testid=nav-phone-money]')).toBeNull(); // Money is a real page now
     expect(nav(el)).toContain('Money');
     expect(text(el.querySelector('[data-testid=nav-phone-offers]') as HTMLElement)).toContain('Phone');

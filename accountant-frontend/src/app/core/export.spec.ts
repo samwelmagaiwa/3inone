@@ -1,4 +1,4 @@
-import { ExportSheet, fileName, sheetCsv, sheetHtml, sheetXlsx, sheetXml, zip } from './export';
+import { ExportSheet, fileName, sheetCsv, sheetHtml, sheetXlsx, sheetXml, tablesOf, zip } from './export';
 
 const sheet: ExportSheet = {
   business: 'Mary\'s Beauty',
@@ -66,5 +66,55 @@ describe('exporting a list', () => {
 
   it('names the file after the list and the day, with nothing unsafe', () => {
     expect(fileName('Madeni / Debts', 'xlsx')).toMatch(/^Madeni-Debts-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  });
+});
+
+describe('a report of several parts', () => {
+  const report: ExportSheet = {
+    business: 'Glow',
+    title: 'Reports',
+    facts: ['01/12/2026 – 04/12/2026'],
+    highlights: [
+      { label: 'Revenue', value: 250000, money: true },
+      { label: 'Net profit', value: -5000, money: true, tone: 'bad' },
+    ],
+    columns: [],
+    rows: [],
+    sections: [
+      { title: 'By service', columns: [{ label: 'Service' }, { label: 'Times', type: 'number' }, { label: 'Revenue', type: 'money' }], rows: [['Braids', 3, 150000], ['Nails', 2, 100000], ['Wash', 1, 0]], totals: ['Total', 6, 250000] },
+      { title: 'By service', columns: [{ label: 'Who' }, { label: 'Amount', type: 'money' }], rows: [], note: 'Nothing yet' },
+    ],
+    pageLabel: 'Ukurasa',
+  };
+
+  it('prints the figures as tiles and each part under its own heading, with an empty part shown as such', () => {
+    const html = sheetHtml(report);
+    expect(tablesOf(report)).toHaveLength(2);
+    expect(html).toContain('class="tiles"');
+    expect(html).toContain('TSH 250,000');
+    expect(html).toContain('class="tile bad"');
+    expect(html.match(/<section class="part">/g)).toHaveLength(2);
+    expect(html).toContain('<h2><span>By service</span><em>3</em></h2>');
+    expect(html).toContain('class="empty"');
+    expect(html).toContain('Nothing yet');
+    expect(html).toContain('"Ukurasa " counter(page)');
+  });
+
+  it('the workbook has a tab per part (names kept unique), shaded rows, a filter on the header, and the header repeated on every page', () => {
+    const all = new TextDecoder().decode(sheetXlsx(report));
+    expect(all).toContain('xl/worksheets/sheet2.xml');
+    expect(all).toContain('<sheet name="By service" sheetId="1"');
+    expect(all).toContain('<sheet name="By service 2" sheetId="2"');
+    expect(all).toContain('_xlnm.Print_Titles');
+    expect(all).toMatch(/<autoFilter ref="A\d+:C\d+"\/>/);
+    expect(all).toContain('s="13"'); // money on a shaded row
+    expect(all).toContain('s="16"><v>250000</v>'); // the revenue figure on top, as a number
+    expect(all).toContain('&amp;P / &amp;N');
+  });
+
+  it('the CSV carries each part with its heading and the figures on top', () => {
+    const csv = sheetCsv(report);
+    expect(csv).toContain('Revenue,250000');
+    expect(csv).toContain('By service\r\nService,Times,Revenue\r\nBraids,3,150000');
   });
 });

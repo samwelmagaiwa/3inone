@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EXPORT_RIGHTS, EXPORT_TYPES, exportRange, exportUrl } from './export';
+import { EXPORT_RIGHTS, EXPORT_TYPES, exportRange, exportUrl, reportSheet } from './export';
 
 describe('export page', () => {
   it('asks for the same file the phone does', () => {
@@ -18,5 +18,26 @@ describe('export page', () => {
 
   it('every report has the right it needs', () => {
     for (const t of EXPORT_TYPES) expect(EXPORT_RIGHTS[t]).toMatch(/^inv_/);
+  });
+});
+
+describe('a report made into an Excel sheet', () => {
+  it('keeps money and counts as numbers, sums the money up on top, and gives every row a cell for every column', () => {
+    const s = reportSheet(
+      {
+        business: 'Glow', title: 'Sales', period: '01/10/2026 - 31/10/2026',
+        columns: [{ label: 'Date', type: 'text' }, { label: 'Client', type: 'text' }, { label: 'Total', type: 'money' }, { label: 'Visits', type: 'number' }],
+        rows: [['2026-10-05', '=cmd', 50000, 2], ['2026-10-06']],
+        totals: ['Total', '', 50000, 2],
+      },
+      'lines',
+    );
+    expect(s.business).toBe('Glow');
+    expect(s.facts).toEqual(['01/10/2026 - 31/10/2026', '2 lines']);
+    expect(s.columns.map((c) => [c.type, c.align])).toEqual([['text', 'left'], ['text', 'left'], ['money', 'right'], ['number', 'right']]);
+    expect(s.rows[1]).toEqual(['2026-10-06', null, null, null]);
+    expect(s.totals).toEqual(['Total', '', 50000, 2]);
+    expect(s.highlights).toEqual([{ label: 'Total', value: 50000, money: true }]);
+    expect(reportSheet({}).rows).toEqual([]);
   });
 });

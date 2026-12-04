@@ -3,8 +3,11 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
+import { CapabilitiesService } from '../../core/capabilities.service';
+import { ExportSection, ExportSheet, SheetColumn } from '../../core/export';
 import { dayLabel, dayOf, tsh } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { ExportMenuComponent } from '../../shared/components/export-menu/export-menu';
 import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
 
 type Period = 'today' | 'week' | 'month' | 'year';
@@ -100,7 +103,7 @@ export function reportRange(p: Period, now: Date): [string, string] {
 
 @Component({
   selector: 'app-reports',
-  imports: [PeriodPickerComponent],
+  imports: [PeriodPickerComponent, ExportMenuComponent],
   styles: `
     .rp-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
     .rp-refresh { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid rgba(255,255,255,.25); border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; cursor: pointer; }
@@ -124,6 +127,7 @@ export function reportRange(p: Period, now: Date): [string, string] {
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
         </button>
         <span class="rp-range" data-testid="rp-range">{{ rangeLabel() }}</span>
+        @if (data()) { <app-export-menu [build]="sheet" /> }
       </div>
 
       @if (error()) {
@@ -315,6 +319,7 @@ export function reportRange(p: Period, now: Date): [string, string] {
 })
 export class ReportsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly caps = inject(CapabilitiesService);
   protected readonly i18n = inject(I18nService);
   protected readonly tsh = tsh;
 
@@ -339,6 +344,137 @@ export class ReportsPage implements OnInit {
   ngOnInit(): void {
     void this.load();
   }
+
+  /** The whole report as it is on the page (the same parts, in the same order), for the PDF and the Excel workbook: the figures that sum it up on top, then each part as its own table. */
+  protected readonly sheet = (): ExportSheet => {
+    const d = this.data()!;
+    const t = (k: string, ...a: (string | number)[]) => this.i18n.t(k, ...a);
+    const sm = d.summary;
+    const name: SheetColumn = { label: '', width: 34 };
+    const no: SheetColumn = { label: '#', align: 'center', width: 6 };
+    const money = (label: string): SheetColumn => ({ label, type: 'money', align: 'right' });
+    const count = (label: string): SheetColumn => ({ label, type: 'number', align: 'right' });
+    const pairs = (title: string, rows: [string, number | string][], kind: 'money' | 'number' = 'money', totals?: [string, number]): ExportSection => ({
+      title,
+      columns: [{ ...name, label: title }, kind === 'money' ? money(t('export.amount')) : count(t('export.count'))],
+      rows,
+      totals,
+    });
+    const hidden = d.hidden;
+    const sections: ExportSection[] = [];
+
+    sections.push(pairs(t('rp.summary'), [
+      [t('pl.revenue'), num(sm['revenue'])],
+      [t('st.services'), num(sm['service_revenue'])],
+      [t('rp.goods'), num(sm['goods_revenue'])],
+      [t('rp.discounts'), num(sm['discounts'])],
+      [t('pl.expenses'), num(sm['expenses'])],
+      ...(hidden ? [] : ([[t('rp.commissions'), num(sm['commissions'])], [t('pl.net.profit'), num(sm['net_profit'])]] as [string, number][])),
+      [t('rp.sales.clients'), `${num(sm['sales'])} / ${num(sm['clients'])}`],
+    ]));
+    if (!hidden && (d.byService.length || d.goodsSold.length)) {
+      sections.push({
+        title: t('rp.versus'),
+        columns: [{ ...name, label: t('rp.versus') }, money(t('pl.profit')), { label: '%', align: 'right', width: 8 }],
+        rows: [[t('rp.goods.profit'), d.totals.goods.profit, `${d.totals.goodsShare}%`], [t('rp.services.profit'), d.totals.services.profit, `${d.totals.servicesShare}%`]],
+        totals: [t('rp.both.profit'), d.totals.goods.profit + d.totals.services.profit, '100%'],
+        note: t('rp.versus.note'),
+      });
+    }
+    sections.push({
+      title: t('rp.by.service'),
+      columns: [no, { ...name, label: t('st.services') }, count(t('export.times')), money(t('pl.revenue')), ...(hidden ? [] : [money(t('st.commission')), money(t('rp.goods.used')), money(t('pl.profit'))])],
+      rows: d.byService.map((r, i) => [i + 1, r.name, r.times, r.revenue, ...(hidden ? [] : [r.commission, r.materials, r.profit])]),
+      totals: d.byService.length ? [null, t('rp.services.total'), d.totals.services.times, d.totals.services.revenue, ...(hidden ? [] : [null, null, d.totals.services.profit])] : undefined,
+    });
+    if (d.goodsSold.length) {
+      sections.push({
+        title: t('rp.goods.sold'),
+        columns: [no, { ...name, label: t('rp.goods') }, count(t('export.qty')), money(t('pl.revenue')), ...(hidden ? [] : [money(t('rp.cost')), money(t('pl.profit'))])],
+        rows: d.goodsSold.map((r, i) => [i + 1, r.name, r.qty, r.revenue, ...(hidden ? [] : [r.cost, r.profit])]),
+        totals: [null, t('rp.goods.total'), d.totals.goods.qty, d.totals.goods.revenue, ...(hidden ? [] : [d.totals.goods.cost, d.totals.goods.profit])],
+      });
+    }
+    sections.push({
+      title: t('rp.by.stylist'),
+      columns: [no, { ...name, label: t('rp.by.stylist') }, count(t('st.services')), count(t('st.clients')), money(t('pl.revenue'))],
+      rows: d.byStylist.map((r, i) => [i + 1, r.name, r.services, r.clients, r.revenue]),
+      totals: d.byStylist.length ? [null, t('rp.total'), this.sum(d.byStylist, 'services'), null, this.sum(d.byStylist, 'revenue')] : undefined,
+    });
+    sections.push(pairs(t('rp.by.method'), d.byMethod.map((r) => [this.channel(r.method), r.amount]), 'money', d.byMethod.length ? [t('rp.total'), this.sum(d.byMethod, 'amount')] : undefined));
+    if (d.byBranch.length) {
+      sections.push({
+        title: t('rp.by.branch'),
+        columns: [{ ...name, label: t('rp.by.branch') }, count(t('rp.sales')), money(t('pl.revenue'))],
+        rows: d.byBranch.map((r) => [r.name, r.sales, r.revenue]),
+        totals: [t('rp.total'), this.sum(d.byBranch, 'sales'), this.sum(d.byBranch, 'revenue')],
+      });
+    }
+    sections.push(pairs(t('rp.by.category'), d.expenses.map((r) => [r.category, r.total]), 'money', d.expenses.length ? [t('rp.total'), this.sum(d.expenses, 'total')] : undefined));
+    const rate = d.diary['no_show_rate'];
+    sections.push({
+      title: t('nav.ph.appointments'),
+      columns: [{ ...name, label: t('nav.ph.appointments') }, count(t('export.count'))],
+      rows: [
+        [t('rp.booked'), num(d.diary['booked'])],
+        [t('ap.s.done'), num(d.diary['done'])],
+        [rate === null || rate === undefined ? t('rp.noshows') : `${t('rp.noshows')} (${rate}%)`, num(d.diary['no_show'])],
+        [t('ap.s.cancelled'), num(d.diary['cancelled'])],
+        [t('rp.open'), num(d.diary['still_open'])],
+        [t('rp.online'), num(d.diary['online'])],
+      ],
+      totals: [t('rp.deposits.kept'), tsh(num(d.diary['deposits_kept']))],
+    });
+    sections.push(pairs(t('st.clients'), [
+      [t('rp.came'), num(d.clients['active'])],
+      [t('rp.new'), num(d.clients['new'])],
+      [t('rp.returning'), num(d.clients['returning'])],
+      [t('rp.not.seen', this.weeks(d)), num(d.clients['stopped_coming'])],
+      [t('rp.birthdays'), num(d.clients['birthdays_this_month'])],
+    ], 'number'));
+    if (d.topSpenders.length) {
+      sections.push({
+        title: t('rp.best'),
+        columns: [no, { ...name, label: t('rp.best') }, count(t('export.visits')), money(t('export.spent'))],
+        rows: d.topSpenders.map((r, i) => [i + 1, r.name, r.visits, r.spent]),
+      });
+    }
+    sections.push({
+      title: t('pl.owed'),
+      columns: [{ ...name, label: t('pl.owed') }, count(t('rp.days')), money(t('export.amount'))],
+      rows: d.owed.map((r) => [r.client, r.days, r.due]),
+      totals: [t('rp.total'), null, d.owedTotal],
+    });
+    sections.push({
+      title: t('rp.shelves'),
+      columns: [{ ...name, label: t('rp.shelves') }, { label: t('export.amount'), align: 'right', width: 18 }],
+      rows: [
+        [t('rp.items'), String(num(d.stock['items']))],
+        [t('rp.at.cost'), tsh(num(d.stock['at_cost']))],
+        [t('rp.at.price'), tsh(num(d.stock['at_price']))],
+        [t('rp.low'), String(num(d.stock['low']))],
+      ],
+    });
+
+    const business = this.caps.receiptHeader().business;
+    const profit = num(sm['net_profit']);
+
+    return {
+      business,
+      title: t('nav.ph.reports'),
+      facts: [this.rangeLabel(), `${t('rp.sales.clients')}: ${num(sm['sales'])} / ${num(sm['clients'])}`],
+      highlights: [
+        { label: t('pl.revenue'), value: num(sm['revenue']), money: true },
+        { label: t('pl.expenses'), value: num(sm['expenses']), money: true, tone: 'bad' },
+        ...(hidden ? [] : [{ label: t('pl.net.profit'), value: profit, money: true, tone: profit < 0 ? ('bad' as const) : ('good' as const) }]),
+        { label: t('pl.owed'), value: d.owedTotal, money: true },
+      ],
+      columns: [],
+      rows: [],
+      sections,
+      footer: business,
+    };
+  };
 
   protected weeks(d: SalonReport): number {
     return num(d.clients['stopped_after_weeks']) || 8;

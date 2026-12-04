@@ -246,6 +246,30 @@ class SalonEquipmentAndExportsTest extends TestCase
         $this->assertStringContainsString('Mama Landlord', $sw);
     }
 
+    public function test_every_report_also_comes_as_data_for_the_web_workbook_with_money_counts_and_text_told_apart(): void
+    {
+        $owner = $this->salon();
+        $this->month($owner);
+
+        foreach (['sales', 'expenses', 'payroll', 'stylists', 'profit-loss', 'tax', 'cashbook'] as $type) {
+            $d = $this->api($owner, 'GET', "/api/inventory/salon/export/{$type}?from=2026-10-01&to=2026-10-31&month=2026-10&format=json")->assertOk()->json('data');
+            $this->assertNotEmpty($d['title'], $type);
+            $this->assertNotEmpty($d['columns'], $type);
+            foreach ($d['rows'] as $row) {
+                $this->assertCount(count($d['columns']), $row, "{$type}: every row has a cell for every column");
+            }
+        }
+        $sales = $this->api($owner, 'GET', '/api/inventory/salon/export/sales?from=2026-10-01&to=2026-10-31&format=json&lang=sw')->json('data');
+        $this->assertSame('Mauzo', $sales['title']);
+        $this->assertSame(['text', 'money'], [$sales['columns'][2]['type'], $sales['columns'][8]['type']], 'the client is text, the total is money');
+        $this->assertNotEmpty($sales['rows']);
+        $this->assertIsNumeric($sales['rows'][0][8]);
+        $stylists = $this->api($owner, 'GET', '/api/inventory/salon/export/stylists?from=2026-10-01&to=2026-10-31&format=json')->json('data');
+        $this->assertSame('number', $stylists['columns'][2]['type'], 'the number of services is a count, not money');
+        $this->assertSame('money', $stylists['columns'][3]['type']);
+        $this->api($this->person($owner, 'Asha', 'hair_stylist'), 'GET', '/api/inventory/salon/export/sales?format=json')->assertStatus(403);
+    }
+
     public function test_payroll_stylists_and_profit_loss_reports_say_what_the_pages_say(): void
     {
         $owner = $this->salon();

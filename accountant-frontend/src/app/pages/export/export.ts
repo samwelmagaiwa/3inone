@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
+import { ExportSheet, SheetColumn, downloadXlsx } from '../../core/export';
 import { dayLabel, dayOf, serverMessage } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
 import { PeriodMode, PeriodPick, PeriodPickerComponent, periodOf } from '../../shared/components/period-picker/period-picker';
@@ -25,6 +26,32 @@ export const EXPORT_RIGHTS: Record<ExportType, string> = {
 
 export type ExportPeriod = 'today' | 'month' | 'last';
 
+export const EXPORT_FORMATS = ['pdf', 'xlsx', 'csv'] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+/** A report the server gave as data, made into a workbook sheet: the business and the title on top, the period, the table and its totals. */
+export function reportSheet(d: Record<string, unknown>, linesWord = 'lines'): ExportSheet {
+  const columns: SheetColumn[] = (Array.isArray(d['columns']) ? d['columns'] : []).map((c: Record<string, unknown>) => {
+    const type = c['type'] === 'money' || c['type'] === 'number' ? (c['type'] as 'money' | 'number') : 'text';
+    return { label: String(c['label'] ?? ''), type, align: type === 'text' ? 'left' : 'right' } as SheetColumn;
+  });
+  const cellOf = (v: unknown): string | number | null => (v === null || v === undefined ? null : typeof v === 'number' ? v : String(v));
+  const rows = (Array.isArray(d['rows']) ? d['rows'] : []).map((r: unknown[]) => columns.map((_, i) => cellOf(Array.isArray(r) ? r[i] : null)));
+  const totals = Array.isArray(d['totals']) ? columns.map((_, i) => cellOf((d['totals'] as unknown[])[i])) : undefined;
+  const money = columns.map((c, i) => (c.type === 'money' && totals && typeof totals[i] === 'number' ? { label: c.label, value: totals[i] as number, money: true } : null)).filter((h) => h !== null);
+
+  return {
+    business: String(d['business'] ?? ''),
+    title: String(d['title'] ?? ''),
+    facts: [String(d['period'] ?? ''), `${rows.length} ${linesWord}`].filter((f) => f.trim() !== ''),
+    highlights: money.length && money.length <= 6 && columns.length > 2 ? money : undefined,
+    columns,
+    rows,
+    totals,
+    footer: String(d['business'] ?? ''),
+  };
+}
+
 /** The first and last day of the three periods the phone offers. */
 export function exportRange(p: ExportPeriod, now: Date): [string, string] {
   const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -35,7 +62,7 @@ export function exportRange(p: ExportPeriod, now: Date): [string, string] {
 }
 
 /** The server address of one report as a file, the way the phone asks for it. */
-export function exportUrl(type: ExportType, format: 'pdf' | 'csv', lang: string, from: string, to: string): string {
+export function exportUrl(type: ExportType, format: 'pdf' | 'csv' | 'json', lang: string, from: string, to: string): string {
   return `${environment.apiUrl}/inventory/salon/export/${type}?format=${format}&lang=${lang === 'sw' ? 'sw' : 'en'}&from=${from}&to=${to}&month=${to.substring(0, 7)}`;
 }
 
@@ -50,13 +77,14 @@ export function exportUrl(type: ExportType, format: 'pdf' | 'csv', lang: string,
           <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
           <div class="ph-chips g-seg">
             <button type="button" class="pill-tab" [class.is-active]="format() === 'pdf'" (click)="format.set('pdf')" data-testid="ex-pdf">PDF</button>
+            <button type="button" class="pill-tab" [class.is-active]="format() === 'xlsx'" (click)="format.set('xlsx')" data-testid="ex-xlsx">Excel</button>
             <button type="button" class="pill-tab" [class.is-active]="format() === 'csv'" (click)="format.set('csv')" data-testid="ex-csv">CSV</button>
           </div>
           <span class="ph-muted">{{ rangeLabel() }}</span>
         </div>
         <div class="ph-tiles g-tiles-row" data-testid="ex-tiles">
           <div class="ph-tile g-t-teal"><span class="ph-muted">{{ i18n.t('ex.period') }}</span><b>{{ rangeLabel() }}</b></div>
-          <div class="ph-tile g-t-blue"><span class="ph-muted">{{ i18n.t('ex.format') }}</span><b>{{ format().toUpperCase() }}</b></div>
+          <div class="ph-tile g-t-blue"><span class="ph-muted">{{ i18n.t('ex.format') }}</span><b>{{ formatName(format()) }}</b></div>
           <div class="ph-tile g-t-purple"><span class="ph-muted">{{ i18n.t('ex.reports') }}</span><b>{{ allowed().length }}</b></div>
           <div class="ph-tile g-t-green"><span class="ph-muted">{{ i18n.t('ex.language') }}</span><b>{{ i18n.lang() === 'sw' ? 'Kiswahili' : 'English' }}</b></div>
         </div>
@@ -94,7 +122,7 @@ export class ExportPage {
 
   protected readonly type = signal<ExportType>('sales');
   protected readonly period = signal<ExportPeriod>('month');
-  protected readonly format = signal<'pdf' | 'csv'>('pdf');
+  protected readonly format = signal<ExportFormat>('pdf');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
@@ -119,19 +147,20 @@ export class ExportPage {
     this.period.set('month');
   }
 
-  /** The row's three dots: the file in the kind chosen first, then the other kind. */
+  protected formatName(f: ExportFormat): string {
+    return f === 'xlsx' ? 'Excel (.xlsx)' : f.toUpperCase();
+  }
+
+  /** The row's three dots: the file in the kind chosen first, then the other kinds. */
   protected menuFor(): MenuItem[] {
-    const other = this.format() === 'pdf' ? 'csv' : 'pdf';
-    return [
-      { id: this.format(), label: this.i18n.t('ex.download.as', this.format().toUpperCase()), primary: true },
-      { id: other, label: this.i18n.t('ex.download.as', other.toUpperCase()) },
-    ];
+    const kinds: ExportFormat[] = [this.format(), ...EXPORT_FORMATS.filter((f) => f !== this.format())];
+    return kinds.map((f, i) => ({ id: f, label: this.i18n.t('ex.download.as', this.formatName(f)), primary: i === 0, testid: `ex-get-${f}` }));
   }
 
   /** Download one report in the kind picked from its menu. */
   protected async get(t: ExportType, kind: string): Promise<void> {
     this.type.set(t);
-    this.format.set(kind === 'csv' ? 'csv' : 'pdf');
+    this.format.set((EXPORT_FORMATS as readonly string[]).includes(kind) ? (kind as ExportFormat) : 'pdf');
     await this.download();
   }
 
@@ -152,14 +181,22 @@ export class ExportPage {
     const type = list.includes(this.type()) ? this.type() : list[0];
     if (!type) return;
     const [from, to] = this.ppRange();
+    const kind = this.format();
     this.busy.set(true);
     this.error.set('');
     try {
-      const blob = await firstValueFrom(this.http.get(exportUrl(type, this.format(), this.i18n.lang(), from, to), { responseType: 'blob' }));
+      if (kind === 'xlsx') {
+        // Excel is laid out here from the report's figures (numbers stay numbers, so they add up in Excel)
+        const r = await firstValueFrom(this.http.get<{ data: Record<string, unknown> }>(exportUrl(type, 'json', this.i18n.lang(), from, to)));
+        downloadXlsx(reportSheet(r.data ?? {}, this.i18n.t('ex.lines')));
+        this.busy.set(false);
+        return;
+      }
+      const blob = await firstValueFrom(this.http.get(exportUrl(type, kind, this.i18n.lang(), from, to), { responseType: 'blob' }));
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `salon_${type}_${to}.${this.format()}`;
+      a.download = `salon_${type}_${to}.${kind}`;
       document.body.appendChild(a);
       a.click();
       a.remove();

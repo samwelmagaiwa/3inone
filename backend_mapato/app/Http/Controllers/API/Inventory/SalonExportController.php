@@ -8,6 +8,7 @@ use App\Support\Salon\SalonAccess;
 use App\Support\Salon\SalonFinance;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
@@ -32,18 +33,21 @@ class SalonExportController extends Controller
         'profit-loss' => 'inv_salon_profit', 'tax' => 'inv_salon_money', 'cashbook' => 'inv_salon_cashbook',
     ];
 
+    /** The columns of each report that hold a count (any other column of numbers is money). */
+    private const COUNTS = ['stylists' => [2, 5, 6]];
+
     /** A report longer than this is a mistake (or the whole history): ask for a shorter period. */
     private const MAX_ROWS = 20000;
 
     #[OA\Get(path: '/inventory/salon/export/{type}', summary: 'A report as a PDF or a CSV file', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], parameters: [new OA\Parameter(name: 'type', in: 'path', required: true, schema: new OA\Schema(type: 'string'))], responses: [new OA\Response(response: 200, description: 'The file')])]
-    public function export(Request $request, string $type): Response
+    public function export(Request $request, string $type): Response|JsonResponse
     {
         abort_unless(SalonAccess::isManager($request->user()), 403, 'Ni mmiliki, meneja au mhasibu tu. / Only the owner, a manager or an accountant.');
         abort_unless(in_array($type, self::TYPES, true), 404, 'Unknown report');
         // Each report is the right of what it shows: nobody exports what they could not open on screen.
         abort_unless(SalonAccess::can($request->user(), self::RIGHTS[$type]), 403, 'Huna ruhusa ya ripoti hii. / You do not have the right to this report.');
         $data = $request->validate([
-            'format' => ['nullable', Rule::in(['csv', 'pdf'])],
+            'format' => ['nullable', Rule::in(['csv', 'pdf', 'json'])],
             'lang' => ['nullable', Rule::in(['en', 'sw'])],
             'from' => 'nullable|date',
             'to' => 'nullable|date|after_or_equal:from',
@@ -72,8 +76,31 @@ class SalonExportController extends Controller
         $business = (string) (Business::forUser($request->user())?->name ?? '');
         $file = 'salon-' . $type . '-' . ($type === 'payroll' ? $month : $from->format('Ymd') . '-' . $to->format('Ymd')) . '.' . $format;
 
+        if ($format === 'json') {
+            // The same report as data, for the web app to lay out as an Excel workbook (numbers stay numbers, so they add up).
+            $counts = self::COUNTS[$type] ?? [];
+            $columns = array_map(function ($label, $i) use ($rows, $totals, $counts) {
+                $numeric = false;
+                foreach ([...$rows, $totals ?? []] as $r) {
+                    $v = $r[$i] ?? null;
+                    if (is_int($v) || is_float($v)) {
+                        $numeric = true;
+                    } elseif ($v !== null && $v !== '') {
+                        return ['label' => $label, 'type' => 'text'];
+                    }
+                }
+
+                return ['label' => $label, 'type' => $numeric ? (in_array($i, $counts, true) ? 'number' : 'money') : 'text'];
+            }, $headers, array_keys($headers));
+
+            return response()->json(['data' => [
+                'business' => $business, 'title' => $title, 'period' => $period, 'from' => $from->toDateString(), 'to' => $to->toDateString(),
+                'columns' => $columns, 'rows' => array_values($rows), 'totals' => $totals,
+            ]], 200, ['Cache-Control' => 'no-store']);
+        }
+
         return $format === 'pdf'
-            ? $this->pdf($file, $business, $title, $period, $headers, $rows, $totals)
+            ? $this->pdf($file, $business, $title, $period, $headers, $rows, $totals, $sw)
             : $this->csv($file, $title, $period, $headers, $rows, $totals);
     }
 
@@ -233,7 +260,8 @@ class SalonExportController extends Controller
             $sw ? 'Kitabu cha pesa' : 'Cashbook',
             $sw ? ['Tarehe', 'Mahali', 'Maelezo', 'Ndani', 'Nje', 'Inapaswa kuwepo', 'Iliyohesabiwa', 'Tofauti'] : ['Date', 'Place', 'Note', 'In', 'Out', 'Should be held', 'Counted', 'Difference'],
             $rows,
-            [$sw ? 'Jumla inapaswa kuwepo' : 'Total that should be held', $book['total']['closing']],
+            // the total sits under "should be held", where it belongs
+            [$sw ? 'Jumla inapaswa kuwepo' : 'Total that should be held', '', '', '', '', $book['total']['closing'], '', ''],
         ];
     }
 
@@ -277,31 +305,76 @@ class SalonExportController extends Controller
         return is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@', "\t", "\r"], true) && !is_numeric($v) ? "'" . $v : $v;
     }
 
-    private function pdf(string $file, string $business, string $title, string $period, array $headers, array $rows, ?array $totals): Response
+    private function pdf(string $file, string $business, string $title, string $period, array $headers, array $rows, ?array $totals, bool $sw = false): Response
     {
-        $e = fn ($v) => htmlspecialchars((string) (is_float($v) || is_int($v) ? number_format((float) $v, $v == floor((float) $v) ? 0 : 2) : $v), ENT_QUOTES, 'UTF-8');
-        $cell = fn ($v, string $tag = 'td') => '<' . $tag . (is_numeric($v) ? ' class="n"' : '') . '>' . $e($v) . '</' . $tag . '>';
+        $wide = count($headers) > 7;
+        $fmt = fn ($v) => is_float($v) || is_int($v) ? number_format((float) $v, $v == floor((float) $v) ? 0 : 2) : (string) $v;
+        $e = fn ($v) => htmlspecialchars($fmt($v), ENT_QUOTES, 'UTF-8');
+        // a column is lined up on the right when its cells are numbers
+        $numeric = array_map(function ($i) use ($rows) {
+            foreach ($rows as $r) {
+                $v = $r[$i] ?? null;
+                if ($v !== null && $v !== '' && !is_int($v) && !is_float($v)) {
+                    return false;
+                }
+            }
+
+            return $rows !== [];
+        }, array_keys($headers));
+        $cell = function ($v, int $i) use ($e, $numeric) {
+            $cls = ($numeric[$i] ?? false) || is_int($v) || is_float($v) ? 'n' : '';
+            if ((is_int($v) || is_float($v)) && $v < 0) {
+                $cls .= ' neg';
+            }
+
+            return '<td class="' . trim($cls) . '">' . $e($v) . '</td>';
+        };
+        $printed = Carbon::now(AppointmentPlanner::TIMEZONE)->format('d/m/Y H:i');
+
         $html = '<html><head><meta charset="utf-8"><style>'
-            . 'body{font-family:DejaVu Sans,sans-serif;font-size:10px;color:#111}h1{font-size:16px;margin:0}h2{font-size:12px;margin:2px 0 10px;color:#555}'
-            . 'table{width:100%;border-collapse:collapse}th{background:#0b3a4a;color:#fff;text-align:left;padding:4px}td{padding:3px 4px;border-bottom:1px solid #ddd}'
-            . '.n{text-align:right}tr.t td{font-weight:bold;border-top:2px solid #0b3a4a}</style></head><body>'
-            . '<h1>' . $e($business) . '</h1><h2>' . $e($title) . ' &middot; ' . $e($period) . '</h2><table><tr>'
-            . implode('', array_map(fn ($h) => '<th>' . $e($h) . '</th>', $headers)) . '</tr>';
-        foreach ($rows as $row) {
-            $html .= '<tr>' . implode('', array_map(fn ($v) => $cell($v), $row)) . '</tr>';
+            . '@page{margin:26px 26px 40px 26px}'
+            . 'body{font-family:DejaVu Sans,sans-serif;font-size:9.5px;color:#1e293b}'
+            . '.band{background:#1a2f6e;color:#fff;padding:12px 14px;border-radius:6px}'
+            . '.band td{border:0;padding:0;color:#fff;background:#1a2f6e}'
+            . '.biz{font-size:17px;font-weight:bold}.ttl{font-size:12px;font-weight:bold;text-align:right;letter-spacing:1px;text-transform:uppercase}'
+            . '.facts{margin:9px 0 10px}.pill{display:inline-block;padding:3px 10px;margin-right:6px;border:1px solid #cfd9f3;border-radius:10px;background:#f6f8ff;font-weight:bold;color:#334155}'
+            . 'table.g{width:100%;border-collapse:collapse}'
+            . 'table.g th{background:#1a2f6e;color:#fff;text-align:left;padding:6px 6px;font-size:8.5px;text-transform:uppercase;border:1px solid #1a2f6e}'
+            . 'table.g td{padding:5px 6px;border:1px solid #dbe4f7;vertical-align:top}'
+            . 'table.g tr.z td{background:#f6f8ff}'
+            . '.n,table.g th.n{text-align:right;white-space:nowrap}.neg{color:#b91c1c}'
+            . 'table.g tr.t td{font-weight:bold;background:#e8eefc;color:#1a2f6e;border-top:2px solid #1a2f6e}'
+            . '.empty{text-align:center;color:#94a3b8;padding:14px}'
+            . 'thead{display:table-header-group}tr{page-break-inside:avoid}'
+            . '</style></head><body>'
+            . '<div class="band"><table width="100%"><tr><td class="biz">' . $e($business) . '</td><td class="ttl">' . $e($title) . '</td></tr></table></div>'
+            . '<div class="facts"><span class="pill">' . $e($period) . '</span><span class="pill">' . count($rows) . ' ' . ($sw ? 'mistari' : 'lines') . '</span></div>'
+            . '<table class="g"><thead><tr>'
+            . implode('', array_map(fn ($h, $i) => '<th' . (($numeric[$i] ?? false) ? ' class="n"' : '') . '>' . $e($h) . '</th>', $headers, array_keys($headers))) . '</tr></thead><tbody>';
+        if ($rows === []) {
+            $html .= '<tr><td class="empty" colspan="' . count($headers) . '">' . ($sw ? 'Hakuna kitu katika kipindi hiki.' : 'Nothing in this period.') . '</td></tr>';
+        }
+        foreach (array_values($rows) as $n => $row) {
+            $html .= '<tr' . ($n % 2 === 1 ? ' class="z"' : '') . '>' . implode('', array_map(fn ($i) => $cell($row[$i] ?? '', $i), array_keys($headers))) . '</tr>';
         }
         if ($totals !== null) {
-            $html .= '<tr class="t">' . implode('', array_map(fn ($v) => $cell($v), $totals)) . '</tr>';
+            $html .= '<tr class="t">' . implode('', array_map(fn ($i) => $cell($totals[$i] ?? '', $i), array_keys($headers))) . '</tr>';
         }
-        $html .= '</table></body></html>';
+        $html .= '</tbody></table></body></html>';
 
         $options = new Options();
         $options->set('isRemoteEnabled', false);   // nothing in a report may reach out to the network
         $options->set('isPhpEnabled', false);
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html);
-        $dompdf->setPaper('A4', count($headers) > 7 ? 'landscape' : 'portrait');
+        $dompdf->setPaper('A4', $wide ? 'landscape' : 'portrait');
         $dompdf->render();
+        // the foot of every page: the business and when it was printed on the left, the page number on the right
+        $canvas = $dompdf->getCanvas();
+        $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans') ?? 'Helvetica';
+        $grey = [0.58, 0.64, 0.72];
+        $canvas->page_text(26, $canvas->get_height() - 26, $business . '  ·  ' . ($sw ? 'Imechapishwa ' : 'Printed ') . $printed, $font, 7, $grey);
+        $canvas->page_text($canvas->get_width() - 90, $canvas->get_height() - 26, ($sw ? 'Ukurasa' : 'Page') . ' {PAGE_NUM} / {PAGE_COUNT}', $font, 7, $grey);
 
         return response($dompdf->output(), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="' . $file . '"', 'Cache-Control' => 'no-store']);
     }

@@ -265,7 +265,7 @@ class SalonBooksTest extends TestCase
         $this->assertStringContainsString('Opening balance', $body);
         $this->assertStringContainsString('10900', $body, 'the counted amount is in the file');
         $this->assertStringContainsString('-100', $body, 'and the difference');
-        $this->assertStringContainsString('"Total that should be held",11000', $body);
+        $this->assertStringContainsString('"Total that should be held",,,,,11000,,', $body, 'the total sits under "should be held"');
 
         $pdf = $this->api($owner, 'GET', '/api/inventory/salon/export/cashbook?format=pdf&lang=sw');
         $pdf->assertOk();

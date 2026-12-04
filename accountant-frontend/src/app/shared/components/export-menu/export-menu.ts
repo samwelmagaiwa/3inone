@@ -29,6 +29,7 @@ export class ExportMenuComponent {
     const sheet = this.build();
     sheet.printLabel = this.i18n.t('export.printbtn');
     sheet.printedLabel = this.i18n.t('receipt.printed');
+    sheet.pageLabel = this.i18n.t('export.page');
     if (id === 'print') printSheet(sheet);
     else if (id === 'xlsx') downloadXlsx(sheet);
     else downloadCsv(sheet);
