@@ -56,6 +56,11 @@ class SalonLateAccountantTest extends TestCase
         $this->api($asha, 'GET', '/api/inventory/salon/late')->assertForbidden();
         $this->api($asha, 'POST', '/api/inventory/salon/late/payments', ['staff_id' => $asha->id, 'amount' => 100, 'method' => 'cash'])->assertForbidden();
 
+        // the owner took the reports away from this accountant: Late in/out does not need them, they still see and pay
+        $acc->forceFill(['denied_permissions' => ['inv_view_reports']])->save();
+        $this->assertEquals(2000, $this->api($acc->fresh(), 'GET', '/api/inventory/salon/late')->assertOk()->json('data.totals.balance'));
+        $this->api($acc->fresh(), 'GET', "/api/inventory/salon/late/staff/{$asha->id}")->assertOk();
+
         // the owner can take the till's cash away from one accountant: then the page and paying go too
         $acc->forceFill(['denied_permissions' => ['inv_view_cash']])->save();
         $this->api($acc->fresh(), 'GET', '/api/inventory/salon/late')->assertForbidden();

@@ -30,9 +30,11 @@ class SalonLateController extends Controller
         return Carbon::now(AppointmentPlanner::TIMEZONE)->startOfDay();
     }
 
+    /** Seeing Late in/out: the owner (payroll) and the accountant (the till's daily cash), the same as the menu; not the reports right. */
     private function requireManager(Request $request): void
     {
-        abort_unless(SalonAccess::isManager($request->user()), 403, 'Ni mmiliki au mhasibu tu anayeweza kuona hii. / Only the owner or the accountant can see this.');
+        $me = $request->user();
+        abort_unless(SalonAccess::can($me, 'inv_salon_payroll') || SalonAccess::can($me, 'inv_view_cash'), 403, 'Ni mmiliki au mhasibu tu anayeweza kuona hii. / Only the owner or the accountant can see this.');
         abort_unless(SalonLateShift::active(), 503, 'Late in/out haipo bado kwenye seva hii. / Late in/out is not on this server yet.');
     }
 
