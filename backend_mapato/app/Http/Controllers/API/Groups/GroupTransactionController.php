@@ -77,7 +77,9 @@ class GroupTransactionController extends Controller
             'member_id' => 'nullable|integer',
             'q' => 'nullable|string|max:100',
             'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|in:10,25,50,100', // the web's rows-per-page; 50 when not sent (older apps)
         ]);
+        $size = (int) ($data['per_page'] ?? self::PAGE);
         $query = GroupLedger::listQuery()
             ->when($data['status'] ?? null, fn ($q, $s) => $q->where('t.status', $s))
             ->when($data['category'] ?? null, fn ($q, $c) => $q->where('t.category', $c))
@@ -92,12 +94,12 @@ class GroupTransactionController extends Controller
         $page = (int) ($data['page'] ?? 1);
         // The queue is read oldest first (first in, first checked); everything else newest first.
         $rows = (($data['status'] ?? null) === GroupLedger::PENDING ? $query->orderBy('t.id') : $query->orderByDesc('t.id'))
-            ->forPage($page, self::PAGE)->get();
+            ->forPage($page, $size)->get();
 
         return response()->json([
             'success' => true,
             'data' => ['transactions' => $rows->map(fn ($r) => GroupLedger::payload($r))->values()],
-            'meta' => ['pagination' => ['page' => $page, 'per_page' => self::PAGE, 'total' => $total, 'has_more' => $page * self::PAGE < $total]],
+            'meta' => ['pagination' => ['page' => $page, 'per_page' => $size, 'total' => $total, 'has_more' => $page * $size < $total]],
         ]);
     }
 

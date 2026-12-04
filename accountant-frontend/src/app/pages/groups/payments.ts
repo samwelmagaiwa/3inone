@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 
 import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
+import { GPager } from './g-pager';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
 import { MemberPick, PickedMember } from './member-pick';
@@ -20,7 +21,7 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
  */
 @Component({
   selector: 'app-g-payments',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager],
   template: `
     <div class="ad ph-page" data-testid="g-payments">
       @if (summary(); as s) {
@@ -77,7 +78,7 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
             <tbody>
               @for (t of rows(); track t['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, page(), size()) }}</td>
                   <td>{{ day(t['paid_on']) }}</td>
                   <td class="font-bold g-long" [title]="t['member_name'] || t['payee'] || ''">{{ t['member_name'] || t['payee'] || (t['category'] === 'opening_balance' ? i18n.t('g.p.group') : '—') }}</td>
                   <td>{{ cat(t['category']) }}</td>
@@ -96,11 +97,7 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
             </tbody>
           </table>
         </div>
-        <div class="ph-row">
-          <button type="button" class="btn-outline ph-btn" [disabled]="page() <= 1" (click)="load(page() - 1)">{{ i18n.t('g.prev') }}</button>
-          <span class="ph-muted">{{ i18n.t('g.page', page()) }}</span>
-          <button type="button" class="btn-outline ph-btn" [disabled]="!more()" (click)="load(page() + 1)">{{ i18n.t('g.next') }}</button>
-        </div>
+        <app-g-pager [total]="total()" [page]="page()" [size]="size()" testid="g-p-pager" (pageChange)="load($event)" (sizeChange)="size.set($event); load(1)" />
       }
     </div>
 
@@ -204,6 +201,8 @@ export class GPaymentsPage extends GBase implements OnInit {
   protected readonly page = signal(1);
   protected readonly more = signal(false);
   protected readonly total = signal(0);
+  /** Rows per page. */
+  protected readonly size = signal(10);
   protected readonly error = signal('');
 
   protected readonly form = signal<Form | null>(null);
@@ -351,7 +350,7 @@ export class GPaymentsPage extends GBase implements OnInit {
   async load(page: number): Promise<void> {
     this.error.set('');
     try {
-      const p = await this.api.page('/transactions', 'transactions', { status: this.state() || null, category: this.category() || null, q: this.q() || null, page });
+      const p = await this.api.page('/transactions', 'transactions', { status: this.state() || null, category: this.category() || null, q: this.q() || null, page, per_page: this.size() });
       this.rows.set(p.items);
       this.page.set(p.page);
       this.more.set(p.hasMore);

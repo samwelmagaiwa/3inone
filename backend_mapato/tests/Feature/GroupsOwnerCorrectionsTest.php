@@ -163,4 +163,15 @@ class GroupsOwnerCorrectionsTest extends TestCase
         $this->api($this->owner, 'PUT', "/transactions/{$old}", ['amount' => 900, 'method' => 'cash', 'paid_on' => '2026-01-01'])->assertStatus(422)->assertJsonPath('code', 'year_closed');
         $this->assertNotNull(DB::table('group_transactions')->where('id', $old)->first());
     }
+
+    public function test_the_lists_take_rows_per_page_and_refuse_odd_sizes(): void
+    {
+        $this->api($this->owner, 'POST', '/contribution-types', ['name' => 'Jamii', 'amount' => 15000, 'frequency' => 'monthly', 'due_day' => 5, 'call_now' => true])->assertCreated();
+        $this->api($this->owner, 'GET', '/obligations?per_page=10&page=1')->assertOk()->assertJsonPath('meta.pagination.per_page', 10)->assertJsonPath('meta.pagination.total', 6)->assertJsonCount(6, 'data.obligations');
+        $this->api($this->owner, 'GET', '/members?per_page=10')->assertOk()->assertJsonPath('meta.pagination.per_page', 10);
+        $this->api($this->owner, 'GET', '/members?per_page=100&status=active')->assertOk()->assertJsonPath('meta.pagination.per_page', 100);
+        $this->api($this->owner, 'GET', '/transactions?per_page=25')->assertOk()->assertJsonPath('meta.pagination.per_page', 25);
+        $this->api($this->owner, 'GET', '/transactions')->assertOk()->assertJsonPath('meta.pagination.per_page', 50); // older apps send nothing
+        $this->api($this->owner, 'GET', '/transactions?per_page=5000')->assertStatus(422);
+    }
 }

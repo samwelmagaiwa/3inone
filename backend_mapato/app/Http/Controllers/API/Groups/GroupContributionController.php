@@ -222,7 +222,9 @@ class GroupContributionController extends Controller
             'member_id' => 'nullable|integer',
             'q' => 'nullable|string|max:100',
             'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|in:10,25,50,100', // the web's rows-per-page; 50 when not sent (older apps)
         ]);
+        $size = (int) ($data['per_page'] ?? self::PAGE);
         $today = now()->toDateString();
         $q = GroupContributions::query()
             ->when($data['type_id'] ?? null, fn ($w, $v) => $w->where('o.contribution_type_id', (int) $v))
@@ -240,12 +242,12 @@ class GroupContributionController extends Controller
         };
         $total = (clone $q)->count();
         $page = (int) ($data['page'] ?? 1);
-        $rows = $q->orderBy('o.due_date')->orderBy('m.full_name')->forPage($page, self::PAGE)->get();
+        $rows = $q->orderBy('o.due_date')->orderBy('m.full_name')->forPage($page, $size)->get();
 
         return response()->json([
             'success' => true,
             'data' => ['obligations' => $rows->map(fn ($o) => GroupContributions::payload($o, $today))->values()],
-            'meta' => ['pagination' => ['page' => $page, 'per_page' => self::PAGE, 'total' => $total, 'has_more' => $page * self::PAGE < $total]],
+            'meta' => ['pagination' => ['page' => $page, 'per_page' => $size, 'total' => $total, 'has_more' => $page * $size < $total]],
         ]);
     }
 

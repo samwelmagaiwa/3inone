@@ -70,8 +70,10 @@ class GroupMemberController extends Controller
             'status' => ['nullable', Rule::in(GroupMembers::STATUSES)],
             'office' => ['nullable', 'string', 'max:40'],
             'q' => 'nullable|string|max:100',
+            'per_page' => 'nullable|integer|in:10,25,50,100', // the web's rows-per-page and the member picker's list; 50 when not sent
             'page' => 'nullable|integer|min:1',
         ]);
+        $size = (int) ($data['per_page'] ?? self::PAGE);
 
         $query = DB::table('group_members as m')
             ->when($data['status'] ?? null, fn ($q, $s) => $q->where('m.status', $s))
@@ -87,7 +89,7 @@ class GroupMemberController extends Controller
         $rows = $query->leftJoin('group_members as r', 'r.id', '=', 'm.referrer_id')
             ->orderByRaw("CASE m.status WHEN 'submitted' THEN 0 WHEN 'active' THEN 1 WHEN 'suspended' THEN 2 ELSE 3 END")
             ->orderBy('m.full_name')
-            ->forPage($page, self::PAGE)
+            ->forPage($page, $size)
             ->get(['m.*', 'r.full_name as referrer_name']);
 
         $counts = DB::table('group_members')->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status');
@@ -98,7 +100,7 @@ class GroupMemberController extends Controller
                 'members' => $rows->map(fn ($r) => GroupMembers::payload($r))->values(),
                 'counts' => collect(GroupMembers::STATUSES)->mapWithKeys(fn ($s) => [$s => (int) ($counts[$s] ?? 0)]),
             ],
-            'meta' => ['pagination' => ['page' => $page, 'per_page' => self::PAGE, 'total' => $total, 'has_more' => $page * self::PAGE < $total]],
+            'meta' => ['pagination' => ['page' => $page, 'per_page' => $size, 'total' => $total, 'has_more' => $page * $size < $total]],
         ]);
     }
 

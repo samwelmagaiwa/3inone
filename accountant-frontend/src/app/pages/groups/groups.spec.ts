@@ -15,6 +15,7 @@ import { GMeetingsPage } from './meetings';
 import { GMePage } from './me';
 import { GMembersPage } from './members';
 import { GPaymentsPage } from './payments';
+import { MemberPick } from './member-pick';
 import { GPreviousDialog } from './previous';
 import { GReportsPage } from './reports';
 import { GSettingsPage } from './settings';
@@ -1310,5 +1311,101 @@ describe('Groups: the business owner puts mistakes right (edit and delete, after
     await settle(fixture);
     expect(toasts().join(' ')).toContain('Deleted.');
     h.http.match(() => true).forEach((r) => r.flush({ data: { types: [] } }));
+  });
+});
+
+describe('Groups: page numbers on Payments and Contributions, and a list in the member field', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('Payments shows 1–10 of 23 with the page numbers; a number, Next and the rows per page ask the server for that page', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GPaymentsPage);
+    fixture.detectChanges();
+    const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: from + i, member_name: 'M' + (from + i), category: 'savings', direction: 'in', amount: 1000, method: 'cash', paid_on: '2026-12-01', status: 'pending' }));
+    const first = h.http.expectOne((r) => r.url === `${API}/transactions`);
+    expect(first.request.params.get('per_page')).toBe('10');
+    first.flush({ data: { transactions: rows(1, 10) }, meta: { pagination: { page: 1, total: 23, has_more: true } } });
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(text(byTestId(el, 'g-p-pager-range')!)).toBe('1–10 of 23');
+    expect(byTestId(el, 'g-p-pager-1')).not.toBeNull();
+    expect(byTestId(el, 'g-p-pager-3')).not.toBeNull();
+    expect(byTestId(el, 'g-p-pager-4')).toBeNull();
+
+    (byTestId(el, 'g-p-pager-3') as HTMLButtonElement).click();
+    const third = h.http.expectOne((r) => r.url === `${API}/transactions`);
+    expect(third.request.params.get('page')).toBe('3');
+    third.flush({ data: { transactions: rows(21, 3) }, meta: { pagination: { page: 3, total: 23, has_more: false } } });
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-p-pager-range')!)).toBe('21–23 of 23');
+    expect(text(el.querySelector('tbody tr td.no-col') as HTMLElement)).toBe('21'); // the row number goes on from the pages before
+    expect((byTestId(el, 'g-p-pager-next') as HTMLButtonElement).disabled).toBe(true);
+
+    const size = byTestId(el, 'g-p-pager-size') as HTMLSelectElement;
+    size.value = '25';
+    size.dispatchEvent(new Event('change'));
+    const all = h.http.expectOne((r) => r.url === `${API}/transactions`);
+    expect(all.request.params.get('per_page')).toBe('25');
+    expect(all.request.params.get('page')).toBe('1');
+    all.flush({ data: { transactions: rows(1, 23) }, meta: { pagination: { page: 1, total: 23, has_more: false } } });
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-p-pager-range')!)).toBe('1–23 of 23');
+  });
+
+  it('Contributions pages what is owed by the server, and the kinds on the screen', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GContributionsPage);
+    fixture.detectChanges();
+    const types = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: 'KIND ' + (i + 1), amount: 1000, frequency: 'monthly', active: true, calls: 1 }));
+    h.http.expectOne(`${API}/contribution-types`).flush({ data: { types } });
+    const owing = h.http.expectOne((r) => r.url === `${API}/obligations`);
+    expect(owing.request.params.get('per_page')).toBe('10');
+    owing.flush({ data: { obligations: [] }, meta: { pagination: { page: 1, total: 49, has_more: true } } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(text(byTestId(el, 'g-c-pager-range')!)).toBe('1–10 of 49');
+    expect(byTestId(el, 'g-c-pager-5')).not.toBeNull();
+
+    (byTestId(el, 'g-c-tab-types') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { types } }));
+    await settle(fixture);
+    expect(byTestId(el, 'g-c-types')!.querySelectorAll('tbody tr').length).toBe(10);
+    expect(text(byTestId(el, 'g-c-pager-types-range')!)).toBe('1–10 of 12');
+    (byTestId(el, 'g-c-pager-types-2') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(byTestId(el, 'g-c-types')!.querySelectorAll('tbody tr').length).toBe(2);
+    expect(text(byTestId(el, 'g-c-types')!)).toContain('KIND 12');
+  });
+
+  it('the member field opens a list with its arrow (typing still searches), and a pick fills it', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(MemberPick);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    (byTestId(el, 'g-pick-list') as HTMLButtonElement).click();
+    const list = h.http.expectOne((r) => r.url === `${API}/members`);
+    expect(list.request.params.get('per_page')).toBe('100');
+    expect(list.request.params.get('status')).toBe('active');
+    list.flush({ data: { members: [
+      { id: 1, full_name: 'Amina Rashid', member_number: 'UWM-0015', phone: '0711' },
+      { id: 2, full_name: 'Rajabu Mohamed', member_number: 'UWM-0018', phone: '0712' },
+    ] }, meta: { pagination: { page: 1, total: 120, has_more: true } } });
+    await settle(fixture);
+    expect(byTestId(el, 'g-pick-1')).not.toBeNull();
+    expect(text(el)).toContain('There are more');
+
+    type(el, '[data-testid="g-pick-q"]', 'Raj');
+    const narrowed = h.http.expectOne((r) => r.url === `${API}/members`);
+    expect(narrowed.request.params.get('q')).toBe('Raj');
+    narrowed.flush({ data: { members: [{ id: 2, full_name: 'Rajabu Mohamed', member_number: 'UWM-0018', phone: '0712' }] }, meta: { pagination: { page: 1, total: 1, has_more: false } } });
+    await settle(fixture);
+    let picked: unknown = null;
+    fixture.componentInstance.picked$.subscribe((p) => (picked = p));
+    (byTestId(el, 'g-pick-2') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(picked).toEqual({ id: 2, name: 'Rajabu Mohamed', number: 'UWM-0018' });
+    expect(text(byTestId(el, 'g-pick')!)).toContain('Rajabu Mohamed');
   });
 });

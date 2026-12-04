@@ -7,6 +7,7 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GPager, pageOf } from './g-pager';
 
 type Tab = 'owing' | 'debts' | 'types' | 'promises';
 const STATES = ['owing', 'overdue', 'paid', 'exempt', 'all'];
@@ -18,7 +19,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
  */
 @Component({
   selector: 'app-g-contributions',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, GPager],
   template: `
     <div class="ad ph-page" data-testid="g-contributions">
       <div class="g-toolbar" data-testid="g-c-toolbar">
@@ -87,7 +88,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
               <tbody>
                 @for (o of owing(); track o['id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, page(), size()) }}</td>
                     <td class="font-bold g-long" [title]="o['member_name']">{{ o['member_name'] }}</td>
                     <td>{{ o['member_number'] || '—' }}</td>
                     <td class="g-long" [title]="o['label'] || o['type_name']">{{ o['label'] || o['type_name'] }}</td>
@@ -106,11 +107,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
               </tbody>
             </table>
           </div>
-          <div class="ph-row">
-            <button type="button" class="btn-outline ph-btn" [disabled]="page() <= 1" (click)="loadOwing(page() - 1)">{{ i18n.t('g.prev') }}</button>
-            <span class="ph-muted">{{ i18n.t('g.page', page()) }}</span>
-            <button type="button" class="btn-outline ph-btn" [disabled]="!more()" (click)="loadOwing(page() + 1)">{{ i18n.t('g.next') }}</button>
-          </div>
+          <app-g-pager [total]="total()" [page]="page()" [size]="size()" testid="g-c-pager" (pageChange)="loadOwing($event)" (sizeChange)="size.set($event); loadOwing(1)" />
         }
         @case ('types') {
           <div class="table-scroll-container fit-page" data-testid="g-c-types">
@@ -131,9 +128,9 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                 </tr>
               </thead>
               <tbody>
-                @for (t of filtered(types(), typeKeys); track t['id']) {
+                @for (t of shown(filtered(types(), typeKeys)); track t['id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(types(), typeKeys)), lsize()) }}</td>
                     <td class="font-bold g-long" [title]="t['name']">{{ t['name'] }}</td>
                     <td class="text-right">{{ tsh(t['amount']) }}</td>
                     <td>{{ i18n.t('g.freq.' + t['frequency']) }}</td>
@@ -155,6 +152,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
               </tbody>
             </table>
           </div>
+          <app-g-pager [total]="filtered(types(), typeKeys).length" [page]="curPage(filtered(types(), typeKeys))" [size]="lsize()" [testid]="'g-c-pager-' + 'types'" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
         @case ('debts') {
           <div class="table-scroll-container fit-page" data-testid="g-c-debts">
@@ -171,9 +169,9 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                 </tr>
               </thead>
               <tbody>
-                @for (d of filtered(debts(), debtKeys); track d['member_id']) {
+                @for (d of shown(filtered(debts(), debtKeys)); track d['member_id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(debts(), debtKeys)), lsize()) }}</td>
                     <td class="font-bold g-long" [title]="d['member_name']">{{ d['member_name'] }}</td>
                     <td>{{ d['member_number'] || '—' }}</td>
                     <td class="text-right">{{ tsh(d['contributions']) }} <span class="ph-muted">({{ d['contributions_count'] }})</span></td>
@@ -197,6 +195,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
               }
             </table>
           </div>
+          <app-g-pager [total]="filtered(debts(), debtKeys).length" [page]="curPage(filtered(debts(), debtKeys))" [size]="lsize()" [testid]="'g-c-pager-' + 'debts'" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
         @case ('promises') {
           <div class="table-scroll-container fit-page" data-testid="g-c-promises">
@@ -214,9 +213,9 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                 </tr>
               </thead>
               <tbody>
-                @for (p of filtered(promises(), promiseKeys); track p['id']) {
+                @for (p of shown(filtered(promises(), promiseKeys)); track p['id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(promises(), promiseKeys)), lsize()) }}</td>
                     <td class="font-bold g-long" [title]="p['member_name']">{{ p['member_name'] }}</td>
                     <td>{{ p['obligation_label'] || i18n.t('g.c.any') }}</td>
                     <td class="text-right">{{ tsh(p['amount']) }}</td>
@@ -231,6 +230,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
               </tbody>
             </table>
           </div>
+          <app-g-pager [total]="filtered(promises(), promiseKeys).length" [page]="curPage(filtered(promises(), promiseKeys))" [size]="lsize()" [testid]="'g-c-pager-' + 'promises'" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
       }
     </div>
@@ -339,6 +339,11 @@ export class GContributionsPage extends GBase implements OnInit {
   protected readonly page = signal(1);
   protected readonly more = signal(false);
   protected readonly total = signal(0);
+  /** Rows per page of what is owed (paged by the server). */
+  protected readonly size = signal(10);
+  /** The page and rows per page of the lists held on the screen (kinds, debts, promises). */
+  protected readonly lpage = signal(1);
+  protected readonly lsize = signal(10);
   protected readonly types = signal<Row[]>([]);
   protected readonly promises = signal<Row[]>([]);
   protected readonly debts = signal<Row[]>([]);
@@ -450,7 +455,17 @@ export class GContributionsPage extends GBase implements OnInit {
 
   protected go(t: Tab): void {
     this.tab.set(t);
+    this.lpage.set(1);
     void this.reload();
+  }
+
+  /** The page shown of a list held on the screen (never past its last page, e.g. after a search narrowed it). */
+  protected curPage(rows: unknown[]): number {
+    return Math.min(this.lpage(), Math.max(1, Math.ceil(rows.length / this.lsize())));
+  }
+
+  protected shown<T>(rows: T[]): T[] {
+    return pageOf(rows, this.curPage(rows), this.lsize());
   }
 
   protected reload(): Promise<void> {
@@ -465,7 +480,7 @@ export class GContributionsPage extends GBase implements OnInit {
   async loadOwing(page: number): Promise<void> {
     this.error.set('');
     try {
-      const p = await this.api.page('/obligations', 'obligations', { state: this.state(), type_id: this.typeId(), q: this.q() || null, page });
+      const p = await this.api.page('/obligations', 'obligations', { state: this.state(), type_id: this.typeId(), q: this.q() || null, page, per_page: this.size() });
       this.owing.set(p.items);
       this.page.set(p.page);
       this.more.set(p.hasMore);
