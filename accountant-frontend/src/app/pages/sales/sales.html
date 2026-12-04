@@ -129,6 +129,7 @@
                     @if (!cancelled(s)) {
                       <div class="flex flex-wrap gap-2 pt-2 pb-1" data-testid="sale-actions">
                         @if (owing(s) > 0 && canSell()) { <button type="button" class="btn-primary is-success" (click)="openPay(s)" [attr.data-testid]="'pay-' + s.id">{{ i18n.t('sales.pay') }} ({{ tsh(owing(s)) }})</button> }
+                        @if (canFixPayments() && (s.payments?.length ?? 0) > 0) { <button type="button" class="modal-cancel-btn" (click)="openFix(s)" [attr.data-testid]="'fixpay-' + s.id">{{ i18n.t('sales.fix') }}</button> }
                         <button type="button" class="modal-cancel-btn" (click)="receipt(s)">{{ i18n.t('till.print') }}</button>
                         @if (canSell()) { <button type="button" class="modal-cancel-btn" (click)="openReturn(s)" [attr.data-testid]="'return-' + s.id">{{ i18n.t(canReturn() ? 'sales.return' : 'sales.return.ask') }}</button> }
                         @if (canSell() || canCancel()) { <button type="button" class="modal-cancel-btn danger-btn" (click)="openCancel(s)" [attr.data-testid]="'cancel-' + s.id">{{ i18n.t(canCancel() ? 'sales.cancel' : 'sales.cancel.ask') }}</button> }
@@ -186,6 +187,29 @@
   <div slot="footer" class="flex gap-2 justify-end">
     <button type="button" class="modal-cancel-btn" (click)="payFor.set(null)">{{ i18n.t('common.cancel') }}</button>
     <button type="button" class="btn-primary is-success" [disabled]="busy()" (click)="savePayment()" data-testid="pay-save">{{ i18n.t('common.save') }}</button>
+  </div>
+</app-modal-dialog>
+
+<!-- Correct how a sale was paid (salon) -->
+<app-modal-dialog [show]="!!fixFor()" [title]="i18n.t('sales.fix')" [eyebrow]="fixFor()?.number ?? ''" size="md" (close)="fixFor.set(null)">
+  <div slot="body" class="space-y-3">
+    <p class="text-sm text-slate-500">{{ i18n.t('sales.fix.hint', tsh(fixFor()?.total ?? 0)) }}</p>
+    @for (l of fixLines(); track $index) {
+      <div class="flex flex-wrap items-center gap-2" [attr.data-testid]="'fix-line-' + $index">
+        <select class="modal-input" style="width: 150px;" [ngModel]="l.method" (ngModelChange)="setFixLine($index, { method: $event })" [attr.data-testid]="'fix-method-' + $index">@for (c of channels; track c) { <option [value]="c">{{ channelName(c) }}</option> }</select>
+        <input appMoney class="modal-input" style="width: 130px;" inputmode="numeric" [ngModel]="l.amountText" (ngModelChange)="setFixLine($index, { amountText: $event })" autocomplete="off" [placeholder]="i18n.t('ph.amount')" [attr.data-testid]="'fix-amount-' + $index">
+        @if (l.method !== 'cash') { <input class="modal-input grow" [ngModel]="l.reference" (ngModelChange)="setFixLine($index, { reference: $event })" [placeholder]="i18n.t('till.ref.ph')" autocomplete="off"> }
+        @if (fixLines().length > 1) { <button type="button" class="modal-cancel-btn danger-btn" (click)="removeFixLine($index)" [attr.data-testid]="'fix-remove-' + $index">✕</button> }
+      </div>
+    }
+    <button type="button" class="modal-cancel-btn" (click)="addFixLine()" data-testid="fix-add">+ {{ i18n.t('sales.fix.add') }}</button>
+    <p class="text-sm font-black text-slate-700">{{ i18n.t('sales.fix.sum', tsh(fixSum())) }}</p>
+    <div><label class="modal-label req" for="fixreason">{{ i18n.t('sales.cancel.reason') }}</label><input id="fixreason" class="modal-input" [(ngModel)]="fixReason" autocomplete="off" data-testid="fix-reason" required [placeholder]="i18n.t('ph.reason')"></div>
+    @if (actionError()) { <p class="form-error" role="alert">{{ actionError() }}</p> }
+  </div>
+  <div slot="footer" class="flex gap-2 justify-end">
+    <button type="button" class="modal-cancel-btn" (click)="fixFor.set(null)">{{ i18n.t('common.cancel') }}</button>
+    <button type="button" class="btn-primary is-success" [disabled]="busy()" (click)="saveFix()" data-testid="fix-save">{{ i18n.t('common.save') }}</button>
   </div>
 </app-modal-dialog>
 

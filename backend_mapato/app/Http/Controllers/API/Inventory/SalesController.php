@@ -705,6 +705,111 @@ responses: [new OA\Response(response: 200, description: 'Success')],
     }
 
     /**
+     * PUT /inventory/sales/{id}/payments
+     * Correct HOW a sale that is already booked was paid: the way (M-Pesa, cash ...) and the amount of each payment, add a way, take one
+     * away. Who does it: the right that changes sales (the owner, the admin, the accountant). The new list is the whole truth for the
+     * sale's payments; refunds already given (negative payments) stay as they are. What was paid in all can be less than the total (the
+     * rest becomes a debt, a customer is then needed) but never more. The reason is kept with the old and the new list in the audit log.
+     */
+    #[OA\Put(path: '/inventory/sales/{id}/payments', summary: 'Correct the payments (way and amount) of a sale already made', security: [['bearerAuth' => []]], tags: ['Inventory / Sales'], parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))], responses: [new OA\Response(response: 200, description: 'Success')])]
+    public function updatePayments(Request $request, int $id)
+    {
+        // A salon's feature only: the shop and depot books are not changed this way.
+        if (\App\Support\Tenancy\TenantContext::service() !== 'salon') {
+            return response()->json(['message' => 'Kubadilisha malipo ni kwa salon tu. / Changing payments is for a salon only.'], 403);
+        }
+        $data = $request->validate([
+            'reason' => 'required|string|min:3|max:160',
+            'payments' => 'required|array|min:1|max:8',
+            'payments.*.id' => 'nullable|integer',
+            'payments.*.method' => ['required', \Illuminate\Validation\Rule::in(\App\Support\PaymentChannels::all())],
+            'payments.*.amount' => 'required|numeric|min:0.01',
+            'payments.*.reference' => 'nullable|string|max:100',
+        ]);
+
+        return DB::transaction(function () use ($request, $id, $data) {
+            $sale = DB::table('inventory_sales')->lockForUpdate()->find($id);
+            if (!$sale) {
+                return response()->json(['message' => 'Sale not found'], 404);
+            }
+            if (!empty($sale->cancelled_at)) {
+                return response()->json(['message' => 'Mauzo yaliyofutwa hayabadilishwi. / A cancelled sale cannot be changed.'], 422);
+            }
+
+            $existing = DB::table('inventory_sale_payments')->where('sale_id', $id)->orderBy('id')->get();
+            $editable = $existing->filter(fn ($p) => (float) $p->amount > 0)->keyBy('id');
+            $refunded = round((float) $existing->filter(fn ($p) => (float) $p->amount < 0)->sum('amount'), 2);
+
+            $new = [];
+            $kept = [];
+            $sum = 0.0;
+            foreach ($data['payments'] as $line) {
+                $pid = isset($line['id']) ? (int) $line['id'] : null;
+                if ($pid !== null && !$editable->has($pid)) {
+                    return response()->json(['message' => 'Malipo hayo si ya mauzo haya. / That payment is not on this sale.'], 422);
+                }
+                if ($pid !== null && isset($kept[$pid])) {
+                    return response()->json(['message' => 'Malipo yamerudiwa mara mbili. / A payment is listed twice.'], 422);
+                }
+                if ($pid !== null) {
+                    $kept[$pid] = true;
+                }
+                $amount = round((float) $line['amount'], 2);
+                $sum += $amount;
+                $new[] = ['id' => $pid, 'amount' => $amount, 'method' => $line['method'], 'reference' => isset($line['reference']) && trim((string) $line['reference']) !== '' ? trim((string) $line['reference']) : null];
+            }
+            $sum = round($sum, 2);
+            $total = (float) $sale->total;
+            $newPaid = round($sum + $refunded, 2);
+            if ($newPaid > $total + 0.01) {
+                return response()->json(['message' => 'Malipo yamezidi jumla ya mauzo (' . self::money($total) . '). / The payments add up to more than the sale total (' . self::money($total) . ').'], 422);
+            }
+            $newStatus = $newPaid + 0.01 >= $total ? 'paid' : ($newPaid > 0 ? 'partial' : 'debt');
+            if ($newStatus !== 'paid' && empty($sale->customer_id) && trim((string) ($sale->customer_name_override ?? '')) === '') {
+                return response()->json(['message' => 'Mauzo yasiyolipwa yote yanahitaji mteja. / A sale not paid in full needs a customer.'], 422);
+            }
+
+            $before = $existing->map(fn ($p) => ['id' => (int) $p->id, 'method' => $p->method_extended ?? $p->method, 'amount' => (float) $p->amount, 'reference' => $p->reference])->values()->all();
+
+            foreach ($editable as $pid => $row) {
+                if (!isset($kept[$pid])) {
+                    DB::table('inventory_sale_payments')->where('id', $pid)->delete();
+                }
+            }
+            foreach ($new as $line) {
+                [$method, $channel] = \App\Support\PaymentChannels::split($line['method']);
+                if ($line['id'] !== null) {
+                    DB::table('inventory_sale_payments')->where('id', $line['id'])->update([
+                        'amount' => $line['amount'], 'method' => $method, 'method_extended' => $channel, 'reference' => $line['reference'], 'updated_at' => now(),
+                    ]);
+                } else {
+                    DB::table('inventory_sale_payments')->insert([
+                        'sale_id' => $id, 'amount' => $line['amount'], 'method' => $method, 'method_extended' => $channel, 'reference' => $line['reference'],
+                        'paid_at' => $sale->created_at ?? now(), 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            }
+
+            DB::table('inventory_sales')->where('id', $id)->update(['paid_total' => $newPaid, 'payment_status' => $newStatus, 'updated_at' => now()]);
+
+            if ($newStatus === 'paid' && $sale->payment_status !== 'paid') {
+                \App\Support\Salon\SalonPerks::onPaid((int) $id, optional($request->user())->id === null ? null : (string) $request->user()->id);
+                DB::table('inventory_reminders')->where('type', 'payment_due')->where('related_id', $id)->where('status', 'open')->update(['status' => 'done', 'updated_at' => now()]);
+            }
+
+            $after = DB::table('inventory_sale_payments')->where('sale_id', $id)->orderBy('id')->get()
+                ->map(fn ($p) => ['id' => (int) $p->id, 'method' => $p->method_extended ?? $p->method, 'amount' => (float) $p->amount, 'reference' => $p->reference])->values()->all();
+            $this->audit->record($request, 'sale_payment', $id, 'payments_corrected', [
+                'payments' => $before, 'paid_total' => (float) $sale->paid_total, 'payment_status' => $sale->payment_status,
+            ], [
+                'payments' => $after, 'paid_total' => $newPaid, 'payment_status' => $newStatus, 'reason' => $data['reason'],
+            ], $sale->number);
+
+            return $this->show($id);
+        });
+    }
+
+    /**
      * POST /inventory/sales/{id}/cancel
      * Cancels a sale and returns all issued stock back to the ledger.
      * Only allowed on today's sales (configurable) and by managers.

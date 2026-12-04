@@ -180,6 +180,11 @@ export class TillApi {
       .pipe(map((r) => r.data));
   }
 
+  /** Correct how a salon sale that is already made was paid: the whole list of its payments (way and amount of each). */
+  correctPayments(id: number, reason: string, payments: { id?: number; method: string; amount: number; reference?: string }[]): Observable<void> {
+    return this.http.put(`${API}/inventory/sales/${id}/payments`, { reason, payments }).pipe(map(() => undefined));
+  }
+
   cancelSale(id: number, reason: string): Observable<void> {
     return this.http.post(`${API}/inventory/sales/${id}/cancel`, { reason }).pipe(map(() => undefined));
   }

@@ -139,6 +139,8 @@ export class SalesPage implements OnInit {
     }
   }
   protected readonly canManage = computed(() => this.auth.can('inv_manage_sales'));
+  /** Correcting how a sale was paid: a salon's feature, for whoever may change sales (the owner, the admin, the accountant). */
+  protected readonly canFixPayments = computed(() => this.auth.service() === 'salon' && this.canManage());
   /** Deleting a sale and taking goods back are the owner's rights; without them the person writes a request with a comment instead. */
   protected readonly canCancel = computed(() => this.auth.can('inv_cancel_sales'));
   protected readonly canReturn = computed(() => this.auth.can('inv_return_sales'));
@@ -148,6 +150,9 @@ export class SalesPage implements OnInit {
   protected payText = '';
   protected payMethod = 'cash';
   protected payReference = '';
+  protected readonly fixFor = signal<SaleRow | null>(null);
+  protected readonly fixLines = signal<{ id?: number; method: string; amountText: string; reference: string }[]>([]);
+  protected fixReason = '';
   protected readonly cancelFor = signal<SaleRow | null>(null);
   protected cancelReason = '';
   protected readonly returnFor = signal<SaleDetail | null>(null);
@@ -274,6 +279,60 @@ export class SalesPage implements OnInit {
       await firstValueFrom(this.till.recordPayment(s.id, amount, this.payMethod, this.payMethod === 'cash' ? undefined : this.payReference.trim() || undefined));
       this.payFor.set(null);
       this.toast.success(this.i18n.t('sales.pay.saved', tsh(amount)), this.i18n.t('common.done'));
+      await this.load();
+    } catch (err) {
+      this.actionError.set(this.fail(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  // ---- correct how a sale was paid (salon)
+  protected openFix(s: SaleRow): void {
+    const own = (s.payments ?? []).filter((p) => p.amount > 0);
+    this.fixLines.set(own.map((p) => ({ id: p.id, method: p.method ?? 'cash', amountText: String(p.amount), reference: p.reference ?? '' })));
+    if (!own.length) this.fixLines.set([{ method: 'cash', amountText: '', reference: '' }]);
+    this.fixReason = '';
+    this.actionError.set('');
+    this.fixFor.set(s);
+  }
+
+  protected addFixLine(): void {
+    this.fixLines.update((l) => [...l, { method: 'cash', amountText: '', reference: '' }]);
+  }
+
+  protected removeFixLine(i: number): void {
+    this.fixLines.update((l) => l.filter((_, k) => k !== i));
+  }
+
+  protected setFixLine(i: number, patch: Partial<{ method: string; amountText: string; reference: string }>): void {
+    this.fixLines.update((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  }
+
+  /** What the lines add up to, as the sale would then stand paid. */
+  protected fixSum(): number {
+    return this.fixLines().reduce((n, l) => n + (parseAmount(l.amountText) || 0), 0);
+  }
+
+  protected async saveFix(): Promise<void> {
+    const s = this.fixFor();
+    if (!s) return;
+    const lines = this.fixLines();
+    if (!lines.length || lines.some((l) => Number.isNaN(parseAmount(l.amountText)) || parseAmount(l.amountText) <= 0)) return this.actionError.set(this.i18n.t('sales.fix.err.amount'));
+    const refunded = (s.payments ?? []).filter((p) => p.amount < 0).reduce((n, p) => n + p.amount, 0);
+    if (this.fixSum() + refunded > s.total + 0.01) return this.actionError.set(this.i18n.t('sales.fix.err.more', tsh(s.total)));
+    if (this.fixReason.trim().length < 3) return this.actionError.set(this.i18n.t('sales.fix.err.reason'));
+    this.busy.set(true);
+    try {
+      await firstValueFrom(
+        this.till.correctPayments(
+          s.id,
+          this.fixReason.trim(),
+          lines.map((l) => ({ ...(l.id ? { id: l.id } : {}), method: l.method, amount: parseAmount(l.amountText), ...(l.method !== 'cash' && l.reference.trim() ? { reference: l.reference.trim() } : {}) })),
+        ),
+      );
+      this.fixFor.set(null);
+      this.toast.success(this.i18n.t('sales.fix.saved', s.number), this.i18n.t('common.done'));
       await this.load();
     } catch (err) {
       this.actionError.set(this.fail(err));

@@ -171,3 +171,59 @@ describe('what can be done to a sale', () => {
     reload(h);
   });
 });
+
+describe('changing how a sale was paid (a salon)', () => {
+  const paidByMpesa: SaleRow = { ...owed, id: 7, number: '03', total: 10000, paid_total: 10000, payment_status: 'paid', payments: [{ id: 41, amount: 10000, method: 'mpesa', reference: 'ABC', paid_at: '2026-11-05 07:31:00' }] };
+
+  async function openSale(services: string[]) {
+    const h = configure({ permissions: ACCOUNTANT, services } as never);
+    const fixture = TestBed.createComponent(SalesPage);
+    fixture.detectChanges();
+    h.http.match((r) => r.url.endsWith('/inventory/returns')).forEach((r) => r.flush({ data: [] }));
+    h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && !r.url.includes('summary')).flush({ data: [paidByMpesa], meta: { total: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/sales/summary')).flush({ data: { count: 1, total: 10000, paid: 10000, debt: 0 } });
+    await settle(fixture);
+    byTestId(fixture.nativeElement, 'sale-row-7')!.click();
+    await settle(fixture);
+    return { h, fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('the accountant of a salon changes M-Pesa into two ways with new amounts', async () => {
+    const { h, fixture, el } = await openSale(['salon']);
+    byTestId(el, 'fixpay-7')!.click();
+    await settle(fixture);
+
+    type(el, '[data-testid=fix-amount-0]', '6000');
+    byTestId(el, 'fix-add')!.click();
+    await settle(fixture);
+    type(el, '[data-testid=fix-amount-1]', '4000');
+    type(el, '[data-testid=fix-reason]', 'Mteja alilipa kwa njia mbili');
+    byTestId(el, 'fix-save')!.click();
+
+    const put = h.http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/inventory/sales/7/payments'));
+    expect(put.request.body).toEqual({
+      reason: 'Mteja alilipa kwa njia mbili',
+      payments: [{ id: 41, method: 'mpesa', amount: 6000, reference: 'ABC' }, { method: 'cash', amount: 4000 }],
+    });
+    put.flush({});
+    await settle(fixture);
+    reload(h);
+  });
+
+  it('refuses payments that add up to more than the sale, before asking the server', async () => {
+    const { h, fixture, el } = await openSale(['salon']);
+    byTestId(el, 'fixpay-7')!.click();
+    await settle(fixture);
+    type(el, '[data-testid=fix-amount-0]', '12000');
+    type(el, '[data-testid=fix-reason]', 'kosa');
+    byTestId(el, 'fix-save')!.click();
+    await settle(fixture);
+    expect(text(el)).toContain('cannot be more than the sale total');
+    h.http.expectNone((r) => r.method === 'PUT');
+  });
+
+  it('a shop does not get it', async () => {
+    const { el } = await openSale(['inventory']);
+    expect(byTestId(el, 'fixpay-7')).toBeNull();
+  });
+});
