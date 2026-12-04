@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API\Inventory;
 
+use App\Support\Salon\SalonContact;
 use App\Models\Business;
 use App\Services\SmsService;
 use App\Support\PrivateFile;
@@ -175,7 +176,7 @@ class SalonClientController extends Controller
         $sent = 0;
         foreach ($recipients as $client) {
             $text = trim(str_replace('{name}', ClientSegments::firstName($client['name']), $data['message']));
-            if (SmsService::sendFor($business, $client['phone'], $text)) {
+            if (SmsService::sendFor($business, $client['phone'], SalonContact::add($text, $business))) {
                 $sent++;
             }
         }

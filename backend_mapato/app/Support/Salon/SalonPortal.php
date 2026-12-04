@@ -195,7 +195,7 @@ final class SalonPortal
             }
             $url = self::url(self::tokenFor((int) $client->id));
             try {
-                SmsService::sendFor($business, (string) $client->phone, self::message((string) $client->name, (string) $business->name, $url));
+                SmsService::sendFor($business, (string) $client->phone, SalonContact::add(self::message((string) $client->name, (string) $business->name, $url), $business));
             } catch (\Throwable) {
                 // nothing to tell: the answer is the same either way
             }

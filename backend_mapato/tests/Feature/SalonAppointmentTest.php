@@ -314,7 +314,7 @@ class SalonAppointmentTest extends TestCase
         $this->assertSame('0711000001', $this->sms->sent[0]['to']);
         $this->assertSame(
             'Habari Neema, ukumbusho: una miadi Glow Salon kesho saa 10:30 (Braids, Wash). Karibu!',
-            $this->sms->sent[0]['message']
+            self::withoutContact($this->sms->sent[0]['message'])
         );
 
         $this->remind()->assertExitCode(0);

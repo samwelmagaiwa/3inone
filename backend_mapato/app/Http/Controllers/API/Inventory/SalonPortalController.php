@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\API\Inventory;
 
+use App\Support\Salon\SalonContact;
 use App\Models\Business;
 use App\Services\SmsService;
 use App\Support\Salon\OnlineBooking;
@@ -38,7 +39,7 @@ class SalonPortalController extends Controller
             abort_if((bool) $business?->smsPaused(), 422, Business::SMS_PAUSED_MESSAGE);
             abort_if($business !== null && \App\Support\SmsQuota::blocked($business), 422, Business::SMS_LIMIT_MESSAGE);
             try {
-                $sent = SmsService::sendFor($business, $phone, SalonPortal::message((string) $client->name, (string) ($business?->name ?? ''), $url));
+                $sent = SmsService::sendFor($business, $phone, SalonContact::add(SalonPortal::message((string) $client->name, (string) ($business?->name ?? ''), $url), $business));
             } catch (\Throwable) {
                 $sent = false;
             }

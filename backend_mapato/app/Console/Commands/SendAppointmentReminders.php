@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Salon\SalonContact;
 use App\Console\Concerns\RunsPerBusiness;
 use App\Models\Business;
 use App\Services\SmsService;
@@ -89,7 +90,7 @@ class SendAppointmentReminders extends Command
                 continue;
             }
 
-            if (!SmsService::sendFor($business, $phone, AppointmentPlanner::message((string) $row->client_name, $when, $names, (string) $business->name))) {
+            if (!SmsService::sendFor($business, $phone, SalonContact::add(AppointmentPlanner::message((string) $row->client_name, $when, $names, (string) $business->name), $business))) {
                 DB::table('inventory_appointments')->where('id', $row->id)->update(['reminder_sent_at' => null]);
                 $this->note("could not text {$row->client_name} ({$business->name})", true);
                 continue;

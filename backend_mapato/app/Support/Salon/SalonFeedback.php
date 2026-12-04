@@ -165,7 +165,7 @@ final class SalonFeedback
         }
         $business = self::business();
         try {
-            SmsService::sendFor($business, $phone, self::message($clientName, (string) ($business?->name ?? ''), '', $total, [], self::amounts($saleId, false)));
+            SmsService::sendFor($business, $phone, SalonContact::add(self::message($clientName, (string) ($business?->name ?? ''), '', $total, [], self::amounts($saleId, false)), $business));
         } catch (\Throwable) {
             // a text never breaks the sale
         }
@@ -222,7 +222,7 @@ final class SalonFeedback
             foreach (self::lateAmounts(DB::table('inventory_late_entries')->where('sale_id', $saleId)->whereNull('cancelled_at')->orderBy('id')->get(['product_name', 'amount'])) as $n => $a) {
                 $services[$n] = ($services[$n] ?? 0) + $a;
             }
-            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total + $lateAmount, $services, self::amounts($saleId, false)));
+            $sent = SmsService::sendFor($business, $phone, SalonContact::add(self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $sale->total + $lateAmount, $services, self::amounts($saleId, false)), $business));
         } catch (\Throwable) {
             $sent = false;
         }
@@ -263,7 +263,7 @@ final class SalonFeedback
             'updated_at' => now(),
         ]);
         try {
-            $sent = SmsService::sendFor($business, $phone, self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $lines->sum('amount'), self::lateAmounts($lines)));
+            $sent = SmsService::sendFor($business, $phone, SalonContact::add(self::message((string) $client->name, (string) ($business?->name ?? ''), self::url($token), (float) $lines->sum('amount'), self::lateAmounts($lines)), $business));
         } catch (\Throwable) {
             $sent = false;
         }

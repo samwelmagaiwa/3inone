@@ -151,7 +151,7 @@ class SalonFeedbackTest extends TestCase
         $this->assertSame(
             "Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa jumla TSh 45,000: Wash TSh 5,000, Braids TSh 40,000 - Glow Salon. Karibu tena!\n\n"
             . "Tupe maoni yako: https://3inone.example/f/{$token}",
-            $this->sms->sent[0]['message']
+            self::withoutContact($this->sms->sent[0]['message'])
         );
         $req = $this->rows($owner, fn () => DB::table('inventory_feedback_requests')->first());
         $this->assertSame('Asha', $req->staff_name, 'the stylist of the main service (the dearest one)');
@@ -173,7 +173,7 @@ class SalonFeedbackTest extends TestCase
 
         $this->assertCount(1, $this->sms->sent);
         $this->assertSame('MARY BEAUTY', $this->sms->sent[0]['sender'], 'the business sender name, never the platform name');
-        $this->assertStringStartsWith("Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 40,000 kwa Braids - Mary Beauty Empire. Karibu tena!\n\nTupe maoni yako: ", $this->sms->sent[0]['message']);
+        $this->assertStringStartsWith("Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 40,000 kwa Braids - Mary Beauty Empire. Karibu tena!\n\nTupe maoni yako: ", self::withoutContact($this->sms->sent[0]['message']));
         $this->assertStringContainsString('/f/', $this->sms->sent[0]['message']);
     }
 
@@ -197,7 +197,7 @@ class SalonFeedbackTest extends TestCase
         // Only Neema's goods sale is texted: the total she paid and what she bought, and no feedback link (no stylist to ask about).
         $this->assertCount(1, $this->sms->sent);
         $this->assertSame('0711000001', $this->sms->sent[0]['to']);
-        $this->assertSame('Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 5,000 kwa Oil - Glow Salon. Karibu tena!', $this->sms->sent[0]['message']);
+        $this->assertSame('Asante Neema kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa TSh 5,000 kwa Oil - Glow Salon. Karibu tena!', self::withoutContact($this->sms->sent[0]['message']));
         $this->assertSame(0, $this->rows($owner, fn () => DB::table('inventory_feedback_requests')->count()));
     }
 

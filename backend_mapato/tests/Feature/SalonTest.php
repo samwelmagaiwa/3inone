@@ -842,7 +842,7 @@ class SalonTest extends TestCase
         $this->assertCount(1, $this->sms->sent, 'Anna only: the others have no phone, asked not to be texted, or are not due');
         $this->assertSame(
             'Habari Anna, Zimepita wiki 4 tangu ulipohudumiwa kwa Haircut katika Glow Salon. Karibu tena!',
-            $this->sms->sent[0]['message']
+            self::withoutContact($this->sms->sent[0]['message'])
         );
         $this->assertSame('0711000001', $this->sms->sent[0]['to']);
         $this->assertSame(1, $this->remindersSent($owner));

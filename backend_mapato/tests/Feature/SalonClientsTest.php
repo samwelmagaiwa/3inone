@@ -288,7 +288,7 @@ class SalonClientsTest extends TestCase
 
         $this->assertSame([1, 1], [$res->json('data.recipients'), $res->json('data.sent')]);
         $this->assertSame('0711000003', $this->sms->sent[0]['to']);
-        $this->assertSame('Habari Quiet, tumekukumbuka! / Hello Quiet, we miss you!', $this->sms->sent[0]['message']);
+        $this->assertSame('Habari Quiet, tumekukumbuka! / Hello Quiet, we miss you!', self::withoutContact($this->sms->sent[0]['message']));
 
         $list = $this->api($owner, 'GET', '/api/inventory/salon/campaigns')->json('data.campaigns');
         $this->assertSame(['Come back', 'inactive', 1, 1], [$list[0]['name'], $list[0]['segment'], $list[0]['recipients'], $list[0]['sent']]);
@@ -383,7 +383,7 @@ class SalonClientsTest extends TestCase
         $this->assertCount(1, $this->sms->sent);
         $this->assertSame(
             'Habari Neema, heri ya kuzaliwa kutoka Glow Salon! 10% off this week. Karibu! / Happy birthday Neema from Glow Salon! 10% off this week. Welcome!',
-            $this->sms->sent[0]['message']
+            self::withoutContact($this->sms->sent[0]['message'])
         );
 
         $this->artisan('salon:birthday-offers')->assertExitCode(0);

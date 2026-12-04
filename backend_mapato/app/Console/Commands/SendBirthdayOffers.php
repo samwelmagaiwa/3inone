@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Salon\SalonContact;
 use App\Console\Concerns\RunsPerBusiness;
 use App\Models\Business;
 use App\Services\SmsService;
@@ -75,7 +76,7 @@ class SendBirthdayOffers extends Command
                 $found--;
                 continue;
             }
-            if (!SmsService::sendFor($business, $client['phone'], BirthdayOffer::message($client['name'], (string) $business->name, $offer))) {
+            if (!SmsService::sendFor($business, $client['phone'], SalonContact::add(BirthdayOffer::message($client['name'], (string) $business->name, $offer), $business))) {
                 DB::table('inventory_birthday_wishes')->where('customer_id', $client['id'])->where('year', (int) $today->format('Y'))->delete();
                 $this->note("could not text {$client['name']} ({$business->name})", true);
                 continue;

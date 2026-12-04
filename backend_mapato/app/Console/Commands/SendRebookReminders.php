@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Salon\SalonContact;
 use App\Console\Concerns\RunsPerBusiness;
 use App\Models\Business;
 use App\Services\SmsService;
@@ -89,7 +90,7 @@ class SendRebookReminders extends Command
             }
 
             $text = RebookPlanner::message($row['name'], $row['service'], $row['weeks_waited'], (string) $business->name);
-            if (!SmsService::sendFor($business, $row['phone'], $text)) {
+            if (!SmsService::sendFor($business, $row['phone'], SalonContact::add($text, $business))) {
                 // Not sent: give the claim back so the next run tries again.
                 DB::table('inventory_rebook_reminders')
                     ->where('customer_id', $row['customer_id'])

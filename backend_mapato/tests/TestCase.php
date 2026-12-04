@@ -64,4 +64,12 @@ abstract class TestCase extends BaseTestCase
 
         return $business;
     }
+
+    /** A salon client's text without its contact line (asserted to be there), so a test can compare the rest exactly. */
+    protected static function withoutContact(string $text): string
+    {
+        \PHPUnit\Framework\Assert::assertMatchesRegularExpression('~\nKwa mawasiliano zaidi: \+255 \d{3} \d{3} \d{3}(\n|$)~', $text, 'the salon number is under every client text');
+
+        return (string) preg_replace('~\nKwa mawasiliano zaidi: \+255 \d{3} \d{3} \d{3}~', '', $text, 1);
+    }
 }
