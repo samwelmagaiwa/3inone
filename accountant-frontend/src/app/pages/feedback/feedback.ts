@@ -104,7 +104,9 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
       .fb-range { margin-left: 8px; align-self: center; }
       .fb-bar-end { margin-left: auto; }
       .fb-stars { color: #f5b82e; letter-spacing: 1px; white-space: nowrap; font-size: 15px; }
-      .fb-msg { min-width: 220px; max-width: 520px; white-space: normal; }
+      /* what the client said wraps inside its column (the tables' rule keeps every other cell on one line) */
+      .grid-table.g-grid tbody td.fb-msg { white-space: normal !important; overflow-wrap: anywhere; min-width: 240px; max-width: 560px; line-height: 1.4; }
+      .grid-table.g-grid tbody td { vertical-align: top; }
       .fb-sub { display: block; font-size: 12px; opacity: .7; }
       .fb-badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
       .fb-b-review { background: rgba(59,130,246,.16); color: #60a5fa; }
@@ -112,8 +114,8 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
       .fb-b-open { background: rgba(245,158,11,.18); color: #fbbf24; }
       .fb-b-done { background: rgba(34,197,94,.16); color: #4ade80; }
       tr.fb-open td { background: rgba(122,34,48,.35); }
-      .fb-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-      @media (min-width: 1100px) { .fb-cols { grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr); align-items: start; } }
+      .fb-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+      .fb-staff { max-width: 720px; }
       h3.fb-title { margin: 0 0 6px; font-size: 15px; font-weight: 900; }
       .fb-note { width: 100%; resize: vertical; min-height: 70px; }
       .fb-info { margin: 0; padding: 8px 12px; border-left: 3px solid #3b82f6; border-radius: 6px; background: rgba(59,130,246,.10); font-size: 13px; }
@@ -185,7 +187,7 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
             </div>
           </section>
 
-          <section>
+          <section class="fb-staff">
             <h3 class="fb-title">{{ i18n.t('fb.by.staff') }}</h3>
             <div class="table-scroll-container">
               <table class="grid-table g-grid" data-testid="fb-staff">
