@@ -303,6 +303,12 @@ Route::middleware(['auth:sanctum', 'service:groups', \App\Http\Middleware\GroupV
         Route::post('transactions/{id}/reject', [GroupTransactionController::class, 'reject'])->whereNumber('id');
     });
     Route::post('transactions/{id}/reverse', [GroupTransactionController::class, 'reverse'])->whereNumber('id')->middleware('group_right:reverse_payments');
+    // putting mistakes right: the business owner (the group admin) only, checked in the controller
+    Route::put('transactions/{id}', [\App\Http\Controllers\API\Groups\GroupCorrectionController::class, 'updatePayment'])->whereNumber('id');
+    Route::delete('transactions/{id}', [\App\Http\Controllers\API\Groups\GroupCorrectionController::class, 'deletePayment'])->whereNumber('id');
+    Route::delete('contribution-types/{id}', [\App\Http\Controllers\API\Groups\GroupCorrectionController::class, 'deleteType'])->whereNumber('id');
+    Route::put('obligations/{id}', [\App\Http\Controllers\API\Groups\GroupCorrectionController::class, 'updateObligation'])->whereNumber('id');
+    Route::delete('obligations/{id}', [\App\Http\Controllers\API\Groups\GroupCorrectionController::class, 'deleteObligation'])->whereNumber('id');
 
     // Contributions, what members owe, udhuru, promises and statements (phase 2).
     Route::get('me/statement', [GroupContributionController::class, 'myStatement']);

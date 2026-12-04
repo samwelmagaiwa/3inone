@@ -285,6 +285,7 @@ class GroupTransaction {
     this.obligationId,
     this.obligationLabel,
     this.payee,
+    this.broughtForward = false,
   });
 
   factory GroupTransaction.fromJson(final Map<String, dynamic> j) => GroupTransaction(
@@ -311,6 +312,7 @@ class GroupTransaction {
         obligationId: _int(j['obligation_id']),
         obligationLabel: _str(j['obligation_label']),
         payee: _str(j['payee']),
+        broughtForward: j['brought_forward'] == true,
       );
 
   final int id;
@@ -340,6 +342,9 @@ class GroupTransaction {
 
   /// Who a group expense was paid to.
   final String? payee;
+
+  /// A total brought forward from before the app (put right on the Previous data page, not here).
+  final bool broughtForward;
 
   bool get isPending => status == 'pending';
   bool get isVerified => status == 'verified';

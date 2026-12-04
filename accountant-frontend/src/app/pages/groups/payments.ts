@@ -160,6 +160,34 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
           [disabled]="busy()" (click)="record()" data-testid="g-pf-save">{{ i18n.t('g.p.record.it') }}</button>
       </div>
     </app-modal-dialog>
+
+    <!-- the business owner changes a payment entered by mistake (asked yes/no before it is saved) -->
+    <app-modal-dialog [show]="!!fixing()" [eyebrow]="fixing() ? (fixing()!['member_name'] || fixing()!['payee'] || '') + ' · ' + cat(fixing()!['category']) : ''" [title]="i18n.t('g.fix.edit.payment')" size="md" (close)="fixing.set(null)">
+      <div slot="body" class="ph-page" style="gap: 10px">
+        <div class="ph-row" style="gap: 10px">
+          <label class="ph-field" style="flex: 1">{{ i18n.t('g.amount') }} *<input class="modal-input" inputmode="numeric" [(ngModel)]="fx.amount" name="fxAmt" data-testid="g-fx-amount" /></label>
+          <label class="ph-field" style="flex: 1">{{ i18n.t('g.paid.on') }} *<input class="modal-input" type="date" [(ngModel)]="fx.paidOn" [max]="today()" name="fxDay" data-testid="g-fx-date" /></label>
+        </div>
+        <div class="ph-row" style="gap: 10px">
+          <label class="ph-field" style="flex: 1">{{ i18n.t('g.method') }}
+            <select class="modal-input" [(ngModel)]="fx.method" name="fxMethod" data-testid="g-fx-method">
+              @for (m of fixMethods(); track m) { <option [value]="m">{{ method(m) }}</option> }
+            </select></label>
+          @if (fx.method !== 'cash') {
+            <label class="ph-field" style="flex: 1">{{ i18n.t('g.ref') }}{{ fixing()?.['direction'] === 'in' ? ' *' : '' }}<input class="modal-input" [(ngModel)]="fx.ref" name="fxRef" data-testid="g-fx-ref" /></label>
+          }
+        </div>
+        @if (fixing()?.['category'] === 'expense') {
+          <label class="ph-field">{{ i18n.t('g.payee') }} *<input class="modal-input" [(ngModel)]="fx.payee" name="fxPayee" data-testid="g-fx-payee" /></label>
+        }
+        <label class="ph-field">{{ i18n.t('g.note') }}<input class="modal-input" [(ngModel)]="fx.note" name="fxNote" maxlength="255" /></label>
+        <p class="ph-muted">{{ i18n.t('g.fix.owner.hint') }}</p>
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="fixing.set(null)">{{ i18n.t('common.cancel') }}</button>
+        <button type="button" class="btn-primary ph-btn" [disabled]="busy()" (click)="saveFix()" data-testid="g-fx-save">{{ i18n.t('g.save') }}</button>
+      </div>
+    </app-modal-dialog>
   `,
   styles: [`.g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; } .g-acts:empty { display: none; }`],
 })
@@ -192,6 +220,17 @@ export class GPaymentsPage extends GBase implements OnInit {
   protected ref = '';
   protected note = '';
   protected payee = '';
+
+  /** The payment the business owner is changing, and its form. */
+  protected readonly fixing = signal<Row | null>(null);
+  protected fx = { amount: '', paidOn: '', method: 'cash', ref: '', note: '', payee: '' };
+  /** The ways offered when changing: the group's chosen ones, and always the one it was paid by. */
+  protected readonly fixMethods = computed(() => {
+    const t = this.fixing();
+    const ways = [...this.allowedMethods()];
+    if (t && !ways.includes(String(t['method']))) ways.push(String(t['method']));
+    return ways;
+  });
 
   /** The group's chosen methods once it has chosen; every method until then. */
   protected readonly allowedMethods = computed(() => (this.authorised().length ? this.authorised() : this.methods.filter((m) => m !== 'other')));
@@ -238,6 +277,13 @@ export class GPaymentsPage extends GBase implements OnInit {
     if (t['status'] === 'verified' && !t['reversed_by_id'] && !t['reverses_id'] && this.can('reverse_payments')) {
       items.push({ id: 'reverse', label: this.i18n.t('g.p.reverse'), danger: true, testid: 'g-p-reverse-' + t['id'] });
     }
+    // the business owner puts a mistake right: a total brought forward and a dividend are put right on their own pages
+    if (this.ctx.isOwner() && !t['brought_forward'] && t['category'] !== 'dividend') {
+      if (t['status'] !== 'rejected' && !t['reversed_by_id'] && !t['reverses_id']) {
+        items.push({ id: 'edit', label: this.i18n.t('g.edit'), testid: 'g-p-edit-' + t['id'] });
+      }
+      items.push({ id: 'delete', label: this.i18n.t('g.fix.delete'), danger: true, testid: 'g-p-delete-' + t['id'] });
+    }
     return items;
   }
 
@@ -246,6 +292,43 @@ export class GPaymentsPage extends GBase implements OnInit {
     if (id === 'reject') void this.reject(t);
     if (id === 'reverse') void this.reverse(t);
     if (id === 'receipt') void this.printReceipt(Number(t['id']));
+    if (id === 'edit') this.openFix(t);
+    if (id === 'delete') void this.remove(t);
+  }
+
+  protected openFix(t: Row): void {
+    this.fx = {
+      amount: String(Math.round(this.n(t['amount']))), paidOn: String(t['paid_on'] ?? '').slice(0, 10), method: String(t['method'] ?? 'cash'),
+      ref: String(t['external_ref'] ?? ''), note: String(t['note'] ?? ''), payee: String(t['payee'] ?? ''),
+    };
+    this.fixing.set(t);
+  }
+
+  /** Checked here first (amount, day, reference), then asked yes/no, then saved. */
+  protected async saveFix(): Promise<void> {
+    const t = this.fixing();
+    if (!t) return;
+    const amount = this.amount(this.fx.amount);
+    if (amount < 1) return this.stop(this.i18n.t('g.need.amount'));
+    if (!this.fx.paidOn || this.fx.paidOn > this.today()) return this.stop(this.i18n.t('g.need.date'));
+    if (t['direction'] === 'in' && this.fx.method !== 'cash' && !this.fx.ref.trim()) return this.stop(this.i18n.t('g.need.ref'));
+    if (t['category'] === 'expense' && !this.fx.payee.trim()) return this.stop(this.i18n.t('g.need.payee'));
+    const who = t['member_name'] || t['payee'] || '';
+    if (!(await this.sure(this.i18n.t('g.fix.edit.payment'), `${who} · ${this.tsh(t['amount'])} → ${this.tsh(amount)}\n${this.i18n.t('g.fix.edit.sure')}`, this.i18n.t('g.save')))) return;
+    const body: Row = { amount, paid_on: this.fx.paidOn, method: this.fx.method, external_ref: this.fx.method === 'cash' ? null : this.fx.ref.trim() || null, note: this.fx.note.trim() || null };
+    if (t['category'] === 'expense') body['payee'] = this.fx.payee.trim();
+    if (await this.act(() => this.api.put(`/transactions/${t['id']}`, body), this.i18n.t('g.fix.edited'))) {
+      this.fixing.set(null);
+      await this.after();
+    }
+  }
+
+  /** Delete a payment entered by mistake: a yes/no card that needs the reason. */
+  protected async remove(t: Row): Promise<void> {
+    const who = t['member_name'] || t['payee'] || '';
+    const why = await this.reason(this.i18n.t('g.fix.delete.payment'), `${who} · ${this.cat(t['category'])}\n${this.i18n.t('g.fix.delete.payment.why', this.tsh(t['amount']))}`, this.i18n.t('g.fix.delete'));
+    if (why === null) return;
+    if (await this.act(() => this.api.del(`/transactions/${t['id']}`, { reason: why }), this.i18n.t('g.fix.deleted'))) await this.after();
   }
 
   protected needsRef(): boolean {

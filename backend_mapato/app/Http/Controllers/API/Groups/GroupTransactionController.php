@@ -244,7 +244,8 @@ class GroupTransactionController extends Controller
         }
         $user = $request->user();
         $me = GroupAccess::member($user);
-        if ($why = GroupLedger::selfCheck($tx, (string) $user->id, $me === null ? null : (int) $me['id'])) {
+        // turning down takes no money in: the business owner may turn down a payment they entered themself (a mistake)
+        if (!GroupAccess::isOwner($user) && ($why = GroupLedger::selfCheck($tx, (string) $user->id, $me === null ? null : (int) $me['id']))) {
             return $this->fail($why, 403);
         }
         try {
@@ -265,7 +266,7 @@ class GroupTransactionController extends Controller
             return response()->json(['success' => false, 'message' => 'Malipo hayapo. / Payment not found.'], 404);
         }
         $me = GroupAccess::member($request->user());
-        if ($me !== null && (int) $tx->member_id === (int) $me['id']) {
+        if ($me !== null && (int) $tx->member_id === (int) $me['id'] && !GroupAccess::isOwner($request->user())) {
             return $this->fail('own_payment', 403);
         }
         try {

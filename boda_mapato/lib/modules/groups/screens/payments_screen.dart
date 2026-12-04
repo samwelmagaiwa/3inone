@@ -13,6 +13,7 @@ import '../services/group_documents.dart';
 import '../services/groups_api.dart';
 import 'group_dashboard_screen.dart';
 import 'groups_text.dart';
+import 'owner_fix_dialogs.dart';
 import 'payment_form.dart';
 import 'widgets/groups_ui.dart';
 import 'widgets/member_picker.dart';
@@ -103,6 +104,13 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
         ],
         if (t.isVerified && !t.isReversal && !t.isReversed && me.can('reverse_payments') && !mine)
           GroupSheetAction(icon: Icons.undo_rounded, label: sw ? 'Rekebisha (rudisha)' : 'Reverse', value: 'reverse', tone: GroupTone.danger),
+        // the business owner (the group admin) puts a mistake right, even one they entered themself; a total brought forward and a
+        // dividend are put right on their own pages
+        if (me.isOwner && !t.broughtForward && t.category != 'dividend') ...<GroupSheetAction>[
+          if (t.status != 'rejected' && !t.isReversal && !t.isReversed)
+            GroupSheetAction(icon: Icons.edit_outlined, label: sw ? 'Badilisha' : 'Edit', value: 'edit'),
+          GroupSheetAction(icon: Icons.delete_outline_rounded, label: sw ? 'Futa' : 'Delete', value: 'delete', tone: GroupTone.danger),
+        ],
       ],
     );
     if (picked == null || !mounted) return;
@@ -155,6 +163,33 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           if (reason == null) return;
           await widget.api.reverse(t.id, reason);
           await _afterChange(sw ? 'Marekebisho yamerekodiwa.' : 'Reversal recorded.');
+        case 'edit':
+          final List<String> ways = me.paymentMethods.isEmpty ? paymentMethods.where((final String m) => m != 'other').toList() : <String>[for (final GroupPayMethod m in me.paymentMethods) m.method];
+          final Map<String, dynamic>? body = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => PaymentFixDialog(payment: t, methods: ways));
+          if (body == null || !mounted) return;
+          final bool ok = await groupConfirm(
+            context,
+            title: sw ? 'Hifadhi mabadiliko?' : 'Save the changes?',
+            message: '${t.memberName ?? t.payee ?? ''}: ${tsh(t.amount)} → ${tsh(body['amount'] as double)} · ${dateLabel(body['paid_on'] as String)}.\n'
+                '${sw ? 'Salio na madeni yatahesabiwa upya.' : 'Balances and debts are worked out again.'}',
+            yes: sw ? 'Hifadhi' : 'Save',
+            tone: GroupTone.positive,
+          );
+          if (!ok) return;
+          await widget.api.updatePayment(t.id, body);
+          await _afterChange(sw ? 'Malipo yamebadilishwa.' : 'Payment changed.');
+        case 'delete':
+          final String? reason = await groupReason(
+            context,
+            title: sw ? 'Futa malipo' : 'Delete the payment',
+            message: sw
+                ? 'Malipo haya (${tsh(t.amount)}) yatafutwa kabisa; salio na madeni yatahesabiwa upya. Yakiwa yamerudishwa, urudishaji wake unafutwa pia. Andika sababu.'
+                : 'This payment (${tsh(t.amount)}) is deleted for good; balances and debts are worked out again. If it was reversed, its reversal goes too. Write the reason.',
+            yes: sw ? 'Futa' : 'Delete',
+          );
+          if (reason == null) return;
+          await widget.api.deletePayment(t.id, reason);
+          await _afterChange(sw ? 'Imefutwa.' : 'Deleted.');
       }
     } on Exception catch (e) {
       if (mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));

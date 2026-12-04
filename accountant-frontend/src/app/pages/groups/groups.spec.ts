@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { environment } from '../../../environments/environment';
 import { GroupsContext } from '../../core/groups/groups-context.service';
+import { ConfirmService } from '../../core/services/confirm.service';
 import { GroupsApi } from '../../core/groups/groups-api.service';
 import { groupHasMember, groupRights, groupViewAsMember } from '../../core/groups/groups-rights';
 import { allowedPages, homePath } from '../../core/nav';
@@ -1174,5 +1175,129 @@ describe("Groups: the chair's suggestions (Shirima, 2026-12)", () => {
     close.flush({ data: { summary: {}, years } });
     await settle(fixture);
     h.http.match(() => true).forEach((r) => r.flush({ data: { years } }));
+  });
+});
+
+describe('Groups: the business owner puts mistakes right (edit and delete, after a yes)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  const tx = { id: 9, member_name: 'Asha Juma', category: 'contribution', direction: 'in', amount: 5000, method: 'cash', paid_on: '2026-12-01', status: 'verified', receipt_number: 'RC-9' };
+
+  async function openPayments(owner = true) {
+    const h = asGroups(ALL);
+    if (!owner) TestBed.inject(GroupsContext).me.set({ is_owner: false, rights: ALL, waiting: {} });
+    const fixture = TestBed.createComponent(GPaymentsPage);
+    fixture.detectChanges();
+    h.http.expectOne((r) => r.url === `${API}/transactions`).flush({ data: { transactions: [tx] }, meta: { pagination: { page: 1, total: 1, has_more: false } } });
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('[data-testid="g-p-menu-9"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    return { h, fixture, el };
+  }
+
+  it('only the owner sees Edit and Delete on a payment', async () => {
+    const { el } = await openPayments(false);
+    expect(byTestId(el, 'g-p-edit-9')).toBeNull();
+    expect(byTestId(el, 'g-p-delete-9')).toBeNull();
+  });
+
+  it('a payment is changed: checked first, asked yes/no, then sent', async () => {
+    const { h, fixture, el } = await openPayments();
+    (byTestId(el, 'g-p-edit-9') as HTMLButtonElement).click();
+    await settle(fixture);
+    type(el, '[data-testid="g-fx-amount"]', '0');
+    await settle(fixture);
+    (byTestId(el, 'g-fx-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('valid amount');
+    h.http.expectNone(`${API}/transactions/9`);
+
+    // said no: nothing is sent
+    h.confirmAnswer.value = false;
+    type(el, '[data-testid="g-fx-amount"]', '8,000');
+    await settle(fixture);
+    (byTestId(el, 'g-fx-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone(`${API}/transactions/9`);
+
+    h.confirmAnswer.value = true;
+    (byTestId(el, 'g-fx-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    const put = h.http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/transactions/9`);
+    expect(put.request.body).toEqual({ amount: 8000, paid_on: '2026-12-01', method: 'cash', external_ref: null, note: null });
+    put.flush({ data: { transaction: { ...tx, amount: 8000 } } });
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('Payment changed.');
+    h.http.match(() => true).forEach((r) => r.flush({ data: { transactions: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));
+  });
+
+  it('a payment is deleted with the reason written in the yes/no card', async () => {
+    const { h, fixture, el } = await openPayments();
+    const confirm = TestBed.inject(ConfirmService) as unknown as { askText: () => Promise<string | null> };
+    confirm.askText = async () => null; // cancelled
+    (byTestId(el, 'g-p-delete-9') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectNone(`${API}/transactions/9`);
+
+    (el.querySelector('[data-testid="g-p-menu-9"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    confirm.askText = async () => 'Nilikosea';
+    (byTestId(el, 'g-p-delete-9') as HTMLButtonElement).click();
+    await settle(fixture);
+    const del = h.http.expectOne((r) => r.method === 'DELETE' && r.url === `${API}/transactions/9`);
+    expect(del.request.body).toEqual({ reason: 'Nilikosea' });
+    del.flush({ data: { deleted: [9] } });
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('Deleted.');
+    h.http.match(() => true).forEach((r) => r.flush({ data: { transactions: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));
+  });
+
+  it('a contribution made by mistake is deleted after a yes, and one member\'s charge is changed', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GContributionsPage);
+    fixture.detectChanges();
+    h.http.expectOne(`${API}/contribution-types`).flush({ data: { types: [{ id: 18, name: 'SHEREHE YA SHANI KIUSI', amount: 10000, frequency: 'event', active: true, calls: 0 }] } });
+    h.http.expectOne((r) => r.url === `${API}/obligations`).flush({ data: { obligations: [
+      { id: 40, member_name: 'Juma Ali', type_name: 'HARUSI', label: 'Harusi ya Juma', amount_due: 20000, paid: 5000, remaining: 15000, due_date: '2026-12-20', state: 'due' },
+    ] }, meta: { pagination: { page: 1, total: 1, has_more: false } } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+
+    (el.querySelector('[data-testid="g-c-menu-40"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-c-fix-40') as HTMLButtonElement).click();
+    await settle(fixture);
+    type(el, '[data-testid="g-cf-amount"]', '4000'); // below what is paid
+    await settle(fixture);
+    (byTestId(el, 'g-cf-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('less than what is paid');
+    h.http.expectNone(`${API}/obligations/40`);
+    type(el, '[data-testid="g-cf-amount"]', '15,000');
+    await settle(fixture);
+    (byTestId(el, 'g-cf-save') as HTMLButtonElement).click();
+    await settle(fixture);
+    const put = h.http.expectOne((r) => r.method === 'PUT' && r.url === `${API}/obligations/40`);
+    expect(put.request.body).toEqual({ amount_due: 15000, due_date: '2026-12-20', label: 'Harusi ya Juma' });
+    put.flush({ data: {} });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { obligations: [], types: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));
+    await settle(fixture);
+
+    (byTestId(el, 'g-c-tab-types') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { types: [{ id: 18, name: 'SHEREHE YA SHANI KIUSI', amount: 10000, frequency: 'event', active: true, calls: 0 }] } }));
+    await settle(fixture);
+    (el.querySelector('[data-testid="g-c-type-menu-18"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-c-type-delete-18') as HTMLButtonElement).click();
+    await settle(fixture);
+    const del = h.http.expectOne((r) => r.method === 'DELETE' && r.url === `${API}/contribution-types/18`);
+    del.flush({ data: { charges_deleted: 0 } });
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('Deleted.');
+    h.http.match(() => true).forEach((r) => r.flush({ data: { types: [] } }));
   });
 });

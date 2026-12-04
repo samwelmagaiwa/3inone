@@ -116,6 +116,25 @@ class GroupsApi {
   Future<GroupTransaction> reverse(final int id, final String reason) async =>
       GroupTransaction.fromJson(Map<String, dynamic>.from(_data(await _api.post('$_base/transactions/$id/reverse', <String, dynamic>{'reason': reason}))['transaction'] as Map));
 
+  // ---------------------------------------------------------------- the business owner puts mistakes right
+
+  /// Change a payment (amount, way, reference, day, note; who was paid for an expense).
+  Future<GroupTransaction> updatePayment(final int id, final Map<String, dynamic> body) async =>
+      GroupTransaction.fromJson(Map<String, dynamic>.from(_data(await _api.put('$_base/transactions/$id', body))['transaction'] as Map));
+
+  /// Delete a payment entered by mistake, with the reason (kept in the activity log).
+  Future<void> deletePayment(final int id, final String reason) async => _api.delete('$_base/transactions/$id?reason=${Uri.encodeQueryComponent(reason)}');
+
+  /// Delete a contribution made by mistake with every charge it raised (refused while it has payments).
+  Future<void> deleteContributionType(final int id) async => _api.delete('$_base/contribution-types/$id');
+
+  /// Change what one member was asked to pay.
+  Future<void> updateObligation(final int id, {required final double amountDue, required final String dueDate, final String? label}) async =>
+      _api.put('$_base/obligations/$id', <String, dynamic>{'amount_due': amountDue, 'due_date': dueDate, if (label != null && label.trim().isNotEmpty) 'label': label.trim()});
+
+  /// Delete what one member was asked to pay by mistake (refused while it has payments).
+  Future<void> deleteObligation(final int id) async => _api.delete('$_base/obligations/$id');
+
   // ---------------------------------------------------------------- contributions, promises, statements
 
   Future<List<GroupContributionType>> contributionTypes() async => <GroupContributionType>[

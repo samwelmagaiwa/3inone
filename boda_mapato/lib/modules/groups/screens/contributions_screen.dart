@@ -12,6 +12,7 @@ import '../../inventory/screens/widgets/glow_list_card.dart';
 import '../models/group_models.dart';
 import '../services/groups_api.dart';
 import 'groups_text.dart';
+import 'owner_fix_dialogs.dart';
 import 'payment_form.dart';
 import 'promise_form.dart';
 import 'statement_screen.dart';
@@ -145,9 +146,32 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
     final String? picked = await groupActions(context, title: t.name, actions: <GroupSheetAction>[
       if (t.active) GroupSheetAction(icon: Icons.campaign_rounded, label: sw ? 'Itisha mchango' : 'Call it', value: 'raise', tone: GroupTone.positive),
       GroupSheetAction(icon: Icons.edit_outlined, label: sw ? 'Badili' : 'Edit', value: 'edit'),
+      if (widget.me.isOwner) GroupSheetAction(icon: Icons.delete_outline_rounded, label: sw ? 'Futa' : 'Delete', value: 'delete', tone: GroupTone.danger),
     ]);
     if (picked == 'edit') await _editType(t);
     if (picked == 'raise') await _raise(t);
+    if (picked == 'delete') await _deleteType(t);
+  }
+
+  /// The business owner deletes a contribution made by mistake, with every charge it raised (the server refuses while it has payments).
+  Future<void> _deleteType(final GroupContributionType t) async {
+    final bool sw = context.read<LocalizationService>().isSwahili;
+    final bool ok = await groupConfirm(
+      context,
+      title: sw ? 'Futa mchango?' : 'Delete the contribution?',
+      message: sw
+          ? 'Futa "${t.name}" pamoja na madeni yake yote kwa wanachama? Haiwezi kurudishwa. Ukiwa na malipo, yafute kwanza.'
+          : 'Delete "${t.name}" with everything members were asked to pay for it? This cannot be undone. If it has payments, delete them first.',
+      yes: sw ? 'Futa' : 'Delete',
+      tone: GroupTone.danger,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await widget.api.deleteContributionType(t.id);
+      await _changed(sw ? 'Imefutwa.' : 'Deleted.');
+    } on Exception catch (e) {
+      if (mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));
+    }
   }
 
   Future<void> _raise(final GroupContributionType t) async {
@@ -183,6 +207,11 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
       if (o.owing && me.can('record_payments')) GroupSheetAction(icon: Icons.handshake_outlined, label: sw ? 'Weka ahadi' : 'Record a promise', value: 'promise'),
       if (o.owing && me.can('grant_exemptions') && !mine) GroupSheetAction(icon: Icons.volunteer_activism_outlined, label: sw ? 'Toa udhuru' : 'Excuse (udhuru)', value: 'exempt', tone: GroupTone.danger),
       GroupSheetAction(icon: Icons.receipt_long_outlined, label: sw ? 'Taarifa ya fedha' : 'Statement', value: 'statement'),
+      // the business owner changes or deletes one member's charge made by mistake
+      if (me.isOwner && o.state != 'exempt' && o.state != 'cancelled') ...<GroupSheetAction>[
+        GroupSheetAction(icon: Icons.edit_outlined, label: sw ? 'Badilisha deni' : 'Change the charge', value: 'fix'),
+        GroupSheetAction(icon: Icons.delete_outline_rounded, label: sw ? 'Futa deni' : 'Delete the charge', value: 'drop', tone: GroupTone.danger),
+      ],
     ]);
     if (picked == null || !mounted) return;
     final GroupMember member = GroupMember(id: o.memberId, fullName: o.memberName ?? '', phone: '', status: 'active', memberNumber: o.memberNumber);
@@ -207,6 +236,38 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
         }
       case 'statement':
         await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => GroupStatementScreen(api: widget.api, memberId: o.memberId, memberName: o.memberName)));
+      case 'fix':
+        final Map<String, dynamic>? body = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => ChargeFixDialog(charge: o));
+        if (body == null || !mounted) return;
+        final bool ok = await groupConfirm(
+          context,
+          title: sw ? 'Hifadhi deni jipya?' : 'Save the new charge?',
+          message: '${o.memberName ?? ''} · ${o.title}: ${tsh(o.amountDue)} → ${tsh(body['amount_due'] as double)} · ${dateLabel(body['due_date'] as String)}',
+          yes: sw ? 'Hifadhi' : 'Save',
+          tone: GroupTone.positive,
+        );
+        if (!ok || !mounted) return;
+        try {
+          await widget.api.updateObligation(o.id, amountDue: body['amount_due'] as double, dueDate: body['due_date'] as String, label: body['label'] as String?);
+          await _changed(sw ? 'Deni limebadilishwa.' : 'Charge changed.');
+        } on Exception catch (e) {
+          if (mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));
+        }
+      case 'drop':
+        final bool ok = await groupConfirm(
+          context,
+          title: sw ? 'Futa deni?' : 'Delete the charge?',
+          message: '${o.memberName ?? ''} · ${o.title} · ${tsh(o.amountDue)}. ${sw ? 'Haiwezi kurudishwa.' : 'This cannot be undone.'}',
+          yes: sw ? 'Futa' : 'Delete',
+          tone: GroupTone.danger,
+        );
+        if (!ok || !mounted) return;
+        try {
+          await widget.api.deleteObligation(o.id);
+          await _changed(sw ? 'Imefutwa.' : 'Deleted.');
+        } on Exception catch (e) {
+          if (mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));
+        }
     }
   }
 

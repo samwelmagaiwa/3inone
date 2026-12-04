@@ -59,8 +59,8 @@ export class GroupsApi {
     return r?.data ?? {};
   }
 
-  async del(path: string): Promise<Row> {
-    const r = await firstValueFrom(this.http.delete<{ data?: Row }>(this.url(path)));
+  async del(path: string, body?: Row): Promise<Row> {
+    const r = await firstValueFrom(this.http.delete<{ data?: Row }>(this.url(path), body ? { body } : {}));
     return r?.data ?? {};
   }
 

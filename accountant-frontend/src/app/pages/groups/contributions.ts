@@ -301,6 +301,20 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
         <button type="button" class="btn-primary ph-btn" [disabled]="busy()" (click)="savePromise()">{{ i18n.t('g.save') }}</button>
       </div>
     </app-modal-dialog>
+
+    <!-- the business owner changes one member's charge (asked yes/no before it is saved) -->
+    <app-modal-dialog [show]="!!charging()" [eyebrow]="charging() ? charging()!['member_name'] + ' · ' + (charging()!['label'] || charging()!['type_name']) : ''" [title]="i18n.t('g.fix.edit.charge')" size="sm" (close)="charging.set(null)">
+      <div slot="body" class="ph-page" style="gap: 10px">
+        <label class="ph-field">{{ i18n.t('g.fix.amount.due') }} *<input class="modal-input" inputmode="numeric" [(ngModel)]="cf.amount" name="cfa" data-testid="g-cf-amount" /></label>
+        <label class="ph-field">{{ i18n.t('g.fix.due') }} *<input class="modal-input" type="date" [(ngModel)]="cf.due" name="cfd" data-testid="g-cf-due" /></label>
+        <label class="ph-field">{{ i18n.t('g.fix.for') }}<input class="modal-input" [(ngModel)]="cf.label" name="cfl" maxlength="120" /></label>
+        <p class="ph-muted">{{ i18n.t('g.fix.owner.hint') }}</p>
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="charging.set(null)">{{ i18n.t('common.cancel') }}</button>
+        <button type="button" class="btn-primary ph-btn" [disabled]="busy()" (click)="saveCharge()" data-testid="g-cf-save">{{ i18n.t('g.save') }}</button>
+      </div>
+    </app-modal-dialog>
   `,
   styles: [`.g-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }`],
 })
@@ -333,6 +347,9 @@ export class GContributionsPage extends GBase implements OnInit {
 
   protected readonly typeOpen = signal(false);
   protected tf: Row = {};
+  /** One member's charge the business owner is changing, and its form. */
+  protected readonly charging = signal<Row | null>(null);
+  protected cf = { amount: '', due: '', label: '' };
   protected readonly raising = signal<Row | null>(null);
   protected raiseMonth = monthKey(new Date());
   protected raiseDue = '';
@@ -356,28 +373,73 @@ export class GContributionsPage extends GBase implements OnInit {
   }
 
   protected owingMenu(o: Row): MenuItem[] {
-    if (!(o['remaining'] > 0) || o['state'] === 'exempt') return [];
-    const items: MenuItem[] = [];
+    if (!(o['remaining'] > 0) || o['state'] === 'exempt') return this.chargeFixes(o);
+    const items: MenuItem[] = [...this.chargeFixes(o)];
     if (this.can('grant_exemptions')) items.push({ id: 'exempt', label: this.i18n.t('g.c.exempt'), testid: 'g-c-exempt-' + o['id'] });
     if (this.can('record_payments')) items.push({ id: 'promise', label: this.i18n.t('g.c.promise') });
     return items;
   }
 
+  /** The business owner's corrections of one member's charge (any state but excused). */
+  private chargeFixes(o: Row): MenuItem[] {
+    if (!this.ctx.isOwner() || o['state'] === 'exempt' || o['status'] === 'exempt' || o['status'] === 'cancelled') return [];
+    return [
+      { id: 'fix', label: this.i18n.t('g.fix.edit.charge'), testid: 'g-c-fix-' + o['id'] },
+      { id: 'drop', label: this.i18n.t('g.fix.delete.charge'), danger: true, testid: 'g-c-drop-' + o['id'] },
+    ];
+  }
+
   protected owingPicked(id: string, o: Row): void {
     if (id === 'exempt') void this.exempt(o);
     if (id === 'promise') this.openPromise(o);
+    if (id === 'fix') this.openCharge(o);
+    if (id === 'drop') void this.dropCharge(o);
+  }
+
+  protected openCharge(o: Row): void {
+    this.cf = { amount: String(Math.round(this.n(o['amount_due']))), due: String(o['due_date'] ?? '').slice(0, 10), label: String(o['label'] ?? '') };
+    this.charging.set(o);
+  }
+
+  /** Checked here (never below what is paid), asked yes/no, then saved. */
+  protected async saveCharge(): Promise<void> {
+    const o = this.charging();
+    if (!o) return;
+    const amount = this.amount(this.cf.amount);
+    if (amount < 1) return this.stop(this.i18n.t('g.need.amount'));
+    if (amount < this.n(o['paid'])) return this.stop(this.i18n.t('g.fix.less.paid', this.tsh(o['paid'])));
+    if (!this.cf.due) return this.stop(this.i18n.t('g.need.due'));
+    if (!(await this.sure(this.i18n.t('g.fix.edit.charge'), this.i18n.t('g.fix.edit.charge.sure', o['member_name'], `${this.tsh(amount)} · ${this.day(this.cf.due)}`), this.i18n.t('g.save')))) return;
+    const body: Row = { amount_due: amount, due_date: this.cf.due, label: this.cf.label.trim() || null };
+    if (await this.act(() => this.api.put(`/obligations/${o['id']}`, body), this.i18n.t('g.saved'))) {
+      this.charging.set(null);
+      await this.reload();
+    }
+  }
+
+  protected async dropCharge(o: Row): Promise<void> {
+    const msg = this.i18n.t('g.fix.delete.charge.sure', o['member_name'], o['label'] || o['type_name'], this.tsh(o['amount_due']));
+    if (!(await this.sure(this.i18n.t('g.fix.delete.charge'), msg, this.i18n.t('g.fix.delete'), true))) return;
+    if (await this.act(() => this.api.del(`/obligations/${o['id']}`), this.i18n.t('g.fix.deleted'))) await this.reload();
+  }
+
+  protected async dropType(t: Row): Promise<void> {
+    if (!(await this.sure(this.i18n.t('g.fix.delete.type'), this.i18n.t('g.fix.delete.type.sure', t['name']), this.i18n.t('g.fix.delete'), true))) return;
+    if (await this.act(() => this.api.del(`/contribution-types/${t['id']}`), this.i18n.t('g.fix.deleted'))) await this.reload();
   }
 
   protected typeMenu(t: Row): MenuItem[] {
     if (!this.can('manage_contributions')) return [];
     const items: MenuItem[] = [{ id: 'edit', label: this.i18n.t('g.edit') }];
     if (t['active']) items.push({ id: 'raise', label: this.i18n.t('g.c.raise'), primary: true, testid: 'g-c-raise-' + t['id'] });
+    if (this.ctx.isOwner()) items.push({ id: 'delete', label: this.i18n.t('g.fix.delete'), danger: true, testid: 'g-c-type-delete-' + t['id'] });
     return items;
   }
 
   protected typePicked(id: string, t: Row): void {
     if (id === 'edit') this.openType(t);
     if (id === 'raise') this.openRaise(t);
+    if (id === 'delete') void this.dropType(t);
   }
 
   protected promiseMenu(p: Row): MenuItem[] {
