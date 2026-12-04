@@ -50,43 +50,23 @@ final class SalonFeedback
     }
 
     /**
-     * The one text a client gets for a visit (the owner's wording, made one on 2026-12-03): thanks by first name, what was paid
-     * and for what, the business, "Karibu tena!", and, when the visit had a service, on its own line the link to say how it went.
-     * One thing: "Umelipa TSh 2,000 kwa Kutinda nyusi". More than one: the whole amount, then each service and each good with its
-     * OWN amount (services first), so the total is never read as the price of one of them; what does not fit goes into "vingine".
+     * The one text a client gets for a visit: thanks by first name, the amount received in full (never which services or goods: the
+     * owner's wish, 2026-12-04), the business, "Karibu tena!", and, when the visit had a service, on its own line the link to say how
+     * it went. The salon's number goes under it ({@see SalonContact}).
      *
-     *   Asante Lenata kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa jumla TSh 80,000: Kutinda nyusi TSh 2,000, Mafuta TSh 78,000 - MARY'S BEAUTY EMPIRE. Karibu tena!
+     *   Asante Lenata kwa kuwa mteja wetu, tunathamini mchango wako! Kiasi cha TSh 80,000 kimepokelewa kikamilifu - MARY'S BEAUTY EMPIRE. Karibu tena!
      *
      *   Tupe maoni yako: {link}
      *
-     * @param  array<string, float>  $services  name => what was paid for it
-     * @param  array<string, float>  $goods     name => what was paid for it
+     * @param  array<string, float>  $services  what was on the sale (kept for the callers; not named in the text)
+     * @param  array<string, float>  $goods     the same, for the goods
      */
     public static function message(string $clientName, string $business, string $url, float $paid = 0, array $services = [], array $goods = []): string
     {
         $first = ClientSegments::firstName($clientName);
         $business = trim((string) preg_replace('/\s+/u', ' ', $business)) ?: 'saluni yetu';
-        $lines = [];
-        foreach ([$services, $goods] as $group) {
-            foreach ($group as $name => $amount) {
-                $name = trim((string) preg_replace('/\s+/u', ' ', (string) $name));
-                if ($name !== '') {
-                    $lines[$name] = ($lines[$name] ?? 0) + (float) $amount;
-                }
-            }
-        }
         $sw = $first !== '' ? "Asante {$first} kwa kuwa mteja wetu, tunathamini mchango wako!" : 'Asante kwa kuwa mteja wetu, tunathamini mchango wako!';
-        if ($paid <= 0) {
-            $sw .= " Karibu {$business}.";
-        } elseif (count($lines) === 1) {
-            $sw .= ' Umelipa ' . self::tsh($paid) . ' kwa ' . array_key_first($lines) . " - {$business}.";
-        } elseif ($lines === []) {
-            $sw .= ' Umelipa ' . self::tsh($paid) . " - {$business}.";
-        } else {
-            // a discount on the sale: said, so the pieces add up to what was paid
-            $off = array_sum($lines) - $paid;
-            $sw .= ' Umelipa jumla ' . self::tsh($paid) . ': ' . self::breakdown($lines) . ($off >= 1 ? ', punguzo ' . self::tsh($off) : '') . " - {$business}.";
-        }
+        $sw .= $paid > 0 ? ' Kiasi cha ' . self::tsh($paid) . " kimepokelewa kikamilifu - {$business}." : " Karibu {$business}.";
 
         return $url === '' ? "{$sw} Karibu tena!" : "{$sw} Karibu tena!\n\nTupe maoni yako: {$url}";
     }
@@ -94,26 +74,6 @@ final class SalonFeedback
     private static function tsh(float $amount): string
     {
         return 'TSh ' . number_format($amount, 0, '.', ',');
-    }
-
-    /** "Kutinda nyusi TSh 2,000, Mafuta TSh 78,000": as many as fit in about 90 characters, the rest as "vingine TSh ..." (the text stays short). */
-    private static function breakdown(array $lines): string
-    {
-        $out = '';
-        $rest = 0.0;
-        $left = 0;
-        foreach ($lines as $name => $amount) {
-            $piece = "{$name} " . self::tsh($amount);
-            $next = $out === '' ? $piece : "{$out}, {$piece}";
-            if ($left > 0 || ($out !== '' && mb_strlen($next) > 90)) {
-                $rest += $amount;
-                $left++;
-                continue;
-            }
-            $out = $next;
-        }
-
-        return $left > 0 ? "{$out}, vingine " . self::tsh($rest) : $out;
     }
 
     /** @return array<string, float> what was on the sale, its services (is_service) or its goods: name => what was paid for it */

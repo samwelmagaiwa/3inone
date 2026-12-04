@@ -264,20 +264,20 @@ class SalonLateInOutTest extends TestCase
         // with another service: one text for all of it
         $this->sell($owner, [[$braids, 10000, $asha->id], [$late, 2000, $asha->id]], null, ['customer_id' => $neema])->assertCreated();
         $this->assertCount(1, $this->sms->sent);
-        $this->assertStringContainsString('Umelipa jumla TSh 12,000: Braids TSh 10,000, Kutinda nyusi TSh 2,000 - Glow Salon. Karibu tena!', $this->sms->sent[0]['message']);
+        $this->assertStringContainsString('Kiasi cha TSh 12,000 kimepokelewa kikamilifu - Glow Salon. Karibu tena!', $this->sms->sent[0]['message']);
 
         // Late in/out alone: no sale, the same text
         $this->sell($owner, [[$late, 2000, $asha->id]], null, ['customer_id' => $neema])->assertCreated();
         $this->assertCount(2, $this->sms->sent);
         $this->assertSame('0711000001', $this->sms->sent[1]['to']);
-        $this->assertStringContainsString('Umelipa TSh 2,000 kwa Kutinda nyusi - Glow Salon.', $this->sms->sent[1]['message']);
+        $this->assertStringContainsString('Kiasi cha TSh 2,000 kimepokelewa kikamilifu - Glow Salon.', $this->sms->sent[1]['message']);
         $this->assertStringContainsString('https://3inone.example/f/', $this->sms->sent[1]['message']);
 
         // goods with a Late in/out service: still one text, the whole visit, with the link (not the goods receipt)
         $oil = $this->goods($owner, 'Mafuta');
         $this->sell($owner, [[$oil, 8000], [$late, 2000, $asha->id]], null, ['customer_id' => $neema])->assertCreated();
         $this->assertCount(3, $this->sms->sent);
-        $this->assertStringContainsString('Umelipa jumla TSh 10,000: Kutinda nyusi TSh 2,000, Mafuta TSh 8,000 - Glow Salon. Karibu tena!', $this->sms->sent[2]['message']);
+        $this->assertStringContainsString('Kiasi cha TSh 10,000 kimepokelewa kikamilifu - Glow Salon. Karibu tena!', $this->sms->sent[2]['message']);
         $this->assertStringContainsString('https://3inone.example/f/', $this->sms->sent[2]['message']);
         $token = substr($this->sms->sent[2]['message'], strrpos($this->sms->sent[2]['message'], '/f/') + 3);
         $this->assertSame($asha->name, DB::table('inventory_feedback_requests')->where('token', $token)->value('staff_name'));
@@ -285,25 +285,18 @@ class SalonLateInOutTest extends TestCase
         // goods alone: one text, the receipt (the total, no link)
         $this->sell($owner, [[$oil, 8000]], null, ['customer_id' => $neema])->assertCreated();
         $this->assertCount(4, $this->sms->sent);
-        $this->assertStringContainsString('Umelipa TSh 8,000 kwa Mafuta - Glow Salon. Karibu tena!', $this->sms->sent[3]['message']);
+        $this->assertStringContainsString('Kiasi cha TSh 8,000 kimepokelewa kikamilifu - Glow Salon. Karibu tena!', $this->sms->sent[3]['message']);
         $this->assertStringNotContainsString('/f/', $this->sms->sent[3]['message']);
     }
 
-    public function test_the_one_text_names_each_service_and_good_with_its_own_amount(): void
+    public function test_the_text_says_only_the_amount_received_never_the_services_or_goods(): void
     {
+        // the owner's wish (2026-12-04): what was done or bought is not named, only that the amount came in in full
         $m = \App\Support\Salon\SalonFeedback::message('lenata x', "MARY'S BEAUTY EMPIRE", 'https://x/f/T', 80000, ['Kutinda nyusi' => 2000], ['Mafuta' => 78000]);
-        $this->assertSame("Asante Lenata kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa jumla TSh 80,000: Kutinda nyusi TSh 2,000, Mafuta TSh 78,000 - MARY'S BEAUTY EMPIRE. Karibu tena!\n\nTupe maoni yako: https://x/f/T", $m);
-
-        // one thing: as before; goods only: no link
-        $this->assertStringContainsString('Umelipa TSh 2,000 kwa Kutinda nyusi - B. Karibu tena!', \App\Support\Salon\SalonFeedback::message('Lenata', 'B', 'u', 2000, ['Kutinda nyusi' => 2000]));
-        $this->assertSame('Asante Lenata kwa kuwa mteja wetu, tunathamini mchango wako! Umelipa jumla TSh 9,000: Oil TSh 5,000, Gel TSh 4,000 - B. Karibu tena!', \App\Support\Salon\SalonFeedback::message('Lenata', 'B', '', 9000, [], ['Oil' => 5000, 'Gel' => 4000]));
-
-        // many goods: what does not fit is "vingine" with its amount, so the pieces still add up to the total
-        $goods = ['Mashine ya kucha' => 35000, 'Dark and lovely' => 16000, 'Sensation ndefu 2/30' => 10000, 'Sensation fupi 2/30' => 5000, 'Mega growth' => 8000, 'Tressa afro gel' => 4000];
-        $m = \App\Support\Salon\SalonFeedback::message('Lenata', 'B', '', 78000, [], $goods);
-        $this->assertStringContainsString('Umelipa jumla TSh 78,000: Mashine ya kucha TSh 35,000, Dark and lovely TSh 16,000, Sensation ndefu 2/30 TSh 10,000, vingine TSh 17,000 - B.', $m);
-
-        // a discount is said, so the pieces add up to what was paid
-        $this->assertStringContainsString('Umelipa jumla TSh 8,000: Oil TSh 5,000, Gel TSh 4,000, punguzo TSh 1,000 - B.', \App\Support\Salon\SalonFeedback::message('Lenata', 'B', '', 8000, [], ['Oil' => 5000, 'Gel' => 4000]));
+        $this->assertSame("Asante Lenata kwa kuwa mteja wetu, tunathamini mchango wako! Kiasi cha TSh 80,000 kimepokelewa kikamilifu - MARY'S BEAUTY EMPIRE. Karibu tena!\n\nTupe maoni yako: https://x/f/T", $m);
+        $this->assertStringNotContainsString('Mafuta', $m);
+        $this->assertStringNotContainsString('nyusi', $m);
+        // goods only: no link
+        $this->assertSame('Asante Lenata kwa kuwa mteja wetu, tunathamini mchango wako! Kiasi cha TSh 9,000 kimepokelewa kikamilifu - B. Karibu tena!', \App\Support\Salon\SalonFeedback::message('Lenata', 'B', '', 9000, [], ['Oil' => 5000, 'Gel' => 4000]));
     }
 }
