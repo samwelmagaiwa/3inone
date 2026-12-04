@@ -155,7 +155,7 @@ class SalonLateInOutTest extends TestCase
         $this->assertSame(4, DB::table('inventory_sales')->count());
     }
 
-    public function test_sale_numbers_start_again_at_01_every_day_in_each_business(): void
+    public function test_a_salons_sale_numbers_are_the_days_count_01_02_03_and_start_again_each_day(): void
     {
         $a = $this->salon('Alpha');
         $b = $this->salon('Beta');
@@ -166,15 +166,15 @@ class SalonLateInOutTest extends TestCase
 
         // 20:59 UTC = 23:59 in Tanzania on 5 December: still that day
         \Illuminate\Support\Carbon::setTestNow('2026-12-05 20:59:00');
-        $this->assertSame('S-20261205-01', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
-        $this->assertSame('S-20261205-02', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
+        $this->assertSame('01', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
+        $this->assertSame('02', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
         // the other business counts its own clients
-        $this->assertSame('S-20261205-01', $this->sell($b, [[$braidsB, 10000, $zawadi->id]])->assertCreated()->json('data.number'));
+        $this->assertSame('01', $this->sell($b, [[$braidsB, 10000, $zawadi->id]])->assertCreated()->json('data.number'));
 
         // 21:00 UTC = midnight in Tanzania: a new day, numbers start over
         \Illuminate\Support\Carbon::setTestNow('2026-12-05 21:00:00');
-        $this->assertSame('S-20261206-01', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
-        $this->assertSame('S-20261206-02', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
+        $this->assertSame('01', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
+        $this->assertSame('02', $this->sell($a, [[$braidsA, 10000, $asha->id]])->assertCreated()->json('data.number'));
         \Illuminate\Support\Carbon::setTestNow();
     }
 

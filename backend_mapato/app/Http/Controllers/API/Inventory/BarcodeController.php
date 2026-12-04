@@ -166,7 +166,7 @@ responses: [new OA\Response(response: 200, description: 'Success')],
         }
 
         // Resolve a sale/receipt QR — encodes the sale number.
-        $sale = DB::table('inventory_sales')->where('number', $code)->first();
+        $sale = DB::table('inventory_sales')->where('number', $code)->orderByDesc('id')->first();
         if ($sale) {
             return response()->json(['data' => [
                 'entity_type' => 'sale',
