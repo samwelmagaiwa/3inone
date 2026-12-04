@@ -3,22 +3,24 @@
 namespace App\Support\Inventory;
 
 use App\Support\ClientTime;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The number of a sale, counted per business and starting again every day (the day of Tanzania, which turns at midnight, not at midnight UTC):
- *   01, 02, 03 ...   in every service (salon, shop, depot): the last number of the day is how many sales or clients the day had.
+ *   a salon:        01, 02, 03 ...          the last number of the day is how many clients the day had
+ *   anything else:  S-20261205-01, -02 ...  (the date stays in it)
  *
- * The number is only the day's count, so the same "01" comes back every day: the number is no longer a key. The sale's id is, and
+ * A salon's number is only the day's count, so the same "01" comes back every day: the number is no longer a key. The sale's id is, and
  * the number only has a plain index (owner + service + number). Two tills closing a sale in the same second may now and then share a
  * number; no money or stock hangs on it.
  */
 final class SaleNumber
 {
-    /** Today's numbers carry no prefix: only the count. */
+    /** The prefix of today's numbers: "" for a salon, "S-20261205-" for the rest. */
     public static function prefix(): string
     {
-        return '';
+        return TenantContext::service() === 'salon' ? '' : 'S-' . now(ClientTime::LOCAL)->format('Ymd') . '-';
     }
 
     /** The next number of today, for the business the query is scoped to. */
