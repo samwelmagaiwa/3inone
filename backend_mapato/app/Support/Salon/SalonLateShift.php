@@ -21,6 +21,16 @@ use Illuminate\Support\Facades\Schema;
  */
 final class SalonLateShift
 {
+    /** The range of prices a Late in/out service is taken at (TSh, both ends included): the small jobs, 1,000 up to 2,000. */
+    public const MIN_PRICE = 1000;
+
+    public const MAX_PRICE = 2000;
+
+    public static function isLatePrice(float $price): bool
+    {
+        return $price >= self::MIN_PRICE - 0.01 && $price <= self::MAX_PRICE + 0.01;
+    }
+
     public static function active(): bool
     {
         return Schema::hasTable('inventory_late_entries') && Schema::hasColumn('inventory_products', 'late_in_out');
@@ -56,11 +66,18 @@ final class SalonLateShift
 
                 continue;
             }
+            $price = round(isset($item['unit_price']) ? (float) $item['unit_price'] : (float) $product->selling_price, 2);
+            // Only the small jobs priced from 1,000 to 2,000 are Late in/out. The same service at any other price (a bigger job under the same
+            // name) is an ordinary service of the business: it stays in the sale, with its stylist, commission and reports as always.
+            if (!self::isLatePrice($price)) {
+                $rest[] = $item;
+
+                continue;
+            }
             if (empty($item['staff_id'])) {
                 self::refuse('Chagua mhudumu aliyefanya kila huduma ya Late in/out. / Choose the staff member who did every Late in/out service.');
             }
             $qty = max(1, (int) ($item['quantity'] ?? 1));
-            $price = round(isset($item['unit_price']) ? (float) $item['unit_price'] : (float) $product->selling_price, 2);
             $line = round($price * $qty, 2);
             $amount += $line;
             $late[] = [
@@ -73,6 +90,9 @@ final class SalonLateShift
                 // the goods this visit used up for it (null: the service's usual goods)
                 'materials' => isset($item['materials']) && is_array($item['materials']) ? $item['materials'] : null,
             ];
+        }
+        if ($late === []) {
+            return null; // every marked line was priced outside the Late in/out prices: the sale goes on untouched
         }
         $amount = round($amount, 2);
         $only = $rest === [];

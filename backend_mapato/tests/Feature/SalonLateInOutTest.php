@@ -125,6 +125,55 @@ class SalonLateInOutTest extends TestCase
         $this->assertEquals(18000, $this->api($owner, 'GET', '/api/inventory/salon/profit-loss')->assertOk()->json('data.revenue'));
     }
 
+    public function test_a_late_in_out_service_is_taken_only_from_1000_to_2000_any_other_price_is_an_ordinary_sale(): void
+    {
+        $owner = $this->salon();
+        $asha = $this->stylist($owner);
+        $mkono = $this->service($owner, 'Nywele ya mkono', 2000, true);
+
+        // From 1,000 to 2,000, both ends included: Late in/out.
+        foreach ([1000, 1500, 2000] as $price) {
+            $this->sell($owner, [[$mkono, $price, $asha->id]])->assertCreated()->assertJsonPath('data.late_only', true);
+        }
+        $this->assertSame(3, DB::table('inventory_late_entries')->count());
+        $this->assertSame(0, DB::table('inventory_sales')->count());
+
+        // The same service at 5,000 (a bigger job under the same name) is the business's: a normal sale, nothing on the Late in/out page.
+        $r = $this->sell($owner, [[$mkono, 5000, $asha->id]])->assertCreated();
+        $this->assertNull($r->json('data.late_only'));
+        $this->assertSame(1, DB::table('inventory_sales')->count());
+        $this->assertSame(1, DB::table('inventory_sale_items')->where('product_id', $mkono)->count());
+        $this->assertEquals(5000, DB::table('inventory_sales')->value('total'));
+        $this->assertSame(3, DB::table('inventory_late_entries')->count(), 'no new Late in/out line');
+        $this->assertEquals(4500, $this->api($owner, 'GET', '/api/inventory/salon/late')->json('data.totals.collected'));
+
+        // Just outside the range, either side, is the business's too.
+        foreach ([2001, 3000, 999] as $price) {
+            $this->sell($owner, [[$mkono, $price, $asha->id]])->assertCreated();
+        }
+        $this->assertSame(3, DB::table('inventory_late_entries')->count());
+        $this->assertSame(4, DB::table('inventory_sales')->count());
+    }
+
+    public function test_in_one_visit_the_small_job_goes_to_late_in_out_and_the_big_one_stays_in_the_sale(): void
+    {
+        $owner = $this->salon();
+        $asha = $this->stylist($owner);
+        $mkono = $this->service($owner, 'Nywele ya mkono', 2000, true);
+        $nyusi = $this->service($owner, 'Kuchambua', 2000, true);
+
+        $this->sell($owner, [[$mkono, 20000, $asha->id], [$nyusi, 2000, $asha->id]])->assertCreated();
+
+        $sale = DB::table('inventory_sales')->first();
+        $this->assertEquals(20000, $sale->total, 'the big job is the business\'s');
+        $this->assertSame(1, DB::table('inventory_sale_items')->count());
+        $this->assertSame($mkono, (int) DB::table('inventory_sale_items')->value('product_id'));
+        $entry = DB::table('inventory_late_entries')->first();
+        $this->assertSame('Kuchambua', $entry->product_name);
+        $this->assertEquals(2000, $entry->amount);
+        $this->assertSame(1, DB::table('inventory_late_entries')->count());
+    }
+
     public function test_a_visit_of_late_in_out_services_only_makes_no_sale(): void
     {
         $owner = $this->salon();
