@@ -115,7 +115,9 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
       .fb-b-done { background: rgba(34,197,94,.16); color: #4ade80; }
       tr.fb-open td { background: rgba(122,34,48,.35); }
       .fb-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-      .fb-staff { max-width: 720px; }
+      .fb-bar-end { display: inline-flex; gap: 8px; align-items: center; }
+      .menu-label-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 12px; font-size: 13px; font-weight: 800; color: #1a2f6e; background: #fff; border: 1px solid #dbe4ff; cursor: pointer; }
+      .menu-label-btn:hover { background: #f3f5ff; border-color: #93b0fb; }
       h3.fb-title { margin: 0 0 6px; font-size: 15px; font-weight: 900; }
       .fb-note { width: 100%; resize: vertical; min-height: 70px; }
       .fb-info { margin: 0; padding: 8px 12px; border-left: 3px solid #3b82f6; border-radius: 6px; background: rgba(59,130,246,.10); font-size: 13px; }
@@ -133,7 +135,15 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
               <button type="button" class="pill-tab" [class.is-active]="filter() === f" (click)="filter.set(f)" [attr.data-testid]="'fb-f-' + f">{{ i18n.t('fb.f.' + f) }}</button>
             }
           </div>
-          @if (view()) { <span class="fb-bar-end"><app-export-menu [build]="sheet" /></span> }
+          @if (view()) {
+            <span class="fb-bar-end">
+              <button type="button" class="menu-label-btn" (click)="staffOpen.set(true)" data-testid="fb-staff-btn">
+                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                {{ i18n.t('fb.by.staff') }}
+              </button>
+              <app-export-menu [build]="sheet" />
+            </span>
+          }
         </div>
         @if (view(); as v) {
           <div class="ph-tiles g-tiles-row" data-testid="fb-tiles">
@@ -150,7 +160,6 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
       } @else if (!view()) {
         <section class="ph-card fb-wide"><p class="ph-muted">{{ i18n.t('pl.loading') }}</p></section>
       } @else {
-        @let v = view()!;
         @if (error()) { <p class="ph-bad fb-wide">{{ error() }}</p> }
         <div class="fb-cols fb-wide">
           <section>
@@ -186,25 +195,30 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
               </table>
             </div>
           </section>
-
-          <section class="fb-staff">
-            <h3 class="fb-title">{{ i18n.t('fb.by.staff') }}</h3>
-            <div class="table-scroll-container">
-              <table class="grid-table g-grid" data-testid="fb-staff">
-                <thead><tr><th class="no-col">#</th><th>{{ i18n.t('fb.col.staff') }}</th><th class="text-right">{{ i18n.t('fb.average') }}</th><th class="text-right">{{ i18n.t('fb.ratings') }}</th></tr></thead>
-                <tbody>
-                  @for (s of v.byStaff; track s.staffId + s.name) {
-                    <tr><td class="no-col">{{ $index + 1 }}</td><td class="font-bold">{{ s.name || '—' }}</td><td class="text-right"><span class="fb-stars">{{ s.average }} ★</span></td><td class="text-right">{{ s.ratings }}</td></tr>
-                  } @empty {
-                    <tr><td colspan="4" class="ph-muted">{{ i18n.t('fb.none.staff') }}</td></tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-          </section>
         </div>
       }
     </div>
+
+    <!-- how each stylist is rated, in a popup (from the button before Export) -->
+    <app-modal-dialog [show]="staffOpen()" [eyebrow]="i18n.t('nav.ph.feedback')" [title]="i18n.t('fb.by.staff')" size="md" (close)="staffOpen.set(false)">
+      <div slot="body">
+        <div class="table-scroll-container">
+          <table class="grid-table g-grid" data-testid="fb-staff">
+            <thead><tr><th class="no-col">#</th><th>{{ i18n.t('fb.col.staff') }}</th><th class="text-right">{{ i18n.t('fb.average') }}</th><th class="text-right">{{ i18n.t('fb.ratings') }}</th></tr></thead>
+            <tbody>
+              @for (s of view()?.byStaff ?? []; track s.staffId + s.name) {
+                <tr><td class="no-col">{{ $index + 1 }}</td><td class="font-bold">{{ s.name || '—' }}</td><td class="text-right"><span class="fb-stars">{{ s.average }} ★</span></td><td class="text-right">{{ s.ratings }}</td></tr>
+              } @empty {
+                <tr><td colspan="4" class="ph-muted">{{ i18n.t('fb.none.staff') }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div slot="footer" class="flex gap-2 justify-end">
+        <button type="button" class="modal-cancel-btn" (click)="staffOpen.set(false)">{{ i18n.t('common.close') }}</button>
+      </div>
+    </app-modal-dialog>
 
     <!-- closing a complaint: yes / no, with what was done (the client gets a text saying sorry) -->
     <app-modal-dialog [show]="resolving() !== null" [eyebrow]="i18n.t('nav.ph.feedback')" [title]="i18n.t('fb.resolve.title')" size="sm" (close)="resolving.set(null)">
@@ -236,6 +250,7 @@ export class FeedbackPage implements OnInit {
   protected readonly error = signal('');
   protected readonly busy = signal(false);
   protected readonly resolving = signal<FeedbackItem | null>(null);
+  protected readonly staffOpen = signal(false);
   protected readonly note = signal('');
   private asked = 0;
 
