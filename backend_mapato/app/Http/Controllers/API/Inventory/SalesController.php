@@ -1263,8 +1263,8 @@ responses: [new OA\Response(response: 200, description: 'Success')],
                 'updated_at' => now(),
             ]);
 
-            $number = 'S-' . now()->format('Ymd') . '-' . str_pad((string) $saleId, 4, '0', STR_PAD_LEFT);
-            DB::table('inventory_sales')->where('id', $saleId)->update(['number' => $number]);
+            // S-20261205-01, -02 ...: starts again at 01 each day, counted per business
+            $number = \App\Support\Inventory\SaleNumber::assign($saleId);
 
             // Who served each line, by name as it is today: kept on the line, so a renamed or removed
             // account never rewrites an old receipt.
