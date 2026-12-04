@@ -26,6 +26,8 @@ class GroupWelfareController extends Controller
 
     public const RELATIONSHIPS = ['self', 'parent', 'spouse', 'child', 'parent_in_law', 'other'];
 
+    private const NOT_REGISTERED = 'Mtegemezi huyu hajasajiliwa kwenye faili la mwanachama. Msajili kwanza (Wanachama > faili > Wategemezi), kisha stahiki itaanza. / This dependant is not registered in the member\'s file. Register them first (Members > file > Dependants), then the entitlement can go ahead.';
+
     private function fail(string $code, string $message, int $status = 422): JsonResponse
     {
         return response()->json(['success' => false, 'code' => $code, 'message' => $message], $status);
@@ -66,6 +68,9 @@ class GroupWelfareController extends Controller
             'type_name' => $r->type_name ?? null,
             'beneficiary' => $r->beneficiary,
             'relationship' => $r->relationship,
+            'dependant_id' => ($r->dependant_id ?? null) === null ? null : (int) $r->dependant_id,
+            // the help is for the member or a dependant registered in their file (only then can it be approved)
+            'registered' => self::registeredDependant($r) !== false,
             'event_date' => (string) $r->event_date,
             'description' => $private ? $r->description : null,
             'amount_requested' => $r->amount_requested === null ? null : (float) $r->amount_requested,
@@ -74,6 +79,24 @@ class GroupWelfareController extends Controller
             'decision_note' => $r->decision_note,
             'created_at' => (string) $r->created_at,
         ];
+    }
+
+    /**
+     * Is the person the help is for in the system? The member themself (true), a dependant registered in their file (that dependant's
+     * id), or not (false). A request typed by name (an older app) counts when the name matches one of the member's dependants.
+     */
+    public static function registeredDependant(object $r): int|bool
+    {
+        if ($r->relationship === 'self') {
+            return true;
+        }
+        $q = DB::table('group_dependants')->where('member_id', $r->member_id);
+        if (($r->dependant_id ?? null) !== null) {
+            return (clone $q)->where('id', $r->dependant_id)->exists() ? (int) $r->dependant_id : false;
+        }
+        $id = $q->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim((string) $r->beneficiary))])->value('id');
+
+        return $id === null ? false : (int) $id;
     }
 
     private static function query(): \Illuminate\Database\Query\Builder
@@ -127,8 +150,10 @@ class GroupWelfareController extends Controller
     {
         $data = $request->validate([
             'type_id' => 'required|integer',
-            'beneficiary' => 'required|string|min:2|max:150',
-            'relationship' => ['required', Rule::in(self::RELATIONSHIPS)],
+            // who it is for: a dependant registered in the member's file, the member themself (relationship self), or (older apps) a name
+            'dependant_id' => 'nullable|integer',
+            'beneficiary' => 'nullable|string|min:2|max:150',
+            'relationship' => ['nullable', Rule::in(self::RELATIONSHIPS), 'required_without:dependant_id'],
             'event_date' => 'required|date|before_or_equal:' . now()->addDays(60)->toDateString(),
             'description' => 'nullable|string|max:2000',
             'amount' => 'nullable|numeric|min:0|max:1000000000',
@@ -140,6 +165,18 @@ class GroupWelfareController extends Controller
         if (!DB::table('group_benefit_types')->where('id', (int) $data['type_id'])->where('active', true)->exists()) {
             return $this->fail('type_required', 'Chagua aina ya msaada. / Choose the kind of help.');
         }
+        $dependant = null;
+        if (!empty($data['dependant_id'])) {
+            $dependant = DB::table('group_dependants')->where('id', (int) $data['dependant_id'])->where('member_id', (int) $member['id'])->first();
+            if ($dependant === null) {
+                return $this->fail('dependant_not_registered', self::NOT_REGISTERED);
+            }
+        }
+        if ($dependant === null && ($data['relationship'] ?? null) !== 'self' && trim((string) ($data['beneficiary'] ?? '')) === '') {
+            return $this->fail('beneficiary_required', 'Chagua mtegemezi aliyesajiliwa au "Mimi mwenyewe". / Choose a registered dependant, or "Myself".');
+        }
+        $relationship = $dependant !== null ? (in_array($dependant->relationship, self::RELATIONSHIPS, true) ? $dependant->relationship : 'other') : $data['relationship'];
+        $beneficiary = $dependant !== null ? $dependant->name : ($relationship === 'self' ? ($member['full_name'] ?? trim((string) ($data['beneficiary'] ?? ''))) : trim((string) $data['beneficiary']));
         do {
             $ref = 'MS-' . strtoupper(Str::random(6));
         } while (DB::table('group_benefit_requests')->where('reference', $ref)->exists());
@@ -147,8 +184,9 @@ class GroupWelfareController extends Controller
             'reference' => $ref,
             'member_id' => (int) $member['id'],
             'benefit_type_id' => (int) $data['type_id'],
-            'beneficiary' => trim($data['beneficiary']),
-            'relationship' => $data['relationship'],
+            'beneficiary' => $beneficiary,
+            'relationship' => $relationship,
+            'dependant_id' => $dependant?->id,
             'event_date' => $data['event_date'],
             'description' => $data['description'] ?? null,
             'amount_requested' => $data['amount'] ?? null,
@@ -200,6 +238,9 @@ class GroupWelfareController extends Controller
             'approve' => 'required|boolean',
             'amount' => 'nullable|numeric|min:1|max:1000000000|required_if:approve,true',
             'note' => 'nullable|string|max:255|required_if:approve,false',
+            // approving can also call an event contribution from every member for it (e.g. UGONJWA for this illness)
+            'contribution_type_id' => 'nullable|integer',
+            'due_date' => 'nullable|date|after_or_equal:today|before_or_equal:' . now()->addYear()->toDateString() . '|required_with:contribution_type_id',
         ]);
         $r = DB::table('group_benefit_requests')->where('id', $id)->first();
         if ($r === null) {
@@ -211,7 +252,28 @@ class GroupWelfareController extends Controller
         if ($r->status !== 'submitted') {
             return $this->fail('wrong_status', 'Ombi hili limeshaamuliwa. / This request was already decided.', 409);
         }
-        DB::table('group_benefit_requests')->where('id', $id)->update([
+        $link = [];
+        $type = null;
+        if ($data['approve']) {
+            // the entitlement goes ahead only for the member or a dependant registered in their file
+            $registered = self::registeredDependant($r);
+            if ($registered === false) {
+                return $this->fail('dependant_not_registered', self::NOT_REGISTERED, 409);
+            }
+            if (is_int($registered)) {
+                $link['dependant_id'] = $registered;
+            }
+            if (!empty($data['contribution_type_id'])) {
+                $type = DB::table('group_contribution_types')->where('id', (int) $data['contribution_type_id'])->where('active', true)->where('frequency', 'event')->first();
+                if ($type === null) {
+                    return $this->fail('event_type_required', 'Chagua mchango wa tukio ulio hai. / Choose a live event contribution.');
+                }
+                if (\App\Support\Groups\GroupYears::isClosed($data['due_date'])) {
+                    return $this->fail('year_closed', GroupTransactionController::word('year_closed'), 409);
+                }
+            }
+        }
+        DB::table('group_benefit_requests')->where('id', $id)->update($link + [
             'status' => $data['approve'] ? 'approved' : 'rejected',
             'amount_approved' => $data['approve'] ? round((float) $data['amount'], 2) : null,
             'decision_note' => $data['note'] ?? null,
@@ -220,8 +282,14 @@ class GroupWelfareController extends Controller
             'updated_at' => now(),
         ]);
         GroupAudit::record((string) $request->user()->id, $data['approve'] ? 'benefit_approved' : 'benefit_rejected', $r->reference . ($data['approve'] ? ': ' . number_format((float) $data['amount']) : ': ' . $data['note']), 'benefit', $id);
+        $called = 0;
+        if ($type !== null) {
+            $label = mb_substr($r->beneficiary . ' (' . $r->reference . ')', 0, 120);
+            $called = \App\Support\Groups\GroupContributions::raise($type, \App\Support\Groups\GroupContributions::eventPeriod($type, $data['due_date']), $data['due_date'], $label);
+            GroupAudit::record((string) $request->user()->id, 'contribution_raised', $type->name . ' (' . $label . '): ' . $called . ' member(s)', 'contribution_type', (int) $type->id);
+        }
 
-        return response()->json(['success' => true, 'data' => ['request' => self::payload(self::query()->where('r.id', $id)->first(), true)]]);
+        return response()->json(['success' => true, 'data' => ['request' => self::payload(self::query()->where('r.id', $id)->first(), true), 'called' => $called]]);
     }
 
     /** The treasurer pays an approved request. It is PAID once someone else verifies the payment. */

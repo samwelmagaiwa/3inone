@@ -318,6 +318,8 @@ class GroupBenefitRequest {
     this.amountRequested,
     this.amountApproved,
     this.decisionNote,
+    this.dependantId,
+    this.registered = true,
   });
 
   factory GroupBenefitRequest.fromJson(final Map<String, dynamic> j) => GroupBenefitRequest(
@@ -335,8 +337,15 @@ class GroupBenefitRequest {
         amountApproved: j['amount_approved'] == null ? null : _num(j['amount_approved']),
         state: '${j['state'] ?? 'submitted'}',
         decisionNote: _str(j['decision_note']),
+        dependantId: _int(j['dependant_id']),
+        registered: j['registered'] != false,
       );
 
+  /// The registered dependant it is for (null: the member, or an older request typed by name).
+  final int? dependantId;
+
+  /// The person it is for is in the system (the member or a registered dependant): only then can it be approved.
+  final bool registered;
   final int id;
   final String reference;
   final int memberId;

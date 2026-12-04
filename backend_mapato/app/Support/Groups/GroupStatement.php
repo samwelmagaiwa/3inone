@@ -95,11 +95,43 @@ final class GroupStatement
             ],
             'owing' => $owing,
             'owing_total' => round(array_sum(array_column($owing, 'remaining')), 2),
+            // everything the member owes the group: contributions called and not paid, and what is left on running loans
+            'debts' => self::debts($memberId),
             'waiting' => $waiting,
             'declined' => $declined,
             'loans' => GroupLoans::query()->where('l.member_id', $memberId)->orderByDesc('l.id')->get()->map(fn ($l) => GroupLoans::payload($l))->values()->all(),
             'promises' => GroupPromises::query()->where('p.member_id', $memberId)->where('p.status', 'open')->orderBy('p.promised_on')->get()
                 ->map(fn ($p) => GroupPromises::payload($p, $today))->values()->all(),
+        ];
+    }
+
+    /**
+     * What a member owes the group: contributions called (monthly, once, or for an event) and not yet paid, and what is left on their
+     * running loans (principal and interest). Each payment made on them is taken off as soon as it is verified.
+     *
+     * @param  string|null  $dueBy  count only contributions due on or before this day (a year's end); null = all called
+     * @return array{contributions: float, loans: float, total: float, loans_count: int}
+     */
+    public static function debts(int $memberId, ?string $dueBy = null): array
+    {
+        $contributions = GroupContributions::owing(GroupContributions::query())->where('o.member_id', $memberId)
+            ->when($dueBy !== null, fn ($q) => $q->where('o.due_date', '<=', $dueBy))->get()
+            ->sum(fn ($o) => max(0, (float) $o->amount_due - (float) $o->paid));
+        $loans = 0.0;
+        $count = 0;
+        foreach (DB::table('group_loans')->where('member_id', $memberId)->where('status', 'active')->get() as $loan) {
+            $left = (float) GroupLoans::position($loan)['outstanding'];
+            if ($left > 0) {
+                $loans += $left;
+                $count++;
+            }
+        }
+
+        return [
+            'contributions' => round($contributions, 2),
+            'loans' => round($loans, 2),
+            'total' => round($contributions + $loans, 2),
+            'loans_count' => $count,
         ];
     }
 

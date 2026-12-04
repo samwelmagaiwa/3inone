@@ -87,6 +87,15 @@ class _WelfareScreenState extends State<WelfareScreen> {
     try {
       switch (picked) {
         case 'approve':
+          if (!r.registered) {
+            ThemeConstants.showErrorSnackBar(
+              context,
+              sw
+                  ? 'Mtegemezi huyu hayupo kwenye faili la mwanachama. Msajili kwanza (Wanachama > faili > Wategemezi), kisha stahiki itaanza.'
+                  : "This dependant is not in the member's file. Register them first (Members > file > Dependants), then the entitlement can go ahead.",
+            );
+            return;
+          }
           final double usual = _types.where((final GroupBenefitType t) => t.id == r.typeId).firstOrNull?.amount ?? r.amountRequested ?? 0;
           final (double, String)? got = await showDialog<(double, String)>(
             context: context,
@@ -95,8 +104,13 @@ class _WelfareScreenState extends State<WelfareScreen> {
           if (got == null || !mounted) return;
           final bool ok = await groupConfirm(context, title: sw ? 'Idhinisha msaada?' : 'Approve the help?', message: '${r.memberName ?? ''} · ${r.beneficiary}: ${tsh(got.$1)}', yes: sw ? 'Idhinisha' : 'Approve', tone: GroupTone.positive);
           if (!ok) return;
-          await widget.api.decideBenefit(r.id, approve: true, amount: got.$1);
-          await _done(sw ? 'Msaada umeidhinishwa.' : 'Help approved.');
+          // the members' share of the event: every member then owes an event contribution, labelled with whom it is for
+          final (int, String)? call = await _askEventCall(sw);
+          if (!mounted) return;
+          final int called = await widget.api.decideBenefit(r.id, approve: true, amount: got.$1, eventTypeId: call?.$1, dueDate: call?.$2);
+          await _done(called > 0
+              ? (sw ? 'Msaada umeidhinishwa. Wanachama $called wanadaiwa mchango wa tukio.' : 'Help approved. $called member(s) now owe the event contribution.')
+              : (sw ? 'Msaada umeidhinishwa.' : 'Help approved.'));
         case 'reject':
           final String? reason = await groupReason(context, title: sw ? 'Kataa msaada' : 'Turn the request down', message: '${r.memberName ?? ''} · ${r.typeName ?? ''}', yes: sw ? 'Kataa' : 'Turn down');
           if (reason == null) return;
@@ -120,6 +134,27 @@ class _WelfareScreenState extends State<WelfareScreen> {
     } on Exception catch (e) {
       if (mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));
     }
+  }
+
+  /// Call an event contribution with the approval? The live event contributions to choose from, and the due date. Null: the help only.
+  Future<(int, String)?> _askEventCall(final bool sw) async {
+    if (!widget.me.can('manage_contributions') && !widget.me.can('view_finance') && !widget.me.can('record_payments')) return null;
+    List<GroupContributionType> events = const <GroupContributionType>[];
+    try {
+      events = (await widget.api.contributionTypes()).where((final GroupContributionType t) => t.active && t.frequency == 'event').toList();
+    } on Exception {
+      return null;
+    }
+    if (events.isEmpty || !mounted) return null;
+    final String? picked = await groupActions(context, title: sw ? 'Itisha mchango wa tukio kwa wanachama wote?' : 'Call an event contribution from every member?', actions: <GroupSheetAction>[
+      for (final GroupContributionType t in events) GroupSheetAction(icon: Icons.campaign_rounded, label: '${t.name} · ${tsh(t.amount)}', value: '${t.id}', tone: GroupTone.positive),
+      GroupSheetAction(icon: Icons.close_rounded, label: sw ? 'Hapana, msaada tu' : 'No, the help only', value: 'none'),
+    ]);
+    if (picked == null || picked == 'none' || !mounted) return null;
+    final DateTime now = DateTime.now();
+    final DateTime? due = await showDatePicker(context: context, initialDate: now.add(const Duration(days: 14)), firstDate: now, lastDate: DateTime(now.year + 1, now.month));
+    if (due == null) return null;
+    return (int.parse(picked), '${due.year.toString().padLeft(4, '0')}-${due.month.toString().padLeft(2, '0')}-${due.day.toString().padLeft(2, '0')}');
   }
 
   @override
@@ -179,7 +214,7 @@ class BenefitTile extends StatelessWidget {
         title: Text('${showMember ? '${r.memberName ?? ''} · ' : ''}${r.typeName ?? ''}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
         subtitle: Text(
           <String>[
-            '${r.beneficiary} (${benefitRelationshipLabel(sw: sw, relationship: r.relationship)})',
+            '${r.beneficiary} (${benefitRelationshipLabel(sw: sw, relationship: r.relationship)})${r.registered ? '' : (sw ? ' · hajasajiliwa' : ' · not registered')}',
             dateLabel(r.eventDate),
             if (r.amountApproved != null) tsh(r.amountApproved!) else if (r.amountRequested != null) '${sw ? 'Ameomba' : 'Asked'} ${tsh(r.amountRequested!)}',
             if (r.description != null) r.description!,
@@ -313,18 +348,28 @@ class _AskForm extends StatefulWidget {
 }
 
 class _AskFormState extends State<_AskForm> {
-  final TextEditingController _beneficiary = TextEditingController();
   final TextEditingController _description = TextEditingController();
   final TextEditingController _amount = TextEditingController();
   late int _type = widget.types.first.id;
-  String _relationship = 'self';
+  // who it is for: 0 = myself, else a dependant registered in my file (help goes ahead only for them)
+  int _who = 0;
+  List<GroupDependantRef> _dependants = const <GroupDependantRef>[];
   DateTime _on = DateTime.now();
   bool _busy = false;
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    widget.api.me().then((final GroupMe me) {
+      if (mounted) setState(() => _dependants = me.dependants);
+    }).catchError((final Object _) {});
+  }
+
+  String _whoName(final bool sw) => _who == 0 ? (sw ? 'Mimi mwenyewe' : 'Myself') : (_dependants.where((final GroupDependantRef d) => d.id == _who).firstOrNull?.name ?? '');
+
+  @override
   void dispose() {
-    _beneficiary.dispose();
     _description.dispose();
     _amount.dispose();
     super.dispose();
@@ -334,15 +379,15 @@ class _AskFormState extends State<_AskForm> {
 
   Future<void> _send() async {
     final bool sw = context.read<LocalizationService>().isSwahili;
-    if (_beneficiary.text.trim().length < 2) {
-      setState(() => _error = sw ? 'Andika jina la anayehusika.' : 'Write who it is for.');
+    if (_who != 0 && !_dependants.any((final GroupDependantRef d) => d.id == _who)) {
+      setState(() => _error = sw ? 'Chagua anayehusika.' : 'Choose who it is for.');
       return;
     }
     final GroupBenefitType type = widget.types.firstWhere((final GroupBenefitType t) => t.id == _type);
     final bool ok = await groupConfirm(
       context,
       title: sw ? 'Tuma ombi la msaada?' : 'Send the request?',
-      message: '${type.name} · ${_beneficiary.text.trim()} · ${dateLabel(_iso(_on))}',
+      message: '${type.name} · ${_whoName(sw)} · ${dateLabel(_iso(_on))}',
       yes: sw ? 'Tuma' : 'Send',
       tone: GroupTone.positive,
     );
@@ -354,8 +399,7 @@ class _AskFormState extends State<_AskForm> {
     try {
       await widget.api.applyBenefit(<String, dynamic>{
         'type_id': _type,
-        'beneficiary': _beneficiary.text.trim(),
-        'relationship': _relationship,
+        if (_who == 0) 'relationship': 'self' else 'dependant_id': _who,
         'event_date': _iso(_on),
         if (_description.text.trim().isNotEmpty) 'description': _description.text.trim(),
         if (double.tryParse(_amount.text.trim()) != null) 'amount': double.parse(_amount.text.trim()),
@@ -392,15 +436,29 @@ class _AskFormState extends State<_AskForm> {
             onChanged: (final int? v) => setState(() => _type = v ?? _type),
           ),
           const SizedBox(height: 10),
-          TextField(key: const Key('grp_ask_beneficiary'), controller: _beneficiary, maxLength: 150, style: const TextStyle(color: Colors.white), decoration: ThemeConstants.darkField(sw ? 'Anayehusika (jina)' : 'Who it is for (name)')),
-          DropdownButtonFormField<String>(
-            initialValue: _relationship,
+          DropdownButtonFormField<int>(
+            key: const Key('grp_ask_beneficiary'),
+            initialValue: _who,
+            isExpanded: true,
             dropdownColor: ThemeConstants.bgMid,
             style: const TextStyle(color: Colors.white),
-            decoration: ThemeConstants.darkField(sw ? 'Uhusiano' : 'Relationship'),
-            items: <DropdownMenuItem<String>>[for (final String r in benefitRelationships) DropdownMenuItem<String>(value: r, child: Text(benefitRelationshipLabel(sw: sw, relationship: r)))],
-            onChanged: (final String? v) => setState(() => _relationship = v ?? 'self'),
+            decoration: ThemeConstants.darkField(sw ? 'Anayehusika' : 'Who it is for'),
+            items: <DropdownMenuItem<int>>[
+              DropdownMenuItem<int>(value: 0, child: Text(sw ? 'Mimi mwenyewe' : 'Myself')),
+              for (final GroupDependantRef d in _dependants)
+                DropdownMenuItem<int>(value: d.id, child: Text('${d.name} · ${benefitRelationshipLabel(sw: sw, relationship: d.relationship)}', overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (final int? v) => setState(() => _who = v ?? 0),
           ),
+          if (_dependants.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                sw ? 'Huna wategemezi waliosajiliwa. Mwombe Katibu awasajili kwenye faili lako ili uombee msaada wao.' : 'You have no registered dependants. Ask the secretary to add them to your file to ask help for them.',
+                key: const Key('grp_ask_no_dependants'),
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.event_outlined, color: Colors.white54),

@@ -148,6 +148,7 @@ final class TenantTables
         'group_voting_options',
         'group_voting_turnout',
         'group_votings',
+        'group_years',
     ];
 
     /**

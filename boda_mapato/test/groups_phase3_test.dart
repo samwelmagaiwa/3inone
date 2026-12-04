@@ -112,7 +112,14 @@ class _FakeApi extends GroupsApi {
   Future<List<GroupBenefitType>> benefitTypes() async => <GroupBenefitType>[GroupBenefitType.fromJson(<String, dynamic>{'id': 2, 'name': 'Msiba', 'amount': 100000})];
 
   @override
-  Future<void> decideBenefit(final int id, {required final bool approve, final double? amount, final String? note}) async => calls.add('decide:$id:$approve:$amount');
+  Future<int> decideBenefit(final int id, {required final bool approve, final double? amount, final String? note, final int? eventTypeId, final String? dueDate}) async {
+    calls.add('decide:$id:$approve:$amount');
+    return 0;
+  }
+
+  // no event contributions: approving is the help alone
+  @override
+  Future<List<GroupContributionType>> contributionTypes() async => const <GroupContributionType>[];
 }
 
 Map<String, dynamic> _me({final List<String> rights = const <String>[], final String? office, final int memberId = 1, final Map<String, int> waiting = const <String, int>{}}) => <String, dynamic>{

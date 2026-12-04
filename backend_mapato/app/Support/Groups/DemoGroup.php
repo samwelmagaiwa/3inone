@@ -797,6 +797,10 @@ final class DemoGroup
     private function welfare(string $key, string $type, string $beneficiary, string $relation, string $eventDate, string $description, float $amount, string $outcome, Carbon $decideAt, ?Carbon $payAt): void
     {
         $at = Carbon::parse($eventDate)->setTime(15, 0)->addDay();
+        // help is approved only for the member or a dependant registered in their file
+        if ($relation !== 'self' && !DB::table('group_dependants')->where('member_id', $this->ids[$key])->where('name', $beneficiary)->exists()) {
+            $this->call('admin', 'POST', "/members/{$this->ids[$key]}/dependants", ['name' => $beneficiary, 'relationship' => $relation], $at);
+        }
         $id = (int) $this->call($key, 'POST', '/me/benefits', [
             'type_id' => $this->benefitType($type), 'beneficiary' => $beneficiary, 'relationship' => $relation, 'event_date' => $eventDate, 'description' => $description, 'amount' => $amount,
         ], $at)['data']['request']['id'];

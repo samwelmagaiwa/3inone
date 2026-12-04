@@ -152,6 +152,10 @@ class GroupMeController extends Controller
             'pending' => $memberId === null ? 0 : DB::table('group_transactions')->where('member_id', $memberId)->where('status', GroupLedger::PENDING)->count(),
             // What they still owe (contributions), oldest first, and the promises they made.
             'owing' => $memberId === null ? [] : GroupStatement::owing($memberId),
+            // everything they owe: contributions and what is left on their loans
+            'debts' => $memberId === null ? null : GroupStatement::debts($memberId),
+            // their registered dependants: help (welfare) can be asked only for them or for oneself
+            'dependants' => $memberId === null ? [] : DB::table('group_dependants')->where('member_id', $memberId)->orderBy('id')->get(['id', 'name', 'relationship'])->all(),
             'promises' => $memberId === null ? [] : GroupPromises::query()->where('p.member_id', $memberId)->where('p.status', 'open')->orderBy('p.promised_on')->get()
                 ->map(fn ($p) => GroupPromises::payload($p))->values()->all(),
             'settings' => [

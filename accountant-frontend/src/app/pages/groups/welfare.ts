@@ -65,7 +65,9 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
                   <td>{{ r['reference'] }}</td>
                   <td class="font-bold g-long" [title]="r['member_name']">{{ r['member_name'] }}</td>
                   <td class="g-long" [title]="r['type_name']">{{ r['type_name'] }}</td>
-                  <td class="g-long" [title]="r['beneficiary']">{{ r['beneficiary'] }}</td>
+                  <td class="g-long" [title]="r['beneficiary']">{{ r['beneficiary'] }}
+                    @if (r['registered'] === false) { <span class="ph-badge ph-warn" [title]="i18n.t('g.w.not.registered.hint')" [attr.data-testid]="'g-w-unreg-' + r['id']">{{ i18n.t('g.w.not.registered') }}</span> }
+                  </td>
                   <td>{{ i18n.t('g.rel.' + r['relationship']) }}</td>
                   <td>{{ day(r['event_date']) }}</td>
                   <td class="text-right">{{ r['amount_requested'] ? tsh(r['amount_requested']) : '—' }}</td>
@@ -116,6 +118,15 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
       <div slot="body" class="ph-page" style="gap: 10px">
         <label class="ph-field">{{ i18n.t('g.w.amount.given') }} *<input class="modal-input" inputmode="numeric" [(ngModel)]="dAmount" name="da" data-testid="g-wd-amount" /></label>
         <label class="ph-field">{{ i18n.t('g.note') }}<input class="modal-input" [(ngModel)]="dNote" name="dn" /></label>
+        <!-- the members' share of the event: every member then owes this event contribution, labelled with whom it is for -->
+        @if (eventTypes().length) {
+          <label class="ph-field">{{ i18n.t('g.w.call.event') }}
+            <select class="modal-input" [(ngModel)]="dEvent" name="dev" data-testid="g-wd-event">
+              <option [ngValue]="null">{{ i18n.t('g.w.call.none') }}</option>
+              @for (t of eventTypes(); track t['id']) { <option [ngValue]="t['id']">{{ t['name'] }} · {{ tsh(t['amount']) }}</option> }
+            </select></label>
+          @if (dEvent) { <label class="ph-field">{{ i18n.t('g.c.due.date') }} *<input class="modal-input" type="date" [min]="today()" [(ngModel)]="dDue" name="ddu" data-testid="g-wd-due" /></label> }
+        }
       </div>
       <div slot="footer" class="flex gap-2">
         <button type="button" class="btn-outline ph-btn" (click)="deciding.set(null)">{{ i18n.t('common.cancel') }}</button>
@@ -162,6 +173,9 @@ export class GWelfarePage extends GBase implements OnInit {
   protected readonly deciding = signal<Row | null>(null);
   protected dAmount = '';
   protected dNote = '';
+  protected dEvent: number | null = null;
+  protected dDue = '';
+  protected readonly eventTypes = signal<Row[]>([]);
   protected readonly paying = signal<Row | null>(null);
   protected payMethod = 'cash';
   protected payRef = '';
@@ -215,9 +229,15 @@ export class GWelfarePage extends GBase implements OnInit {
   }
 
   protected openDecide(r: Row): void {
+    if (r['registered'] === false) return this.stop(this.i18n.t('g.w.not.registered.hint'));
     this.dAmount = String(r['amount_requested'] ?? '');
     this.dNote = '';
+    this.dEvent = null;
+    this.dDue = this.today();
     this.deciding.set(r);
+    if (this.can('manage_contributions', 'view_finance', 'record_payments')) {
+      void this.api.get('/contribution-types').then((d) => this.eventTypes.set(((d['types'] as Row[]) ?? []).filter((t) => t['active'] && t['frequency'] === 'event'))).catch(() => this.eventTypes.set([]));
+    }
   }
 
   protected async approve(): Promise<void> {
@@ -225,7 +245,11 @@ export class GWelfarePage extends GBase implements OnInit {
     if (!r) return;
     const amount = this.amount(this.dAmount);
     if (amount < 1) return this.stop(this.i18n.t('g.need.amount'));
-    if (await this.act(() => this.api.post(`/benefits/${r['id']}/decide`, { approve: true, amount, ...(this.dNote.trim() ? { note: this.dNote.trim() } : {}) }), this.i18n.t('g.saved'))) {
+    if (this.dEvent && !this.dDue) return this.stop(this.i18n.t('g.need.due'));
+    const body: Row = { approve: true, amount, ...(this.dNote.trim() ? { note: this.dNote.trim() } : {}), ...(this.dEvent ? { contribution_type_id: this.dEvent, due_date: this.dDue } : {}) };
+    let called = 0;
+    if (await this.act(async () => (called = Number((await this.api.post(`/benefits/${r['id']}/decide`, body))['called'] ?? 0)))) {
+      this.done(called > 0 ? this.i18n.t('g.c.raised', called) : this.i18n.t('g.saved'));
       this.deciding.set(null);
       await Promise.all([this.load(), this.ctx.reload()]);
     }

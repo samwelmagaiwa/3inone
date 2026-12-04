@@ -111,6 +111,9 @@ class GroupPreviousController extends Controller
 
         $by = (string) $request->user()->id;
         $day = Carbon::parse($data['as_of'])->toDateString();
+        if (\App\Support\Groups\GroupYears::isClosed($day)) {
+            return $this->fail('year_closed', GroupTransactionController::word('year_closed'), 409);
+        }
         $ids = DB::transaction(function () use ($rows, $id, $by, $day, $data) {
             $ids = [];
             foreach ($rows as $r) {

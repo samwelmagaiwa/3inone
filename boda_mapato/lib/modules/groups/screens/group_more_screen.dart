@@ -13,6 +13,7 @@ import 'dividends_screen.dart';
 import 'groups_text.dart';
 import 'records_screens.dart';
 import 'welfare_screen.dart';
+import 'year_close_screen.dart';
 import 'payment_methods_screen.dart';
 import 'widgets/groups_ui.dart';
 import 'widgets/repayment_schedule.dart';
@@ -61,6 +62,9 @@ class GroupMoreScreen extends StatelessWidget {
             if (me.can('manage_settings'))
               entry(const Key('grp_more_btypes'), Icons.volunteer_activism_rounded, sw ? 'Aina za msaada' : 'Kinds of help', () => BenefitTypesScreen(api: api)),
             if (me.can('view_members')) entry(const Key('grp_more_offices'), Icons.workspace_premium_rounded, sw ? 'Uongozi' : 'Management', () => GroupOfficesScreen(api: api)),
+            // the year's books, closed year by year
+            if (me.can('view_finance') || me.can('record_payments') || me.can('verify_payments'))
+              entry(const Key('grp_more_years'), Icons.event_available_rounded, sw ? 'Kufunga mwaka' : 'Year close', () => GroupYearsScreen(api: api, me: me)),
             if (me.can('view_audit')) entry(const Key('grp_more_activity'), Icons.history_rounded, sw ? 'Kumbukumbu za shughuli' : 'Activity log', () => GroupActivityScreen(api: api)),
           ],
         ),

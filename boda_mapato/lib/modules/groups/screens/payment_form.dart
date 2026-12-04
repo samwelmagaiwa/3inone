@@ -254,6 +254,18 @@ class _PaymentFormState extends State<_PaymentForm> {
                 }),
               ),
             ],
+            // a new contribution (a wedding, an illness) is owed, and so shows here, only once it is called
+            if (widget.loan == null && (_kind == 'contribution' || open.isEmpty))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  sw
+                      ? 'Mchango mpya (mfano harusi au ugonjwa) unaonekana hapa baada ya kuitishwa: Michango > aina ya mchango > Itisha mchango.'
+                      : 'A new contribution (a wedding, an illness) shows here once it is called: Contributions > the kind > Call it.',
+                  key: const Key('grp_pay_call_first'),
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              ),
             if (limit != null) ...<Widget>[
               const SizedBox(height: 6),
               Text(

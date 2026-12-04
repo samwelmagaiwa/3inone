@@ -8,6 +8,7 @@ use App\Support\Groups\GroupContributions;
 use App\Support\Groups\GroupMembers;
 use App\Support\Groups\GroupPromises;
 use App\Support\Groups\GroupStatement;
+use App\Support\Groups\GroupYears;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -30,12 +31,21 @@ class GroupContributionController extends Controller
 
     public function types(): JsonResponse
     {
-        $types = DB::table('group_contribution_types')->orderByDesc('active')->orderBy('name')->get()->map(fn ($t) => GroupContributions::typePayload($t))->values();
+        // how many times each was called: one never called is owed by nobody, so it cannot be paid yet
+        $calls = DB::table('group_obligations')->selectRaw('contribution_type_id, COUNT(DISTINCT period) as n')->groupBy('contribution_type_id')->pluck('n', 'contribution_type_id');
+        $types = DB::table('group_contribution_types')->orderByDesc('active')->orderBy('name')->get()
+            ->map(fn ($t) => GroupContributions::typePayload($t) + ['calls' => (int) ($calls[$t->id] ?? 0)])->values();
 
         return response()->json(['success' => true, 'data' => ['types' => $types]]);
     }
 
-    /** Add a contribution, or change one ([id]). A new amount applies to calls raised from now on; what is already owed stays as it was. */
+    /**
+     * Add a contribution, or change one ([id]). A new amount applies to calls raised from now on; what is already owed stays as it was.
+     *
+     * A NEW contribution sent with call_now is called at once, so every active member owes it straight away and it shows in the payment form: a monthly one
+     * for this month (when it has started), a one-time or an event one when its due date (and, for an event, what it is for) is given with
+     * it. Without them it waits to be called from its row (Call).
+     */
     public function saveType(Request $request, ?int $id = null): JsonResponse
     {
         $data = $request->validate([
@@ -49,7 +59,24 @@ class GroupContributionController extends Controller
             'starts_on' => 'nullable|date',
             'ends_on' => 'nullable|date|after_or_equal:starts_on',
             'active' => 'nullable|boolean',
+            // a new contribution only: call it now (one-time and event: the due date; event: what it is for)
+            'call_now' => 'nullable|boolean',
+            'call_due_date' => 'nullable|date|after_or_equal:' . now()->subYear()->toDateString() . '|before_or_equal:' . now()->addYear()->toDateString(),
+            'call_label' => 'nullable|string|max:120',
         ]);
+        // two live contributions with the same name cannot be told apart in the payment form
+        $name = trim($data['name']);
+        $taken = DB::table('group_contribution_types')->where('active', true)->whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($name)])
+            ->when($id !== null, fn ($q) => $q->where('id', '!=', $id))->exists();
+        if ($taken && ($data['active'] ?? true)) {
+            return $this->fail('name_taken', 'Mchango wenye jina hili tayari upo. Kwa tukio jipya (ugonjwa, harusi) tumia mchango uliopo na ubofye "Changisha" ukiandika ni kwa ajili ya nani. / A contribution with this name already exists. For a new event (an illness, a wedding) use the one there is and press "Call", writing who it is for.', 409);
+        }
+        if ($id === null && ($data['call_now'] ?? false) && $data['frequency'] !== 'monthly' && empty($data['call_due_date'])) {
+            return $this->fail('due_date_required', 'Weka tarehe ya mwisho ya kulipa. / Give the date it is due.');
+        }
+        if ($id === null && ($data['call_now'] ?? false) && $data['frequency'] === 'event' && trim((string) ($data['call_label'] ?? '')) === '') {
+            return $this->fail('label_required', 'Andika ni kwa ajili ya nini (mfano: harusi ya Juma). / Write what it is for (e.g. Juma\'s wedding).');
+        }
         $row = [
             'name' => trim($data['name']),
             'description' => $data['description'] ?? null,
@@ -66,15 +93,42 @@ class GroupContributionController extends Controller
         if (array_key_exists('refundable', $data) || $id === null) {
             $row['refundable'] = (bool) ($data['refundable'] ?? false);
         }
+        $created = 0;
         if ($id === null) {
             $id = (int) DB::table('group_contribution_types')->insertGetId($row + ['created_by' => (string) $request->user()->id, 'created_at' => now()]);
+            $created = ($data['call_now'] ?? false) ? $this->callNew($id, $data) : 0;
         } elseif (DB::table('group_contribution_types')->where('id', $id)->update($row) === 0 && !DB::table('group_contribution_types')->where('id', $id)->exists()) {
             return $this->fail('not_found', 'Mchango haupo. / Contribution not found.', 404);
         }
         GroupAudit::record((string) $request->user()->id, 'contribution_saved', $row['name'] . ': ' . number_format($row['amount']) . ' ' . $row['frequency'], 'contribution_type', $id);
         $type = DB::table('group_contribution_types')->where('id', $id)->first();
 
-        return response()->json(['success' => true, 'data' => ['type' => GroupContributions::typePayload($type)]], 201);
+        return response()->json(['success' => true, 'data' => ['type' => GroupContributions::typePayload($type), 'created' => $created]], 201);
+    }
+
+    /** Call a contribution that was just added (see saveType). Returns how many members now owe it. */
+    private function callNew(int $id, array $data): int
+    {
+        $type = DB::table('group_contribution_types')->where('id', $id)->first();
+        if (!$type->active) {
+            return 0;
+        }
+        if ($type->frequency === 'monthly') {
+            $month = now()->format('Y-m');
+            if ((string) $type->starts_on > now()->endOfMonth()->toDateString() || GroupYears::isClosed($month)) {
+                return 0;
+            }
+
+            return GroupContributions::raise($type, $month, GroupContributions::dueDateIn((int) $type->due_day, $month));
+        }
+        $due = $data['call_due_date'] ?? null;
+        if ($due === null || GroupYears::isClosed($due)) {
+            return 0;
+        }
+        $label = trim((string) ($data['call_label'] ?? '')) ?: null;
+        $period = $type->frequency === 'one_time' ? 'once' : GroupContributions::eventPeriod($type, $due);
+
+        return GroupContributions::raise($type, $period, $due, $label);
     }
 
     /**
@@ -96,6 +150,10 @@ class GroupContributionController extends Controller
             'label' => 'nullable|string|max:120',
         ]);
 
+        $when = $type->frequency === 'monthly' ? ($data['month'] ?? now()->format('Y-m')) : ($data['due_date'] ?? null);
+        if ($when !== null && GroupYears::isClosed($when)) {
+            return $this->fail('year_closed', GroupTransactionController::word('year_closed'), 409);
+        }
         if ($type->frequency === 'monthly') {
             $month = $data['month'] ?? now()->format('Y-m');
             $created = GroupContributions::raise($type, $month, GroupContributions::dueDateIn((int) $type->due_day, $month));
@@ -114,6 +172,44 @@ class GroupContributionController extends Controller
         GroupAudit::record((string) $request->user()->id, 'contribution_raised', $type->name . ' (' . $what . '): ' . $created . ' member(s)', 'contribution_type', $id);
 
         return response()->json(['success' => true, 'data' => ['created' => $created]]);
+    }
+
+    /**
+     * Every member who owes the group something, most first: contributions called and not paid (monthly, once, events) and what is left
+     * on their running loans. A verified payment comes off at once.
+     */
+    public function debts(Request $request): JsonResponse
+    {
+        $data = $request->validate(['q' => 'nullable|string|max:100']);
+        $q = trim((string) ($data['q'] ?? ''));
+        $owing = GroupContributions::owing(GroupContributions::query())->get()->groupBy('member_id')
+            ->map(fn ($rows) => ['sum' => $rows->sum(fn ($o) => max(0, (float) $o->amount_due - (float) $o->paid)), 'count' => $rows->count(), 'overdue' => $rows->where('due_date', '<', now()->toDateString())->count()]);
+        $loans = [];
+        foreach (DB::table('group_loans')->where('status', 'active')->get() as $loan) {
+            $left = (float) \App\Support\Groups\GroupLoans::position($loan)['outstanding'];
+            if ($left > 0) {
+                $loans[(int) $loan->member_id] = ($loans[(int) $loan->member_id] ?? 0) + $left;
+            }
+        }
+        $ids = collect($owing->keys())->merge(array_keys($loans))->map(fn ($id) => (int) $id)->unique()->values();
+        $members = DB::table('group_members')->whereIn('id', $ids)
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('full_name', 'like', "%{$q}%")->orWhere('member_number', 'like', "%{$q}%")))
+            ->get(['id', 'full_name', 'member_number', 'phone', 'status']);
+        $rows = $members->map(function ($m) use ($owing, $loans) {
+            $c = round((float) ($owing[$m->id]['sum'] ?? 0), 2);
+            $l = round((float) ($loans[(int) $m->id] ?? 0), 2);
+
+            return [
+                'member_id' => (int) $m->id, 'member_name' => $m->full_name, 'member_number' => $m->member_number, 'status' => $m->status,
+                'contributions' => $c, 'contributions_count' => (int) ($owing[$m->id]['count'] ?? 0), 'overdue_count' => (int) ($owing[$m->id]['overdue'] ?? 0),
+                'loans' => $l, 'total' => round($c + $l, 2),
+            ];
+        })->sortByDesc('total')->values();
+
+        return response()->json(['success' => true, 'data' => [
+            'debts' => $rows,
+            'totals' => ['contributions' => round($rows->sum('contributions'), 2), 'loans' => round($rows->sum('loans'), 2), 'total' => round($rows->sum('total'), 2), 'members' => $rows->count()],
+        ]]);
     }
 
     /** Who owes what: a page at a time, by state (owing, overdue, paid, exempt, all), contribution, period or member. */

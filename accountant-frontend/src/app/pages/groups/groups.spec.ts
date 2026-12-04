@@ -7,6 +7,7 @@ import { groupHasMember, groupRights, groupViewAsMember } from '../../core/group
 import { allowedPages, homePath } from '../../core/nav';
 import { TRANSLATIONS } from '../../core/translations';
 import { byTestId, configure, settle, text, toasts, type } from '../../testing';
+import { GContributionsPage } from './contributions';
 import { GDashboardPage, G_WAITING } from './dashboard';
 import { GLoansPage } from './loans';
 import { GMeetingsPage } from './meetings';
@@ -1070,3 +1071,108 @@ describe('Groups My account: my receipts and my statement', () => {
   });
 });
 
+
+describe("Groups: the chair's suggestions (Shirima, 2026-12)", () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  async function openContributions() {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GContributionsPage);
+    fixture.detectChanges();
+    h.http.expectOne(`${API}/contribution-types`).flush({ data: { types: [
+      { id: 18, name: 'SHEREHE', amount: 10000, frequency: 'event', active: true, calls: 0 },
+      { id: 16, name: 'JAMII', amount: 15000, frequency: 'monthly', due_day: 5, active: true, calls: 1 },
+    ] } });
+    h.http.expectOne((r) => r.url === `${API}/obligations`).flush({ data: { obligations: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } });
+    await settle(fixture);
+    return { h, fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('a new event contribution is called with it (due date and whom it is for), and a name already in use is stopped', async () => {
+    const { h, fixture, el } = await openContributions();
+    (byTestId(el, 'g-c-tab-types') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectOne(`${API}/contribution-types`).flush({ data: { types: [
+      { id: 18, name: 'SHEREHE', amount: 10000, frequency: 'event', active: true, calls: 0 },
+      { id: 16, name: 'JAMII', amount: 15000, frequency: 'monthly', due_day: 5, active: true, calls: 1 },
+    ] } });
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-c-not-called-18')!)).toBe('Not called yet'); // created but never called: nobody owes it
+    expect(byTestId(el, 'g-c-not-called-16')).toBeNull();
+
+    const page = fixture.componentInstance as unknown as { openType(t: null): void; tf: Record<string, unknown>; saveType(): Promise<void> };
+    page.openType(null);
+    page.tf = { ...page.tf, name: 'sherehe', amount: '10000', frequency: 'event' };
+    await page.saveType();
+    expect(toasts().join(' ')).toContain('already exists');
+    h.http.expectNone(`${API}/contribution-types`);
+
+    page.tf = { ...page.tf, name: 'Harusi', amount: '20,000', frequency: 'event', call_now: true, call_due_date: '2026-12-20', call_label: '' };
+    await page.saveType();
+    h.http.expectNone(`${API}/contribution-types`); // what it is for is missing
+
+    page.tf = { ...page.tf, call_label: 'Harusi ya Juma' };
+    const saving = page.saveType();
+    const post = h.http.expectOne((r) => r.method === 'POST' && r.url === `${API}/contribution-types`);
+    expect(post.request.body).toEqual(expect.objectContaining({ name: 'Harusi', amount: 20000, frequency: 'event', call_now: true, call_due_date: '2026-12-20', call_label: 'Harusi ya Juma' }));
+    post.flush({ data: { type: { id: 26 }, created: 22 } });
+    await settle(fixture);
+    expect(toasts().join(' ')).toContain('22 members now owe it.');
+    for (let i = 0; i < 3; i++) {
+      h.http.match(() => true).forEach((r) => r.flush({ data: { types: [], obligations: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } }));
+      await settle(fixture);
+    }
+    await saving;
+  });
+
+  it('the Debts tab lists each member with unpaid contributions and loans, most first, with the totals', async () => {
+    const { h, fixture, el } = await openContributions();
+    (byTestId(el, 'g-c-tab-debts') as HTMLButtonElement).click();
+    await settle(fixture);
+    h.http.expectOne(`${API}/debts`).flush({ data: {
+      debts: [
+        { member_id: 3, member_name: 'Juma Ali', member_number: 'MEG-0003', contributions: 10000, contributions_count: 1, overdue_count: 1, loans: 50000, total: 60000 },
+        { member_id: 2, member_name: 'Asha Juma', member_number: 'MEG-0002', contributions: 25000, contributions_count: 2, overdue_count: 0, loans: 0, total: 25000 },
+      ],
+      totals: { contributions: 35000, loans: 50000, total: 85000, members: 2 },
+    } });
+    await settle(fixture);
+    const table = byTestId(el, 'g-c-debts')!;
+    expect(table.querySelector('table.grid-table')).not.toBeNull();
+    const rows = Array.from(table.querySelectorAll('tbody tr')).map((r) => text(r as HTMLElement));
+    expect(rows[0]).toContain('Juma Ali');
+    expect(rows[0]).toContain('60,000');
+    expect(text(table.querySelector('tfoot') as HTMLElement)).toContain('85,000');
+    expect(text(byTestId(el, 'g-c-debts-total')!)).toContain('85,000');
+  });
+
+  it('Settings > Year close lists the years and closes one after a yes', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GSettingsPage);
+    fixture.detectChanges();
+    h.http.match(() => true).forEach((r) => r.flush({ data: { settings: {}, keys: {} } }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    (byTestId(el, 'g-s-tab-years') as HTMLButtonElement).click();
+    await settle(fixture);
+    const years = [
+      { year: 2026, status: 'open', can_close: true, can_reopen: false, blocked_by: null, summary: null },
+      { year: 2025, status: 'closed', can_close: false, can_reopen: true, closed_at: '2026-01-10 10:00:00', note: 'AGM', summary: { cash_start: 0, money_in: 900000, money_out: 100000, cash_end: 800000, savings_total: 600000, owing_contributions: 30000, owing_loans: 70000, members: [] } },
+    ];
+    h.http.expectOne(`${API}/years`).flush({ data: { years } });
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-y-status-2025')!)).toBe('Closed');
+    expect(text(byTestId(el, 'g-y-status-2026')!)).toBe('Open');
+    expect(text(byTestId(el, 'g-s-years')!)).toContain('800,000');
+
+    (el.querySelector('[data-testid="g-y-menu-2026"]') as HTMLButtonElement).click();
+    await settle(fixture);
+    (byTestId(el, 'g-y-close-2026') as HTMLButtonElement).click();
+    await settle(fixture);
+    const close = h.http.expectOne(`${API}/years/2026/close`);
+    expect(close.request.method).toBe('POST');
+    close.flush({ data: { summary: {}, years } });
+    await settle(fixture);
+    h.http.match(() => true).forEach((r) => r.flush({ data: { years } }));
+  });
+});

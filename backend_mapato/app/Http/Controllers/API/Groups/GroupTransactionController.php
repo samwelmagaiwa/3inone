@@ -53,6 +53,7 @@ class GroupTransactionController extends Controller
         'loan_has_repayments' => 'Mkopo una marejesho; hauwezi kurudishwa. / The loan has repayments; it cannot be reversed.',
         'expense_not_ready' => 'Ombi hili la matumizi halijaidhinishwa au tayari limelipwa. / This expense request is not approved, or was already paid.',
         'try_again' => 'Jaribu tena. / Try again.',
+        'year_closed' => 'Mwaka huu wa hesabu umefungwa; hakuna kinachorekodiwa kwa tarehe zake. / This year\'s books are closed; nothing can be recorded on its days.',
     ];
 
     /** The words for a refusal code, both languages (for the other group controllers too). */

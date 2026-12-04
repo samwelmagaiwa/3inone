@@ -125,6 +125,8 @@ class GroupMemberController extends Controller
             'photo_url' => \App\Support\PrivateFile::url($row->photo_path ?? null),
             'source' => $row->source ?? null,
             'balances' => GroupAccess::can($user, 'view_finance') ? GroupLedger::balances($id) : null,
+            // what the member owes the group (contributions called and not paid, and loans), for whoever sees the money
+            'debts' => GroupAccess::can($user, 'view_finance') ? \App\Support\Groups\GroupStatement::debts($id) : null,
             'approval_blockers' => $row->status === GroupMembers::SUBMITTED ? GroupMembers::approvalBlockers($id) : [],
         ]]);
     }

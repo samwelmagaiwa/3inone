@@ -37,6 +37,9 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
   List<GroupContributionType> _types = const <GroupContributionType>[];
   final List<GroupObligation> _rows = <GroupObligation>[];
   List<GroupPromise> _promises = const <GroupPromise>[];
+  // everyone who owes: unpaid contributions and loans, most first
+  List<GroupDebtRow> _debts = const <GroupDebtRow>[];
+  GroupDebts? _debtTotals;
   int _page = 1;
   bool _hasMore = false;
   bool _loading = true;
@@ -63,6 +66,19 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
     try {
       final List<GroupContributionType> types = more ? _types : await widget.api.contributionTypes();
       final int page = more ? _page + 1 : 1;
+      if (_state == 'debts') {
+        final (List<GroupDebtRow>, GroupDebts) got = await widget.api.debts();
+        if (!mounted) return;
+        setState(() {
+          _types = types;
+          _debts = got.$1;
+          _debtTotals = got.$2;
+          _rows.clear();
+          _hasMore = false;
+          _loading = false;
+        });
+        return;
+      }
       if (_state == 'promises') {
         final List<GroupPromise> promises = await widget.api.promises();
         if (!mounted) return;
@@ -105,11 +121,19 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
   // ------------------------------------------------------------------ the kinds of contribution
 
   Future<void> _editType([final GroupContributionType? t]) async {
-    final Map<String, dynamic>? body = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _TypeDialog(type: t));
+    final Map<String, dynamic>? body = await showDialog<Map<String, dynamic>>(context: context, builder: (_) => _TypeDialog(type: t, taken: <String>{
+          for (final GroupContributionType o in _types)
+            if (o.active && o.id != t?.id) o.name.trim().toLowerCase(),
+        }));
     if (body == null || !mounted) return;
     final bool sw = context.read<LocalizationService>().isSwahili;
     try {
-      await widget.api.saveContributionType(body, id: t?.id);
+      if (t == null) {
+        final int n = await widget.api.addContributionType(body);
+        await _changed(n > 0 ? (sw ? 'Mchango umehifadhiwa. Wanachama $n wanadaiwa sasa.' : 'Contribution saved. $n member(s) now owe it.') : (sw ? 'Mchango umehifadhiwa.' : 'Contribution saved.'));
+        return;
+      }
+      await widget.api.saveContributionType(body, id: t.id);
       await _changed(sw ? 'Mchango umehifadhiwa.' : 'Contribution saved.');
     } on Exception catch (e) {
       if (mounted) ThemeConstants.showErrorSnackBar(context, readableErrorMessage(e));
@@ -215,6 +239,7 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
       ('paid', sw ? 'Imelipwa' : 'Paid'),
       ('exempt', sw ? 'Udhuru' : 'Excused'),
       ('promises', sw ? 'Ahadi' : 'Promises'),
+      ('debts', sw ? 'Madeni' : 'Debts'),
     ];
 
     return Scaffold(
@@ -246,7 +271,7 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
                     ),
               ]),
             const SizedBox(height: 8),
-            if (_state != 'promises')
+            if (_state != 'promises' && _state != 'debts')
               TextField(
                 key: const Key('grp_obl_search'),
                 controller: _search,
@@ -270,15 +295,44 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
                       leading: Icon(Icons.savings_outlined, color: t.active ? ThemeConstants.invAccent : Colors.white38),
                       title: Text(t.name, style: TextStyle(color: t.active ? Colors.white : Colors.white54, fontWeight: FontWeight.w700)),
                       subtitle: Text(
-                        '${frequencyLabel(sw: sw, frequency: t.frequency, dueDay: t.dueDay)}${t.mandatory ? '' : (sw ? ' · hiari' : ' · optional')}${t.active ? '' : (sw ? ' · imesimamishwa' : ' · switched off')}',
-                        style: const TextStyle(color: Colors.white60, fontSize: 12),
+                        '${frequencyLabel(sw: sw, frequency: t.frequency, dueDay: t.dueDay)}${t.mandatory ? '' : (sw ? ' · hiari' : ' · optional')}${t.active ? '' : (sw ? ' · imesimamishwa' : ' · switched off')}'
+                        '${t.notCalled ? (sw ? ' · haijaitishwa (hakuna anayedaiwa)' : ' · not called yet (nobody owes it)') : ''}',
+                        key: t.notCalled ? Key('grp_type_not_called_${t.id}') : null,
+                        style: TextStyle(color: t.notCalled ? ThemeConstants.warningAmber : Colors.white60, fontSize: 12),
                       ),
                       trailing: Text(tsh(t.amount), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
                     ),
                 ],
               ),
             if (_error != null) GroupEmpty(_error!),
-            if (!_loading && _error == null && _state != 'promises' && _rows.isEmpty)
+            if (_state == 'debts' && !_loading && _error == null && _debts.isEmpty) GroupEmpty(sw ? 'Hakuna mwanachama anayedaiwa.' : 'No member owes anything.'),
+            if (_state == 'debts' && _debts.isNotEmpty)
+              GlowListCard(
+                dividerKey: 'grp_debts_div',
+                children: <Widget>[
+                  ListTile(
+                    key: const Key('grp_debts_total'),
+                    title: Text(sw ? 'Jumla ya madeni' : 'All debts', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                    subtitle: Text(
+                      '${sw ? 'Michango' : 'Contributions'} ${tsh(_debtTotals?.contributions ?? 0)} · ${sw ? 'Mikopo' : 'Loans'} ${tsh(_debtTotals?.loans ?? 0)}',
+                      style: const TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                    trailing: Text(tsh(_debtTotals?.total ?? 0), style: const TextStyle(color: ThemeConstants.errorText, fontWeight: FontWeight.w800)),
+                  ),
+                  for (final GroupDebtRow d in _debts)
+                    ListTile(
+                      key: Key('grp_debt_${d.memberId}'),
+                      title: Text(d.memberName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                        '${d.memberNumber ?? '—'} · ${sw ? 'Michango' : 'Contributions'} ${tsh(d.contributions)}${d.overdueCount > 0 ? (sw ? ' (${d.overdueCount} imepita muda)' : ' (${d.overdueCount} overdue)') : ''}'
+                        '${d.loans > 0 ? ' · ${sw ? 'Mikopo' : 'Loans'} ${tsh(d.loans)}' : ''}',
+                        style: const TextStyle(color: Colors.white60, fontSize: 12),
+                      ),
+                      trailing: Text(tsh(d.total), style: const TextStyle(color: ThemeConstants.errorText, fontWeight: FontWeight.w800)),
+                    ),
+                ],
+              ),
+            if (!_loading && _error == null && _state != 'promises' && _state != 'debts' && _rows.isEmpty)
               GroupEmpty(_types.isEmpty ? (sw ? 'Bado hakuna mchango. Ongeza mchango wa kwanza.' : 'No contribution yet. Add the first one.') : (sw ? 'Hakuna hapa.' : 'Nothing here.')),
             if (!_loading && _error == null && _state == 'promises' && _promises.isEmpty) GroupEmpty(sw ? 'Hakuna ahadi.' : 'No promises.'),
             if (_rows.isNotEmpty)
@@ -306,9 +360,12 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
 
 /// Add or change a kind of contribution.
 class _TypeDialog extends StatefulWidget {
-  const _TypeDialog({this.type});
+  const _TypeDialog({this.type, this.taken = const <String>{}});
 
   final GroupContributionType? type;
+
+  /// The names of the other live contributions (two with one name cannot be told apart when paying).
+  final Set<String> taken;
 
   @override
   State<_TypeDialog> createState() => _TypeDialogState();
@@ -321,17 +378,28 @@ class _TypeDialogState extends State<_TypeDialog> {
   late String _frequency = widget.type?.frequency ?? 'monthly';
   late bool _mandatory = widget.type?.mandatory ?? true;
   late bool _active = widget.type?.active ?? true;
+  // a new one is called at once so members owe it (one-time and event: a due date; an event: what it is for)
+  bool _callNow = true;
+  final TextEditingController _label = TextEditingController();
+  DateTime _due = DateTime.now().add(const Duration(days: 7));
+
+  String _iso(final DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  bool get _nameTaken => widget.taken.contains(_name.text.trim().toLowerCase());
 
   @override
   void dispose() {
     _name.dispose();
     _amount.dispose();
     _day.dispose();
+    _label.dispose();
     super.dispose();
   }
 
   bool get _ready =>
       _name.text.trim().length >= 2 &&
+      !_nameTaken &&
+      (widget.type != null || !_callNow || _frequency != 'event' || _label.text.trim().length >= 3) &&
       (double.tryParse(_amount.text.trim()) ?? 0) >= 1 &&
       (_frequency != 'monthly' || ((int.tryParse(_day.text.trim()) ?? 0) >= 1 && (int.tryParse(_day.text.trim()) ?? 0) <= 31));
 
@@ -356,6 +424,15 @@ class _TypeDialogState extends State<_TypeDialog> {
             style: const TextStyle(color: Colors.white),
             decoration: ThemeConstants.darkField(sw ? 'Jina (mfano: JAMII)' : 'Name (e.g. JAMII)'),
           ),
+          if (_nameTaken)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                sw ? 'Mchango wenye jina hili upo. Kwa tukio jipya uitishe uliopo ukiandika ni kwa ajili ya nani.' : 'A contribution with this name exists. For a new event call that one, writing who it is for.',
+                key: const Key('grp_type_name_taken'),
+                style: const TextStyle(color: ThemeConstants.errorText, fontSize: 12),
+              ),
+            ),
           const SizedBox(height: 10),
           TextField(
             key: const Key('grp_type_amount'),
@@ -401,6 +478,43 @@ class _TypeDialogState extends State<_TypeDialog> {
               onChanged: (final bool v) => setState(() => _active = v),
               title: Text(sw ? 'Unaendelea' : 'Running', style: const TextStyle(color: Colors.white)),
             ),
+          if (widget.type == null) ...<Widget>[
+            SwitchListTile(
+              key: const Key('grp_type_call_now'),
+              contentPadding: EdgeInsets.zero,
+              value: _callNow,
+              onChanged: (final bool v) => setState(() => _callNow = v),
+              title: Text(sw ? 'Itisha sasa' : 'Call it now', style: const TextStyle(color: Colors.white)),
+              subtitle: Text(
+                _frequency == 'monthly'
+                    ? (sw ? 'Wanachama wote hai wanadaiwa mwezi huu.' : 'Every active member owes it for this month.')
+                    : (sw ? 'Wanachama wote hai wanadaiwa mara moja, na unaonekana kwenye malipo.' : 'Every active member owes it at once, and it shows in payments.'),
+                style: const TextStyle(color: Colors.white54, fontSize: 12),
+              ),
+            ),
+            if (_callNow && _frequency == 'event')
+              TextField(
+                key: const Key('grp_type_call_label'),
+                controller: _label,
+                maxLength: 120,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(color: Colors.white),
+                decoration: ThemeConstants.darkField(sw ? 'Ni kwa ajili ya (mfano: harusi ya Juma)' : "What for (e.g. Juma's wedding)"),
+              ),
+            if (_callNow && _frequency != 'monthly')
+              ListTile(
+                key: const Key('grp_type_call_due'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.event_outlined, color: Colors.white54),
+                title: Text(sw ? 'Mwisho wa kulipa' : 'Due by', style: const TextStyle(color: Colors.white70)),
+                trailing: Text(dateLabel(_iso(_due)), style: const TextStyle(color: Colors.white)),
+                onTap: () async {
+                  final DateTime now = DateTime.now();
+                  final DateTime? d = await showDatePicker(context: context, initialDate: _due, firstDate: DateTime(now.year, now.month - 1), lastDate: DateTime(now.year + 1, now.month));
+                  if (d != null) setState(() => _due = d);
+                },
+              ),
+          ],
         ]),
       ),
       actions: <Widget>[
@@ -416,6 +530,11 @@ class _TypeDialogState extends State<_TypeDialog> {
                     'mandatory': _mandatory,
                     'active': _active,
                     'starts_on': widget.type?.startsOn,
+                    if (widget.type == null && _callNow) ...<String, dynamic>{
+                      'call_now': true,
+                      if (_frequency != 'monthly') 'call_due_date': _iso(_due),
+                      if (_frequency == 'event') 'call_label': _label.text.trim(),
+                    },
                   })
               : null,
           child: Text(sw ? 'Hifadhi' : 'Save', style: TextStyle(color: _ready ? ThemeConstants.successGreen : Colors.white24, fontWeight: FontWeight.w800)),

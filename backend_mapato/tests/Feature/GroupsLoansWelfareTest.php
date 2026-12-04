@@ -225,7 +225,11 @@ class GroupsLoansWelfareTest extends TestCase
         $this->api($this->people['chair'], 'GET', '/benefits')->assertJsonPath('data.requests.0.description', 'Private details');
         $this->api($this->people['treasurer'], 'POST', "/benefits/{$r}/decide", ['approve' => true, 'amount' => 100000])->assertForbidden();
         $this->api($this->people['treasurer'], 'POST', "/benefits/{$r}/pay", ['method' => 'cash'])->assertStatus(422)->assertJsonPath('code', 'benefit_not_ready');
-        $this->api($this->people['chair'], 'POST', "/benefits/{$r}/decide", ['approve' => true, 'amount' => 100000])->assertOk()->assertJsonPath('data.request.state', 'approved');
+        // Mama Asha is not in Asha's file yet: the entitlement waits until she is registered
+        $this->api($this->people['chair'], 'POST', "/benefits/{$r}/decide", ['approve' => true, 'amount' => 100000])->assertStatus(409)->assertJsonPath('code', 'dependant_not_registered');
+        $this->api($this->owner, 'POST', "/members/{$this->ids['asha']}/dependants", ['name' => 'Mama Asha', 'relationship' => 'parent'])->assertSuccessful();
+        $this->api($this->people['chair'], 'POST', "/benefits/{$r}/decide", ['approve' => true, 'amount' => 100000])->assertOk()->assertJsonPath('data.request.state', 'approved')
+            ->assertJsonPath('data.request.registered', true);
 
         $this->api($this->people['treasurer'], 'POST', "/benefits/{$r}/pay", ['method' => 'mpesa', 'external_ref' => 'MSB1'])->assertOk()->assertJsonPath('data.request.state', 'paying');
         $this->api($this->people['treasurer'], 'POST', "/benefits/{$r}/pay", ['method' => 'cash'])->assertStatus(422);

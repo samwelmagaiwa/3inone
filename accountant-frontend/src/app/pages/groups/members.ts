@@ -721,6 +721,12 @@ export class GMembersPage extends GBase implements OnInit {
       [this.i18n.t('g.status'), this.status(m['status']), 'ph-badge ' + this.tone(m['status'])],
       [this.i18n.t('g.number'), m['member_number'] || m['application_ref'] || '—'],
       ...this.balances(fl).map(([k, v]) => [this.cat(k), this.tsh(v)] as [string, string]),
+      // what they owe: contributions called and not paid, and what is left on their loans
+      ...(fl['debts'] ? [
+        [this.i18n.t('g.c.debts.contrib'), this.tsh(fl['debts']['contributions']), Number(fl['debts']['contributions']) > 0 ? 'ph-bad' : ''] as [string, string, string],
+        [this.i18n.t('g.c.debts.loans'), this.tsh(fl['debts']['loans']), Number(fl['debts']['loans']) > 0 ? 'ph-bad' : ''] as [string, string, string],
+        [this.i18n.t('g.c.debts.sum'), this.tsh(fl['debts']['total']), Number(fl['debts']['total']) > 0 ? 'ph-bad font-bold' : ''] as [string, string, string],
+      ] : []),
       [this.i18n.t('g.f.phone'), m['phone'] || '—'],
     ];
     const add = (label: string, value: unknown, cls?: string) => {

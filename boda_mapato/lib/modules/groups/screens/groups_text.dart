@@ -251,6 +251,10 @@ String activityLabel({required final bool sw, required final String action}) {
       return sw ? 'Mipangilio imebadilishwa' : 'Settings changed';
     case 'contribution_saved':
       return sw ? 'Mchango umehifadhiwa' : 'Contribution saved';
+    case 'year_closed':
+      return sw ? 'Mwaka umefungwa' : 'Year closed';
+    case 'year_reopened':
+      return sw ? 'Mwaka umefunguliwa tena' : 'Year opened again';
     case 'contribution_raised':
       return sw ? 'Mchango umeitishwa' : 'Contribution called';
     case 'obligation_exempted':

@@ -127,6 +127,33 @@ class GroupsApi {
         _data(id == null ? await _api.post('$_base/contribution-types', body) : await _api.put('$_base/contribution-types/$id', body))['type'] as Map,
       ));
 
+  /// Add a contribution, calling it at once when [body] says call_now (then members owe it and it shows in the payment form). Returns how
+  /// many members now owe it.
+  Future<int> addContributionType(final Map<String, dynamic> body) async => ((_data(await _api.post('$_base/contribution-types', body))['created'] as num?) ?? 0).toInt();
+
+  /// Everyone who owes the group (unpaid contributions and loans), most first, with the totals.
+  Future<(List<GroupDebtRow>, GroupDebts)> debts() async {
+    final Map<String, dynamic> d = _data(await _api.get('$_base/debts'));
+    final Map<String, dynamic> t = d['totals'] is Map ? Map<String, dynamic>.from(d['totals'] as Map) : <String, dynamic>{};
+    return (
+      <GroupDebtRow>[for (final dynamic r in (d['debts'] as List? ?? const <dynamic>[])) GroupDebtRow.fromJson(Map<String, dynamic>.from(r as Map))],
+      GroupDebts.fromJson(t),
+    );
+  }
+
+  /// The group's years, newest first.
+  Future<List<GroupYear>> years() async => <GroupYear>[
+        for (final dynamic y in (_data(await _api.get('$_base/years'))['years'] as List? ?? const <dynamic>[])) GroupYear.fromJson(Map<String, dynamic>.from(y as Map)),
+      ];
+
+  /// What a year looks like (an open year's figures as of now; a closed year's kept ones).
+  Future<Map<String, dynamic>> yearSummary(final int year) async =>
+      Map<String, dynamic>.from((_data(await _api.get('$_base/years/$year'))['summary'] as Map?) ?? const <String, dynamic>{});
+
+  Future<void> closeYear(final int year) async => _api.post('$_base/years/$year/close', <String, dynamic>{});
+
+  Future<void> reopenYear(final int year, final String reason) async => _api.post('$_base/years/$year/reopen', <String, dynamic>{'reason': reason});
+
   /// Raise a call: monthly for [month] (2026-11), once or an event on [dueDate] (an event says what it is for in [label]). Returns how many
   /// members now owe it.
   Future<int> raiseContribution(final int typeId, {final String? month, final String? dueDate, final String? label}) async {
@@ -237,8 +264,18 @@ class GroupsApi {
 
   Future<List<GroupBenefitRequest>> benefits({final String? status}) async => _requests(await _api.get('$_base/benefits${_query(<String, String?>{'status': status})}'));
 
-  Future<void> decideBenefit(final int id, {required final bool approve, final double? amount, final String? note}) async =>
-      _api.post('$_base/benefits/$id/decide', <String, dynamic>{'approve': approve, if (amount != null) 'amount': amount, if (note != null) 'note': note});
+  /// Approve (with the amount) or turn down (with the note). Approving can also call [eventTypeId] (an event contribution) from every member,
+  /// due on [dueDate]; returns how many members then owe it.
+  Future<int> decideBenefit(final int id, {required final bool approve, final double? amount, final String? note, final int? eventTypeId, final String? dueDate}) async {
+    final Map<String, dynamic> d = _data(await _api.post('$_base/benefits/$id/decide', <String, dynamic>{
+      'approve': approve,
+      if (amount != null) 'amount': amount,
+      if (note != null) 'note': note,
+      if (eventTypeId != null) 'contribution_type_id': eventTypeId,
+      if (eventTypeId != null && dueDate != null) 'due_date': dueDate,
+    }));
+    return (d['called'] as num?)?.toInt() ?? 0;
+  }
 
   Future<void> payBenefit(final int id, {required final String method, final String? reference}) async =>
       _api.post('$_base/benefits/$id/pay', <String, dynamic>{'method': method, if (reference != null && reference.isNotEmpty) 'external_ref': reference});

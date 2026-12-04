@@ -8,7 +8,7 @@ import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
 
-type Tab = 'owing' | 'types' | 'promises';
+type Tab = 'owing' | 'debts' | 'types' | 'promises';
 const STATES = ['owing', 'overdue', 'paid', 'exempt', 'all'];
 const FREQUENCIES = ['monthly', 'one_time', 'event'];
 
@@ -24,6 +24,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
       <div class="g-toolbar" data-testid="g-c-toolbar">
         <div class="ph-chips g-seg">
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'owing'" (click)="go('owing')" data-testid="g-c-tab-owing">{{ i18n.t('g.c.owing') }}</button>
+          <button type="button" class="pill-tab" [class.is-active]="tab() === 'debts'" (click)="go('debts')" data-testid="g-c-tab-debts">{{ i18n.t('g.c.debts') }}</button>
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'types'" (click)="go('types')" data-testid="g-c-tab-types">{{ i18n.t('g.c.types') }}</button>
           <button type="button" class="pill-tab" [class.is-active]="tab() === 'promises'" (click)="go('promises')" data-testid="g-c-tab-promises">{{ i18n.t('g.c.promises') }}</button>
         </div>
@@ -53,6 +54,9 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
             <button type="button" class="btn-primary ph-btn" (click)="openType(null)" data-testid="g-c-type-new">+ {{ i18n.t('g.c.type.new') }}</button>
           }
         <span class="g-count">{{ i18n.t('g.count', shownCount()) }}</span>
+        }
+        @if (tab() === 'debts') {
+          <span class="g-count ph-bad" data-testid="g-c-debts-total">{{ i18n.t('g.c.debts.total', tsh(debtTotals()['total'] ?? 0)) }}</span>
         }
       </div>
 
@@ -118,6 +122,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                 <th class="text-right">{{ i18n.t('g.c.amount.each') }}</th>
                 <th>{{ i18n.t('g.c.frequency') }}</th>
                 <th>{{ i18n.t('g.c.due.day.short') }}</th>
+                <th class="text-right">{{ i18n.t('g.c.calls') }}</th>
                 <th>{{ i18n.t('g.c.mandatory') }}</th>
                 <th>{{ i18n.t('g.c.refundable') }}</th>
                 <th>{{ i18n.t('g.status') }}</th>
@@ -133,6 +138,11 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                     <td class="text-right">{{ tsh(t['amount']) }}</td>
                     <td>{{ i18n.t('g.freq.' + t['frequency']) }}</td>
                     <td>{{ t['frequency'] === 'monthly' ? t['due_day'] : '—' }}</td>
+                    <td class="text-right">
+                      @if (t['active'] && !t['calls']) {
+                        <span class="ph-badge ph-warn" [title]="i18n.t('g.c.not.called.hint')" [attr.data-testid]="'g-c-not-called-' + t['id']">{{ i18n.t('g.c.not.called') }}</span>
+                      } @else { {{ t['calls'] ?? 0 }} }
+                    </td>
                     <td>{{ t['mandatory'] ? i18n.t('g.yes') : i18n.t('g.no') }}</td>
                     <td [class.ph-good]="t['refundable']">{{ t['refundable'] ? i18n.t('g.yes') : i18n.t('g.no') }}</td>
                     <td><span class="ph-badge" [class]="t['active'] ? 'ph-good' : 'ph-bad'">{{ t['active'] ? i18n.t('g.running') : i18n.t('g.stopped') }}</span></td>
@@ -140,9 +150,51 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                     <td class="text-right"><app-row-menu [items]="orNone(typeMenu(t))" [testid]="'g-c-type-menu-' + t['id']" (picked)="typePicked($event, t)" /></td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="10" class="ph-muted">{{ i18n.t('g.c.types.none') }}</td></tr>
+                  <tr><td colspan="11" class="ph-muted">{{ i18n.t('g.c.types.none') }}</td></tr>
                 }
               </tbody>
+            </table>
+          </div>
+        }
+        @case ('debts') {
+          <div class="table-scroll-container fit-page" data-testid="g-c-debts">
+            <table class="grid-table g-grid">
+              <thead>
+                <tr>
+                <th class="no-col">#</th>
+                <th>{{ i18n.t('g.member') }}</th>
+                <th>{{ i18n.t('g.number') }}</th>
+                <th class="text-right">{{ i18n.t('g.c.debts.contrib') }}</th>
+                <th class="text-right">{{ i18n.t('g.c.debts.overdue') }}</th>
+                <th class="text-right">{{ i18n.t('g.c.debts.loans') }}</th>
+                <th class="text-right">{{ i18n.t('g.c.debts.sum') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of filtered(debts(), debtKeys); track d['member_id']) {
+                  <tr>
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="font-bold g-long" [title]="d['member_name']">{{ d['member_name'] }}</td>
+                    <td>{{ d['member_number'] || '—' }}</td>
+                    <td class="text-right">{{ tsh(d['contributions']) }} <span class="ph-muted">({{ d['contributions_count'] }})</span></td>
+                    <td class="text-right" [class.ph-bad]="d['overdue_count'] > 0">{{ d['overdue_count'] }}</td>
+                    <td class="text-right">{{ tsh(d['loans']) }}</td>
+                    <td class="text-right"><b class="ph-bad">{{ tsh(d['total']) }}</b></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="7" class="ph-muted">{{ i18n.t('g.c.debts.none') }}</td></tr>
+                }
+              </tbody>
+              @if (debts().length) {
+                <tfoot>
+                  <tr>
+                    <td></td><td class="font-bold" colspan="2">{{ i18n.t('g.total') }}</td>
+                    <td class="text-right font-bold">{{ tsh(debtTotals()['contributions'] ?? 0) }}</td><td></td>
+                    <td class="text-right font-bold">{{ tsh(debtTotals()['loans'] ?? 0) }}</td>
+                    <td class="text-right font-bold">{{ tsh(debtTotals()['total'] ?? 0) }}</td>
+                  </tr>
+                </tfoot>
+              }
             </table>
           </div>
         }
@@ -197,6 +249,20 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
         <label class="ph-row"><span>{{ i18n.t('g.c.mandatory') }}</span><input type="checkbox" [(ngModel)]="tf['mandatory']" name="tm" /></label>
         <label class="ph-row" [title]="i18n.t('g.c.refundable.hint')"><span>{{ i18n.t('g.c.refundable') }}</span><input type="checkbox" [(ngModel)]="tf['refundable']" name="trf" data-testid="g-c-refundable" /></label>
         @if (tf['id']) { <label class="ph-row"><span>{{ i18n.t('g.running') }}</span><input type="checkbox" [(ngModel)]="tf['active']" name="tac" /></label> }
+        @if (!tf['id']) {
+          <!-- a new contribution is called at once, so members owe it and it shows in the payment form -->
+          <label class="ph-row" [title]="i18n.t('g.c.call.now.hint')"><span>{{ i18n.t('g.c.call.now') }}</span><input type="checkbox" [(ngModel)]="tf['call_now']" name="tcn" data-testid="g-ct-call-now" /></label>
+          @if (tf['call_now']) {
+            @if (tf['frequency'] === 'monthly') {
+              <p class="ph-muted">{{ i18n.t('g.c.call.now.month') }}</p>
+            } @else {
+              <label class="ph-field">{{ i18n.t('g.c.due.date') }} *<input class="modal-input" type="date" [(ngModel)]="tf['call_due_date']" name="tcd" data-testid="g-ct-call-due" /></label>
+              @if (tf['frequency'] === 'event') {
+                <label class="ph-field">{{ i18n.t('g.c.event.for') }} *<input class="modal-input" [(ngModel)]="tf['call_label']" name="tcl" maxlength="120" [placeholder]="i18n.t('g.c.event.ph')" data-testid="g-ct-call-label" /></label>
+              }
+            }
+          }
+        }
       </div>
       <div slot="footer" class="flex gap-2">
         <button type="button" class="btn-outline ph-btn" (click)="typeOpen.set(false)">{{ i18n.t('common.cancel') }}</button>
@@ -261,6 +327,9 @@ export class GContributionsPage extends GBase implements OnInit {
   protected readonly total = signal(0);
   protected readonly types = signal<Row[]>([]);
   protected readonly promises = signal<Row[]>([]);
+  protected readonly debts = signal<Row[]>([]);
+  protected readonly debtTotals = signal<Row>({});
+  protected readonly debtKeys = ['member_name', 'member_number'];
 
   protected readonly typeOpen = signal(false);
   protected tf: Row = {};
@@ -277,6 +346,7 @@ export class GContributionsPage extends GBase implements OnInit {
   protected readonly promiseKeys = ['member_name', 'obligation_label', 'note'];
 
   protected shownCount(): number {
+    if (this.tab() === 'debts') return this.filtered(this.debts(), this.debtKeys).length;
     return this.tab() === 'types' ? this.filtered(this.types(), this.typeKeys).length : this.filtered(this.promises(), this.promiseKeys).length;
   }
 
@@ -325,6 +395,7 @@ export class GContributionsPage extends GBase implements OnInit {
     switch (this.tab()) {
       case 'types': return this.loadTypes();
       case 'promises': return this.loadPromises();
+      case 'debts': return this.loadDebts();
       default: return this.loadOwing(this.page());
     }
   }
@@ -350,6 +421,18 @@ export class GContributionsPage extends GBase implements OnInit {
     }
   }
 
+  /** Everyone who owes the group: unpaid contributions and what is left on loans, most first. */
+  async loadDebts(): Promise<void> {
+    this.error.set('');
+    try {
+      const d = await this.api.get('/debts');
+      this.debts.set((d['debts'] as Row[]) ?? []);
+      this.debtTotals.set((d['totals'] as Row) ?? {});
+    } catch (e) {
+      this.error.set(this.failed(e));
+    }
+  }
+
   async loadPromises(): Promise<void> {
     this.error.set('');
     try {
@@ -366,7 +449,7 @@ export class GContributionsPage extends GBase implements OnInit {
   }
 
   protected openType(t: Row | null): void {
-    this.tf = t ? { ...t, amount: String(t['amount'] ?? '') } : { frequency: 'monthly', due_day: 5, mandatory: true, active: true, amount: '' };
+    this.tf = t ? { ...t, amount: String(t['amount'] ?? '') } : { frequency: 'monthly', due_day: 5, mandatory: true, active: true, amount: '', call_now: true, call_due_date: this.today(), call_label: '' };
     this.typeOpen.set(true);
   }
 
@@ -385,9 +468,30 @@ export class GContributionsPage extends GBase implements OnInit {
     if (this.tf['frequency'] === 'monthly') body['due_day'] = Number(this.tf['due_day']) || 1;
     if (this.tf['id']) body['active'] = !!this.tf['active'];
     const id = this.tf['id'];
-    if (await this.act(() => (id ? this.api.put(`/contribution-types/${id}`, body) : this.api.post('/contribution-types', body)), this.i18n.t('g.saved'))) {
+    const name = String(body['name']).toLowerCase();
+    if (this.types().some((t) => t['active'] && t['id'] !== id && String(t['name']).trim().toLowerCase() === name)) return this.stop(this.i18n.t('g.c.name.taken'));
+    if (!id && this.tf['call_now']) {
+      body['call_now'] = true;
+      if (this.tf['frequency'] !== 'monthly') {
+        if (!this.tf['call_due_date']) return this.stop(this.i18n.t('g.need.due'));
+        body['call_due_date'] = this.tf['call_due_date'];
+      }
+      if (this.tf['frequency'] === 'event') {
+        const label = String(this.tf['call_label'] ?? '').trim();
+        if (!label) return this.stop(this.i18n.t('g.need.event'));
+        body['call_label'] = label;
+      }
+    }
+    let created = 0;
+    if (await this.act(async () => {
+      const res = id ? await this.api.put(`/contribution-types/${id}`, body) : await this.api.post('/contribution-types', body);
+      created = Number(res['created'] ?? 0);
+      return res;
+    })) {
       this.typeOpen.set(false);
+      this.done(created > 0 ? this.i18n.t('g.c.raised', created) : this.i18n.t('g.saved'));
       await this.loadTypes();
+      if (created > 0) await this.loadOwing(1);
     }
   }
 

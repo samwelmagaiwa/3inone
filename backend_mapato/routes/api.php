@@ -316,10 +316,16 @@ Route::middleware(['auth:sanctum', 'service:groups', \App\Http\Middleware\GroupV
     });
     Route::middleware('group_right:view_finance,record_payments,verify_payments')->group(function () {
         Route::get('obligations', [GroupContributionController::class, 'obligations']);
+        Route::get('debts', [GroupContributionController::class, 'debts']);
+        // the year's books: closed year by year (the chair), opened again only by the business owner
+        Route::get('years', [\App\Http\Controllers\API\Groups\GroupYearController::class, 'index']);
+        Route::get('years/{year}', [\App\Http\Controllers\API\Groups\GroupYearController::class, 'show'])->whereNumber('year');
         Route::get('members/{id}/statement', [GroupContributionController::class, 'statement'])->whereNumber('id');
         Route::get('promises', [GroupContributionController::class, 'promises']);
     });
     Route::post('promises', [GroupContributionController::class, 'storePromise'])->middleware('group_right:record_payments');
+    Route::post('years/{year}/close', [\App\Http\Controllers\API\Groups\GroupYearController::class, 'close'])->whereNumber('year')->middleware('group_right:manage_settings');
+    Route::post('years/{year}/reopen', [\App\Http\Controllers\API\Groups\GroupYearController::class, 'reopen'])->whereNumber('year')->middleware('group_right:manage_settings');
     Route::post('obligations/{id}/exempt', [GroupContributionController::class, 'exempt'])->whereNumber('id')->middleware('group_right:grant_exemptions');
 
     // Loans (phase 3): the member's side, the guarantors, then each leader's step.

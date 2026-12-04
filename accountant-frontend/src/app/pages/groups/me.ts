@@ -73,7 +73,8 @@ const SECTIONS: Record<string, Tab[]> = {
           <div class="ph-tile g-t-blue"><span class="ph-muted">{{ i18n.t('g.savings') }}</span><b>{{ tsh(n(balances()['savings'])) }}</b></div>
           <div class="ph-tile g-t-purple"><span class="ph-muted">{{ i18n.t('g.shares') }}</span><b>{{ tsh(n(balances()['shares'])) }}</b></div>
           <div class="ph-tile g-t-yellow"><span class="ph-muted">{{ i18n.t('g.cat.joining_fee') }}</span><b>{{ tsh(n(balances()['joining_fee'])) }}</b></div>
-          <div class="ph-tile g-t-red"><span class="ph-muted">{{ i18n.t('g.me.owe') }}</span><b [class.ph-bad]="owedTotal() > 0">{{ tsh(owedTotal()) }}</b></div>
+          <div class="ph-tile g-t-red" [title]="i18n.t('g.me.owe.hint')" data-testid="g-me-owe"><span class="ph-muted">{{ i18n.t('g.me.owe') }}</span><b [class.ph-bad]="owedTotal() > 0">{{ tsh(owedTotal()) }}</b></div>
+          @if (loansOwed() > 0) { <div class="ph-tile g-t-red" data-testid="g-me-owe-loans"><span class="ph-muted">{{ i18n.t('g.c.debts.loans') }}</span><b class="ph-bad">{{ tsh(loansOwed()) }}</b></div> }
           @if (n(ctx.me()?.['pending']) > 0) { <div class="ph-tile g-t-violet"><span class="ph-muted">{{ i18n.t('g.pending') }}</span><b class="ph-warn">{{ n(ctx.me()?.['pending']) }}</b></div> }
         </div>
       } @else {
@@ -490,12 +491,13 @@ const SECTIONS: Record<string, Tab[]> = {
                   <option [ngValue]="null">—</option>
                   @for (t of benefitTypes(); track t['id']) { <option [ngValue]="t['id']">{{ t['name'] }}</option> }
                 </select></label>
+              <!-- for whom: oneself or a dependant registered in the file (the entitlement goes ahead only for them) -->
               <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.me2.for.whom') }} <span class="g-req">*</span></span>
-                <input class="modal-input" [(ngModel)]="f['beneficiary']" name="wb" data-testid="g-me-w-who" /></label>
-              <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.rel') }} <span class="g-req">*</span></span>
-                <select class="modal-input" [(ngModel)]="f['relationship']" name="wr">
-                  @for (r of relationships; track r) { <option [value]="r">{{ i18n.t('g.rel.' + r) }}</option> }
+                <select class="modal-input" [(ngModel)]="f['who']" name="wb" data-testid="g-me-w-who">
+                  <option [ngValue]="'self'">{{ i18n.t('g.w.myself') }}</option>
+                  @for (d of dependants(); track d['id']) { <option [ngValue]="d['id']">{{ d['name'] }} · {{ i18n.t('g.rel.' + d['relationship']) }}</option> }
                 </select></label>
+              @if (!dependants().length) { <p class="ph-muted g-wide" data-testid="g-me-w-no-deps">{{ i18n.t('g.w.no.dependants') }}</p> }
               <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.me2.event') }} <span class="g-req">*</span></span>
                 <input class="modal-input" type="date" [(ngModel)]="f['event_date']" name="we" data-testid="g-me-w-date" /></label>
               <label class="g-cell"><span class="g-cell-label">{{ i18n.t('g.l.asked') }}</span>
@@ -569,7 +571,6 @@ export class GMePage extends GBase implements OnInit {
   protected readonly assets = signal<Row[]>([]);
   protected readonly voting = signal<Row | null>(null);
   protected readonly authorised = signal<string[]>([]);
-  protected readonly relationships = ['self', 'parent', 'spouse', 'child', 'parent_in_law', 'other'];
   protected readonly payments = signal<Row[]>([]);
   protected readonly loans = signal<Row[]>([]);
   protected readonly error = signal('');
@@ -582,7 +583,14 @@ export class GMePage extends GBase implements OnInit {
   protected readonly owing = computed<Row[]>(() => this.ctx.me()?.['owing'] ?? []);
   /** What the group holds for them: savings and shares (fees and contributions are paid to the group, not held). */
   protected readonly account = computed(() => this.n(this.balances()['savings']) + this.n(this.balances()['shares']));
-  protected readonly owedTotal = computed(() => this.owing().reduce((a, o) => a + this.n(o['remaining']), 0));
+  /** Everything they owe: contributions called and not paid, and what is left on their loans (the server adds them; older servers: contributions). */
+  protected readonly owedTotal = computed(() => {
+    const d = this.ctx.me()?.['debts'] as Row | null | undefined;
+    return d ? this.n(d['total']) : this.owing().reduce((a, o) => a + this.n(o['remaining']), 0);
+  });
+  protected readonly loansOwed = computed(() => this.n((this.ctx.me()?.['debts'] as Row | null | undefined)?.['loans']));
+  /** Their dependants registered in the file: help is asked only for them or for oneself. */
+  protected readonly dependants = computed<Row[]>(() => (this.ctx.me()?.['dependants'] as Row[] | undefined) ?? []);
 
   ngOnInit(): void {
     // the side menu opens a section: its first tab, read when needed; the same page follows the menu from one section to the next
@@ -773,7 +781,7 @@ export class GMePage extends GBase implements OnInit {
       }
       if (a === 'welfare') {
         this.benefitTypes.set((((await this.api.get('/benefit-types'))['types'] as Row[]) ?? []).filter((t) => t['active'] !== false));
-        this.f = { type_id: null, relationship: 'self', event_date: this.today() };
+        this.f = { type_id: null, who: 'self', event_date: this.today() };
       }
       if (a === 'hire') {
         this.assets.set(((await this.api.get('/assets'))['assets'] as Row[]) ?? []);
@@ -833,12 +841,13 @@ export class GMePage extends GBase implements OnInit {
     }
     if (a === 'welfare') {
       if (!f['type_id']) return this.stop(this.i18n.t('g.me3.need.what'));
-      if (String(f['beneficiary'] ?? '').trim().length < 2) return this.stop(this.i18n.t('g.me3.need.who'));
+      const dep = f['who'] === 'self' ? null : this.dependants().find((d) => Number(d['id']) === Number(f['who']));
+      if (f['who'] !== 'self' && !dep) return this.stop(this.i18n.t('g.me3.need.who'));
       if (!f['event_date']) return this.stop(this.i18n.t('g.me3.need.date'));
       path = '/me/benefits';
-      body = { type_id: f['type_id'], beneficiary: String(f['beneficiary']).trim(), relationship: f['relationship'], event_date: f['event_date'],
+      body = { type_id: f['type_id'], ...(dep ? { dependant_id: dep['id'] } : { relationship: 'self' }), event_date: f['event_date'],
         ...(this.amount(f['amount']) > 0 ? { amount: this.amount(f['amount']) } : {}), ...(String(f['description'] ?? '').trim() ? { description: String(f['description']).trim() } : {}) };
-      summary = `${this.benefitTypes().find((t) => Number(t['id']) === Number(f['type_id']))?.['name'] ?? ''} · ${String(f['beneficiary']).trim()}`;
+      summary = `${this.benefitTypes().find((t) => Number(t['id']) === Number(f['type_id']))?.['name'] ?? ''} · ${dep ? dep['name'] : this.i18n.t('g.w.myself')}`;
     }
     if (a === 'hire') {
       const qty = Math.floor(Number(f['quantity']) || 0);

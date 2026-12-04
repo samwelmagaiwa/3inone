@@ -415,6 +415,8 @@ class GroupMe {
     this.groupName,
     this.groupLogoUrl,
     this.owing = const <GroupObligation>[],
+    this.debts,
+    this.dependants = const <GroupDependantRef>[],
     this.promises = const <GroupPromise>[],
     this.keepsAssets = false,
     this.nextMeetingTitle,
@@ -442,6 +444,8 @@ class GroupMe {
       groupName: _str(j['group'] is Map ? (j['group'] as Map)['name'] : null),
       groupLogoUrl: _str(j['group'] is Map ? (j['group'] as Map)['logo_url'] : null),
       owing: <GroupObligation>[for (final dynamic o in (j['owing'] as List? ?? const <dynamic>[])) GroupObligation.fromJson(Map<String, dynamic>.from(o as Map))],
+      debts: j['debts'] is Map ? GroupDebts.fromJson(Map<String, dynamic>.from(j['debts'] as Map)) : null,
+      dependants: <GroupDependantRef>[for (final dynamic d in (j['dependants'] as List? ?? const <dynamic>[])) GroupDependantRef.fromJson(Map<String, dynamic>.from(d as Map))],
       promises: <GroupPromise>[for (final dynamic p in (j['promises'] as List? ?? const <dynamic>[])) GroupPromise.fromJson(Map<String, dynamic>.from(p as Map))],
       keepsAssets: j['keeps_assets'] == true,
       nextMeetingTitle: _str(j['next_meeting'] is Map ? (j['next_meeting'] as Map)['title'] : null),
@@ -473,6 +477,15 @@ class GroupMe {
 
   /// The contributions they still owe, oldest first.
   final List<GroupObligation> owing;
+
+  /// Everything they owe: contributions called and not paid, and what is left on their loans (null from an older server).
+  final GroupDebts? debts;
+
+  /// Their dependants registered in the file: help (welfare) is asked only for them or for oneself.
+  final List<GroupDependantRef> dependants;
+
+  /// What they owe in all: the server's sum, else (an older server) the contributions alone.
+  double get owedTotal => debts?.total ?? owing.fold<double>(0, (final double a, final GroupObligation o) => a + o.remaining);
   final List<GroupPromise> promises;
 
   /// Keeps one of the group's assets (or manages the register): the hires section is theirs.
@@ -513,6 +526,8 @@ class GroupMe {
         groupName: groupName,
         groupLogoUrl: groupLogoUrl,
         owing: owing,
+        debts: debts,
+        dependants: dependants,
         promises: promises,
         nextMeetingTitle: nextMeetingTitle,
         nextMeetingAt: nextMeetingAt,
@@ -547,6 +562,7 @@ class GroupContributionType {
     this.startsOn,
     this.endsOn,
     this.active = true,
+    this.calls,
   });
 
   factory GroupContributionType.fromJson(final Map<String, dynamic> j) => GroupContributionType(
@@ -560,6 +576,7 @@ class GroupContributionType {
         startsOn: _str(j['starts_on']),
         endsOn: _str(j['ends_on']),
         active: j['active'] != false,
+        calls: _int(j['calls']),
       );
 
   final int id;
@@ -572,6 +589,99 @@ class GroupContributionType {
   final String? startsOn;
   final String? endsOn;
   final bool active;
+
+  /// How many times it was called (null from an older server). Never called: nobody owes it, so it is not in the payment form yet.
+  final int? calls;
+
+  bool get notCalled => active && calls == 0;
+}
+
+/// What a member owes the group: contributions called and not paid, and what is left on running loans.
+class GroupDebts {
+  const GroupDebts({required this.contributions, required this.loans, required this.total, this.loansCount = 0});
+
+  factory GroupDebts.fromJson(final Map<String, dynamic> j) =>
+      GroupDebts(contributions: _num(j['contributions']), loans: _num(j['loans']), total: _num(j['total']), loansCount: _int(j['loans_count']) ?? 0);
+
+  final double contributions;
+  final double loans;
+  final double total;
+  final int loansCount;
+}
+
+/// One member in the leaders' list of debts.
+class GroupDebtRow {
+  const GroupDebtRow({
+    required this.memberId,
+    required this.memberName,
+    required this.contributions,
+    required this.loans,
+    required this.total,
+    this.memberNumber,
+    this.contributionsCount = 0,
+    this.overdueCount = 0,
+  });
+
+  factory GroupDebtRow.fromJson(final Map<String, dynamic> j) => GroupDebtRow(
+        memberId: _int(j['member_id']) ?? 0,
+        memberName: '${j['member_name'] ?? ''}',
+        memberNumber: _str(j['member_number']),
+        contributions: _num(j['contributions']),
+        contributionsCount: _int(j['contributions_count']) ?? 0,
+        overdueCount: _int(j['overdue_count']) ?? 0,
+        loans: _num(j['loans']),
+        total: _num(j['total']),
+      );
+
+  final int memberId;
+  final String memberName;
+  final String? memberNumber;
+  final double contributions;
+  final int contributionsCount;
+  final int overdueCount;
+  final double loans;
+  final double total;
+}
+
+/// A dependant registered in a member's file, as the welfare form offers it.
+class GroupDependantRef {
+  const GroupDependantRef({required this.id, required this.name, required this.relationship});
+
+  factory GroupDependantRef.fromJson(final Map<String, dynamic> j) => GroupDependantRef(id: _int(j['id']) ?? 0, name: '${j['name'] ?? ''}', relationship: '${j['relationship'] ?? 'other'}');
+
+  final int id;
+  final String name;
+  final String relationship;
+}
+
+/// One of the group's years: open or closed, with the figures kept when it was closed.
+class GroupYear {
+  const GroupYear({required this.year, required this.status, this.canClose = false, this.canReopen = false, this.blockedBy, this.closedAt, this.note, this.reopenReason, this.summary});
+
+  factory GroupYear.fromJson(final Map<String, dynamic> j) => GroupYear(
+        year: _int(j['year']) ?? 0,
+        status: '${j['status'] ?? 'open'}',
+        canClose: j['can_close'] == true,
+        canReopen: j['can_reopen'] == true,
+        blockedBy: _str(j['blocked_by']),
+        closedAt: _str(j['closed_at']),
+        note: _str(j['note']),
+        reopenReason: _str(j['reopen_reason']),
+        summary: j['summary'] is Map ? Map<String, dynamic>.from(j['summary'] as Map) : null,
+      );
+
+  final int year;
+  final String status;
+  final bool canClose;
+  final bool canReopen;
+  final String? blockedBy;
+  final String? closedAt;
+  final String? note;
+  final String? reopenReason;
+  final Map<String, dynamic>? summary;
+
+  bool get closed => status == 'closed';
+  double figure(final String key) => _num(summary?[key]);
 }
 
 /// What one member owes for one contribution in one period, and where it stands.

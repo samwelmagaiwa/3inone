@@ -121,6 +121,7 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
                 @for (o of owing(); track o['id']) { <option [ngValue]="o['id']">{{ o['label'] || o['type_name'] }} · {{ i18n.t('g.p.left', tsh(o['remaining'])) }}</option> }
               </select></label>
             @if (member() && !owing().length) { <p class="ph-muted">{{ i18n.t('g.p.nothing.owed') }}</p> }
+            <p class="ph-muted" data-testid="g-pf-call-first">{{ i18n.t('g.p.call.first') }}</p>
           }
           @if (kind() === 'loan_repayment') {
             <label class="ph-field">{{ i18n.t('g.p.which.loan') }}

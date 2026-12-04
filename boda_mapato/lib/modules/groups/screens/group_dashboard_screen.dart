@@ -442,7 +442,8 @@ class _MyGlance extends StatelessWidget with GlowSectionWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final double owed = me.owing.fold<double>(0, (final double a, final GroupObligation o) => a + o.remaining);
+    // everything owed: contributions called and not paid, and what is left on loans
+    final double owed = me.owedTotal;
     final bool late = me.owing.any((final GroupObligation o) => o.state == 'overdue');
     final double shares = me.balances?['shares'] ?? 0;
     final double savings = me.balances?['savings'] ?? 0;
@@ -680,6 +681,10 @@ class _MyMoneyScreenState extends State<MyMoneyScreen> {
                       tsh(me.owing.fold<double>(0, (final double a, final GroupObligation o) => a + o.remaining)),
                       valueColor: me.owing.any((final GroupObligation o) => o.state == 'overdue') ? ThemeConstants.errorText : ThemeConstants.warningAmber,
                     ),
+                  if ((me.debts?.loans ?? 0) > 0)
+                    GroupDetailRow(sw ? 'Deni la mikopo' : 'Loans owed', tsh(me.debts!.loans), valueColor: ThemeConstants.warningAmber, key: const Key('grp_my_loans_owed')),
+                  if ((me.debts?.total ?? 0) > 0)
+                    GroupDetailRow(sw ? 'Jumla ninayodaiwa' : 'All I owe', tsh(me.debts!.total), valueColor: ThemeConstants.errorText, key: const Key('grp_my_owed_total')),
                   if (me.pending > 0) GroupDetailRow(sw ? 'Yanasubiri uthibitisho' : 'Waiting for verification', '${me.pending}', valueColor: ThemeConstants.warningAmber),
                 ],
               ),

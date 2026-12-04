@@ -10,7 +10,7 @@ import { GBase } from './g-base';
 import { MemberPick, PickedMember } from './member-pick';
 import { G_OFFICES } from './members';
 
-type Tab = 'values' | 'offices' | 'rights' | 'codes' | 'logo' | 'log';
+type Tab = 'values' | 'offices' | 'rights' | 'years' | 'codes' | 'logo' | 'log';
 /** Offices more than one member may hold at a time (the projects committee); every other office has one holder. */
 const SHARED_OFFICES = ['kamati_miradi'];
 /** The ways a group can take money, in the order they are offered (M-Koba: M-Pesa's account for savings groups). */
@@ -254,6 +254,53 @@ const KEYS = [
             </div>
           </div>
         }
+        @case ('years') {
+          <!-- the group's years: each closed in turn (its figures kept); the next year is then the open one, debts carry on into it -->
+          <div class="table-scroll-container fit-page" data-testid="g-s-years">
+            <table class="grid-table g-grid">
+              <thead>
+                <tr>
+                <th class="no-col">#</th>
+                <th>{{ i18n.t('g.y.year') }}</th>
+                <th>{{ i18n.t('g.status') }}</th>
+                <th class="text-right">{{ i18n.t('g.y.cash.start') }}</th>
+                <th class="text-right">{{ i18n.t('g.y.in') }}</th>
+                <th class="text-right">{{ i18n.t('g.y.out') }}</th>
+                <th class="text-right">{{ i18n.t('g.y.cash.end') }}</th>
+                <th class="text-right">{{ i18n.t('g.savings') }}</th>
+                <th class="text-right">{{ i18n.t('g.c.debts') }}</th>
+                <th>{{ i18n.t('g.y.closed.on') }}</th>
+                <th>{{ i18n.t('g.note') }}</th>
+                <th class="text-right">{{ i18n.t('g.actions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (y of years(); track y['year']) {
+                  <tr>
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="font-bold">{{ y['year'] }}</td>
+                    <td><span class="ph-badge" [class]="y['status'] === 'closed' ? 'ph-good' : 'ph-warn'" [attr.data-testid]="'g-y-status-' + y['year']">{{ i18n.t('g.y.' + y['status']) }}</span></td>
+                    @if (y['summary']; as sm) {
+                      <td class="text-right">{{ tsh(sm['cash_start']) }}</td>
+                      <td class="text-right">{{ tsh(sm['money_in']) }}</td>
+                      <td class="text-right">{{ tsh(sm['money_out']) }}</td>
+                      <td class="text-right font-bold">{{ tsh(sm['cash_end']) }}</td>
+                      <td class="text-right">{{ tsh(sm['savings_total']) }}</td>
+                      <td class="text-right ph-bad">{{ tsh(n(sm['owing_contributions']) + n(sm['owing_loans'])) }}</td>
+                    } @else {
+                      <td class="ph-muted" colspan="6">{{ y['blocked_by'] && y['blocked_by'] !== 'year_not_ended' ? i18n.t('g.y.why.' + y['blocked_by']) : i18n.t('g.y.running') }}</td>
+                    }
+                    <td>{{ y['closed_at'] ? when(y['closed_at']) : '—' }}</td>
+                    <td class="g-long" [title]="y['reopen_reason'] || y['note'] || '—'">{{ y['status'] === 'open' && y['reopen_reason'] ? i18n.t('g.y.reopened', y['reopen_reason']) : (y['note'] || '—') }}</td>
+                    <td class="text-right"><app-row-menu [items]="yearMenu(y)" [testid]="'g-y-menu-' + y['year']" (picked)="yearPicked($event, y)" /></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="12" class="ph-muted">{{ i18n.t('g.none') }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
         @case ('log') {
           <div class="table-scroll-container fit-page" data-testid="g-s-log">
             <table class="grid-table g-grid">
@@ -283,6 +330,49 @@ const KEYS = [
         }
       }
     </div>
+
+    <!-- a year's figures: the group and each member at its end -->
+    <app-modal-dialog [show]="!!yearView()" [eyebrow]="i18n.t('g.s.tab.years')" [title]="i18n.t('g.y.summary', yearView()?.['year'] ?? '')" size="lg" (close)="yearView.set(null)">
+      <div slot="body" class="ph-page" style="gap: 10px" data-testid="g-y-summary">
+        @if (yearView(); as sm) {
+          <div class="table-scroll-container">
+            <table class="grid-table g-grid">
+              <thead><tr>
+                <th class="no-col">#</th><th>{{ i18n.t('g.member') }}</th><th>{{ i18n.t('g.number') }}</th>
+                <th class="text-right">{{ i18n.t('g.savings') }}</th><th class="text-right">{{ i18n.t('g.shares') }}</th>
+                <th class="text-right">{{ i18n.t('g.y.contrib.paid') }}</th><th class="text-right">{{ i18n.t('g.c.debts.contrib') }}</th>
+                <th class="text-right">{{ i18n.t('g.c.debts.loans') }}</th><th class="text-right">{{ i18n.t('g.c.debts.sum') }}</th>
+              </tr></thead>
+              <tbody>
+                @for (m of sm['members'] ?? []; track m['id']) {
+                  <tr>
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="font-bold g-long" [title]="m['name']">{{ m['name'] }}</td>
+                    <td>{{ m['number'] || '—' }}</td>
+                    <td class="text-right">{{ tsh(m['savings']) }}</td>
+                    <td class="text-right">{{ tsh(m['shares']) }}</td>
+                    <td class="text-right">{{ tsh(m['contributions_paid']) }}</td>
+                    <td class="text-right">{{ tsh(m['owing_contributions']) }}</td>
+                    <td class="text-right">{{ tsh(m['owing_loans']) }}</td>
+                    <td class="text-right" [class.ph-bad]="m['owing_total'] > 0">{{ tsh(m['owing_total']) }}</td>
+                  </tr>
+                } @empty { <tr><td colspan="9" class="ph-muted">{{ i18n.t('g.none') }}</td></tr> }
+              </tbody>
+              <tfoot><tr>
+                <td></td><td class="font-bold" colspan="2">{{ i18n.t('g.total') }}</td>
+                <td class="text-right font-bold">{{ tsh(sm['savings_total']) }}</td><td class="text-right font-bold">{{ tsh(sm['shares_total']) }}</td><td></td>
+                <td class="text-right font-bold">{{ tsh(sm['owing_contributions']) }}</td><td class="text-right font-bold">{{ tsh(sm['owing_loans']) }}</td>
+                <td class="text-right font-bold">{{ tsh(n(sm['owing_contributions']) + n(sm['owing_loans'])) }}</td>
+              </tr></tfoot>
+            </table>
+          </div>
+          <p class="ph-muted">{{ i18n.t('g.y.cash.line', tsh(sm['cash_start']), tsh(sm['money_in']), tsh(sm['money_out']), tsh(sm['cash_end'])) }}</p>
+        }
+      </div>
+      <div slot="footer" class="flex gap-2">
+        <button type="button" class="btn-outline ph-btn" (click)="yearView.set(null)">{{ i18n.t('common.close') }}</button>
+      </div>
+    </app-modal-dialog>
 
     <!-- give or change an office -->
     <app-modal-dialog [show]="officeOpen()" [eyebrow]="i18n.t('g.s.tab.rights')" [title]="officeFor() ? i18n.t('g.r2.change') : i18n.t('g.r2.give')" size="md" (close)="officeOpen.set(false)">
@@ -392,12 +482,15 @@ export class GSettingsPage extends GBase implements OnInit {
   protected readonly codes = signal<Row[]>([]);
   protected readonly log = signal<Row[]>([]);
   protected readonly logMore = signal(false);
+  protected readonly years = signal<Row[]>([]);
+  protected readonly yearView = signal<Row | null>(null);
 
   /** The tabs this person may open. */
   protected readonly tabs = computed<Tab[]>(() => {
     const t: Tab[] = ['values'];
     if (this.can('view_members')) t.push('offices');
     if (this.can('manage_offices')) t.push('rights');
+    if (this.can('view_finance', 'record_payments', 'verify_payments')) t.push('years');
     if (this.can('manage_members')) t.push('codes');
     if (this.ctx.isOwner()) t.push('logo');
     if (this.can('view_audit')) t.push('log');
@@ -433,6 +526,7 @@ export class GSettingsPage extends GBase implements OnInit {
           return await this.loadLeaders();
         case 'codes': return this.codes.set(((await this.api.get('/invitations'))['group'] as Row[]) ?? []);
         case 'log': return await this.loadLog(false);
+        case 'years': return this.years.set(((await this.api.get('/years'))['years'] as Row[]) ?? []);
         default: return;
       }
     } catch (e) {
@@ -455,6 +549,36 @@ export class GSettingsPage extends GBase implements OnInit {
     this.pmWas = JSON.stringify(this.pm);
     this.methodsConfigured.set(m['configured'] === true);
     this.canMethods.set(m['can_manage'] === true);
+  }
+
+  /** A year's three dots: see its figures; close it (the chair, once it can be); open the latest closed one again (the business owner). */
+  protected yearMenu(y: Row): MenuItem[] {
+    const items: MenuItem[] = [{ id: 'view', label: this.i18n.t('g.y.view'), testid: 'g-y-view-' + y['year'] }];
+    if (y['status'] === 'open' && this.can('manage_settings')) {
+      items.push({ id: 'close', label: this.i18n.t('g.y.close'), primary: true, disabled: !y['can_close'], testid: 'g-y-close-' + y['year'] });
+    }
+    if (y['can_reopen'] && this.ctx.isOwner()) items.push({ id: 'reopen', label: this.i18n.t('g.y.reopen'), danger: true, testid: 'g-y-reopen-' + y['year'] });
+    return items;
+  }
+
+  protected async yearPicked(id: string, y: Row): Promise<void> {
+    const year = Number(y['year']);
+    if (id === 'view') {
+      if (y['summary']) return this.yearView.set(y['summary'] as Row);
+      if (await this.act(async () => this.yearView.set(((await this.api.get(`/years/${year}`))['summary'] as Row) ?? null))) return;
+      return;
+    }
+    if (id === 'close') {
+      if (!y['can_close']) return this.stop(this.i18n.t('g.y.why.' + (y['blocked_by'] ?? 'year_not_ended')));
+      if (!(await this.sure(this.i18n.t('g.y.close'), this.i18n.t('g.y.close.sure', year, year + 1), this.i18n.t('g.y.close')))) return;
+      if (await this.act(() => this.api.post(`/years/${year}/close`), this.i18n.t('g.y.closed.done', year))) await this.go('years');
+      return;
+    }
+    if (id === 'reopen') {
+      const why = await this.reason(this.i18n.t('g.y.reopen'), this.i18n.t('g.y.reopen.sure', year), this.i18n.t('g.y.reopen'));
+      if (why === null || why.trim().length < 3) return;
+      if (await this.act(() => this.api.post(`/years/${year}/reopen`, { reason: why.trim() }), this.i18n.t('g.saved'))) await this.go('years');
+    }
   }
 
   /** Have the payment methods been changed in the form? */

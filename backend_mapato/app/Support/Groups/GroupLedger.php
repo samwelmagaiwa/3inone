@@ -213,6 +213,8 @@ final class GroupLedger
         if ($category === 'expense' && trim((string) ($data['payee'] ?? '')) === '') {
             throw new InvalidArgumentException('payee_required');
         }
+        // nothing is recorded on a day of a year whose books are closed
+        GroupYears::guard($data['paid_on'] ?? null);
         self::check(['category' => $category, 'direction' => $direction, 'amount' => (float) $data['amount'], 'member_id' => $memberId] + $link);
 
         for ($try = 0; $try < 5; $try++) {
@@ -283,6 +285,7 @@ final class GroupLedger
 
     private static function verifyNow(object $tx, string $by): string
     {
+        GroupYears::guard((string) $tx->paid_on);
         // The balance it depends on may have moved since it was sent (another withdrawal, another payment to the same contribution).
         self::check([
             'category' => (string) $tx->category, 'direction' => (string) $tx->direction, 'amount' => (float) $tx->amount,
