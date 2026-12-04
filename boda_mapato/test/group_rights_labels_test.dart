@@ -7,7 +7,7 @@ void main() {
       for (final GroupRightArea a in groupRightAreas)
         for (final GroupRight r in a.$3) r.$1,
     ];
-    expect(keys.length, 40); // correct_records added 2026-12-04
+    expect(keys.length, 41); // correct_records and verify_own_payments added 2026-12-04
     expect(keys.toSet().length, keys.length, reason: 'a permission listed twice');
 
     for (final GroupRightArea a in groupRightAreas) {

@@ -48,6 +48,7 @@ final class GroupOffices
      *   record_payments   record a payment on a member's behalf (it still waits for verification)
      *   verify_payments   verify or reject a submitted payment (never one's own)
      *   reverse_payments  put a verified payment right with a reversal
+     *   verify_own_payments  verify (or turn down) a payment one recorded oneself, or one's own payment (the chair has it; others when given)
      *   correct_records   change or delete a payment, a contribution or one member's charge entered by mistake (never one's own money)
      *   manage_contributions  set up contributions and raise a call (a month's JAMII, an event)
      *   grant_exemptions  excuse a member from a contribution (udhuru), with the reason
@@ -84,7 +85,7 @@ final class GroupOffices
      */
     public const RIGHTS = [
         'view_members', 'manage_members', 'approve_members', 'view_sensitive', 'view_finance',
-        'record_payments', 'verify_payments', 'reverse_payments', 'correct_records', 'manage_offices', 'manage_settings', 'view_audit',
+        'record_payments', 'verify_payments', 'reverse_payments', 'verify_own_payments', 'correct_records', 'manage_offices', 'manage_settings', 'view_audit',
         'manage_contributions', 'grant_exemptions', 'record_payouts',
         'view_loans', 'recommend_loans', 'approve_loans', 'view_benefits', 'approve_benefits',
         'manage_assets', 'decide_hire_charges',

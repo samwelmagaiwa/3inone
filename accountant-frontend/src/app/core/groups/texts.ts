@@ -301,6 +301,7 @@ export const G_TEXTS: Record<string, [sw: string, en: string]> = {
   'g.perm.record_payments': ['Kurekodi malipo', 'Record payments'],
   'g.perm.verify_payments': ['Kuhakiki malipo', 'Verify payments'],
   'g.perm.reverse_payments': ['Kurudisha malipo yaliyokosewa', 'Reverse payments made by mistake'],
+  'g.perm.verify_own_payments': ['Kuthibitisha malipo aliyoyaingiza mwenyewe au yake mwenyewe', 'Verify payments they recorded themselves, or their own'],
   'g.perm.correct_records': ['Kubadilisha au kufuta malipo, michango na madeni yaliyokosewa', 'Change or delete payments, contributions and charges entered by mistake'],
   'g.perm.record_payouts': ['Kurekodi fedha zilizotolewa', 'Record money paid out'],
   'g.perm.manage_payment_methods': ['Namba za kulipia', 'Payment numbers'],

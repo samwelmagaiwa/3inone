@@ -192,10 +192,14 @@ class GroupsApprovalsTest extends TestCase
         foreach (\App\Support\Groups\GroupOffices::RIGHTS as $r) {
             $this->assertContains($r, $rights, $r);
         }
-        // so the chair records a member's payment (someone else still verifies it)
+        // so the chair records a member's payment and, holding verify_own_payments (2026-12-04, the user's decision), verifies it himself
         $tx = $this->api($this->people['chair'], 'POST', '/transactions', ['member_id' => $this->ids['asha'], 'category' => 'savings', 'amount' => 10000, 'method' => 'cash'])
             ->assertCreated()->json('data.transaction.id');
-        $this->api($this->people['chair'], 'POST', "/transactions/{$tx}/verify")->assertStatus(403);
+        $this->api($this->people['chair'], 'POST', "/transactions/{$tx}/verify")->assertOk()->assertJsonPath('data.transaction.status', 'verified');
+        // his own money too
+        $own = $this->api($this->people['chair'], 'POST', '/transactions', ['member_id' => $this->ids['chair'], 'category' => 'savings', 'amount' => 5000, 'method' => 'cash'])
+            ->assertCreated()->json('data.transaction.id');
+        $this->api($this->people['chair'], 'POST', "/transactions/{$own}/verify")->assertOk();
 
         // the chair does not want the office: he gives it to the vice chair, and holds no office himself after that
         $this->api($this->people['chair'], 'PUT', "/members/{$this->ids['chair']}/office", ['office' => null])->assertStatus(403);

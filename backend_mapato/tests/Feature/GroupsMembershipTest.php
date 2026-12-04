@@ -96,8 +96,9 @@ class GroupsMembershipTest extends TestCase
 
         // Still pending: nothing counts yet.
         $this->api($owner, 'POST', "/members/{$id}/status", ['action' => 'approve'])->assertStatus(422);
-        // Whoever recorded it cannot verify it.
-        $this->api($owner, 'POST', "/transactions/{$tx}/verify")->assertStatus(403)->assertJsonPath('code', 'own_submission');
+        // Whoever recorded it cannot verify it, unless they hold verify_own_payments: a treasurer's own entry waits for someone else.
+        $own = $this->api($treasurer, 'POST', '/transactions', ['member_id' => $id, 'category' => 'savings', 'amount' => 1000, 'method' => 'cash'])->assertCreated()->json('data.transaction.id');
+        $this->api($treasurer, 'POST', "/transactions/{$own}/verify")->assertStatus(403)->assertJsonPath('code', 'own_submission');
 
         $this->api($treasurer, 'POST', "/transactions/{$tx}/verify")->assertOk()
             ->assertJsonPath('data.transaction.status', 'verified')->assertJsonPath('data.transaction.receipt_number', 'RC-000001');

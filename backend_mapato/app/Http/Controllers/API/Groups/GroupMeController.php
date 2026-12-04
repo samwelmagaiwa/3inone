@@ -36,8 +36,11 @@ class GroupMeController extends Controller
 
         $waiting = [];
         if (in_array('verify_payments', $rights, true)) {
-            $waiting['payments_to_verify'] = $notMine(DB::table('group_transactions')->where('status', GroupLedger::PENDING)
-                ->where(fn ($w) => $w->whereNull('submitted_by')->orWhere('submitted_by', '!=', $uid)), 'member_id')->count();
+            // with verify_own_payments their own entries and their own money wait for them too
+            $waiting['payments_to_verify'] = in_array('verify_own_payments', $rights, true)
+                ? DB::table('group_transactions')->where('status', GroupLedger::PENDING)->count()
+                : $notMine(DB::table('group_transactions')->where('status', GroupLedger::PENDING)
+                    ->where(fn ($w) => $w->whereNull('submitted_by')->orWhere('submitted_by', '!=', $uid)), 'member_id')->count();
         }
         if (in_array('approve_members', $rights, true)) {
             $waiting['applications'] = DB::table('group_members')->where('status', GroupMembers::SUBMITTED)->count();

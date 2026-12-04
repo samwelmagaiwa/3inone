@@ -92,7 +92,8 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
   Future<void> _act(final GroupTransaction t) async {
     final bool sw = context.read<LocalizationService>().isSwahili;
     final GroupMe me = widget.me;
-    final bool mine = me.member != null && me.member!.id == t.memberId;
+    // their own money waits for someone else, unless they hold verify_own_payments (the chair with the office, the business owner)
+    final bool mine = me.member != null && me.member!.id == t.memberId && !me.isOwner && !me.can('verify_own_payments');
     final String? picked = await groupActions(
       context,
       title: '${categoryLabel(sw: sw, category: t.category)} · ${t.memberName ?? ''} · ${tsh(t.amount)}',

@@ -217,6 +217,12 @@ class GroupTransactionController extends Controller
         ]);
     }
 
+    /** May this person check their own entries and their own money (the business owner, or verify_own_payments)? */
+    private static function mayVerifyOwn($user): bool
+    {
+        return GroupAccess::isOwner($user) || GroupAccess::can($user, 'verify_own_payments');
+    }
+
     public function verify(Request $request, int $id): JsonResponse
     {
         $tx = $this->transaction($id);
@@ -225,7 +231,9 @@ class GroupTransactionController extends Controller
         }
         $user = $request->user();
         $me = GroupAccess::member($user);
-        if ($why = GroupLedger::selfCheck($tx, (string) $user->id, $me === null ? null : (int) $me['id'])) {
+        // nobody checks their own entry or their own money, unless they hold verify_own_payments (the chair with the office, the business
+        // owner, or a leader given it in Roles & permissions); it is still kept in the activity log under their name
+        if (!self::mayVerifyOwn($user) && ($why = GroupLedger::selfCheck($tx, (string) $user->id, $me === null ? null : (int) $me['id']))) {
             return $this->fail($why, 403);
         }
         try {
@@ -251,7 +259,7 @@ class GroupTransactionController extends Controller
         $user = $request->user();
         $me = GroupAccess::member($user);
         // turning down takes no money in: the business owner may turn down a payment they entered themself (a mistake)
-        if (!GroupAccess::isOwner($user) && ($why = GroupLedger::selfCheck($tx, (string) $user->id, $me === null ? null : (int) $me['id']))) {
+        if (!self::mayVerifyOwn($user) && ($why = GroupLedger::selfCheck($tx, (string) $user->id, $me === null ? null : (int) $me['id']))) {
             return $this->fail($why, 403);
         }
         try {
@@ -272,7 +280,7 @@ class GroupTransactionController extends Controller
             return response()->json(['success' => false, 'message' => 'Malipo hayapo. / Payment not found.'], 404);
         }
         $me = GroupAccess::member($request->user());
-        if ($me !== null && (int) $tx->member_id === (int) $me['id'] && !GroupAccess::isOwner($request->user())) {
+        if ($me !== null && (int) $tx->member_id === (int) $me['id'] && !self::mayVerifyOwn($request->user())) {
             return $this->fail('own_payment', 403);
         }
         try {
