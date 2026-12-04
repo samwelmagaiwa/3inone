@@ -6,6 +6,7 @@ import { GroupsContext } from '../../core/groups/groups-context.service';
 import { printSlip } from '../../core/groups/print';
 import { I18nService } from '../../core/i18n.service';
 import { ConfirmService } from '../../core/services/confirm.service';
+import { PeriodMode, PeriodPick, periodOf } from '../../shared/components/period-picker/period-picker';
 import { MenuItem } from '../../shared/components/row-menu/row-menu';
 import { ToastService } from '../../core/services/toast.service';
 
@@ -34,12 +35,65 @@ export abstract class GBase {
   /** What is typed in the page's search box (the toolbar). Lists the server cannot search are narrowed here, as one types. */
   protected readonly find = signal('');
 
-  /** The rows whose [keys] hold what was typed (all of them when nothing was). */
-  protected filtered(rows: Row[] | null | undefined, keys: string[]): Row[] {
+  /** The rows whose [keys] hold what was typed (all of them when nothing was), and, given [dateKey], whose date is in the period chosen. */
+  protected filtered(rows: Row[] | null | undefined, keys: string[], dateKey?: string | string[]): Row[] {
     const q = this.find().trim().toLowerCase();
-    const list = rows ?? [];
+    const list = dateKey ? this.dated(rows ?? [], dateKey) : rows ?? [];
     if (!q) return list;
     return list.filter((r) => keys.some((k) => String(r[k] ?? '').toLowerCase().includes(q)));
+  }
+
+  // ---- the page's date filter: all dates, or a day, week, month or year (the toolbar's app-g-dates)
+  protected readonly dOn = signal(false);
+  protected readonly dMode = signal<PeriodMode>('month');
+  protected readonly dDate = signal(today());
+
+  /** The rows whose date ([key], or the first of [keys] a row has) is in the period chosen; all of them for all dates. */
+  protected dated(rows: Row[], key: string | string[]): Row[] {
+    const range = this.dRange();
+    if (!range) return rows;
+    const keys = Array.isArray(key) ? key : [key];
+    return rows.filter((r) => {
+      const k = keys.find((x) => r[x]);
+      const d = k ? String(r[k]).slice(0, 10) : '';
+      return d !== '' && d >= range[0] && d <= range[1];
+    });
+  }
+
+  /** The first and last day chosen, or null for all dates. */
+  protected dRange(): [string, string] | null {
+    return this.dOn() ? periodOf(this.dMode(), this.dDate()) : null;
+  }
+
+  /** A period picked (or null: all dates again); the list starts again at its first page. */
+  protected onDates(p: PeriodPick | null): void {
+    this.dOn.set(p !== null);
+    if (p) {
+      this.dMode.set(p.mode);
+      this.dDate.set(p.date);
+    }
+    this.lpage.set(1);
+    this.datesChanged();
+  }
+
+  /** A page whose list the server filters by date asks again here. */
+  protected datesChanged(): void {
+    // lists held on the screen are filtered as they are drawn
+  }
+
+  // ---- the page numbers of a list held on the screen (app-g-pager)
+  protected readonly lpage = signal(1);
+  protected readonly lsize = signal(10);
+
+  /** The page shown of [rows] (never past its last page, e.g. after a search narrowed it). */
+  protected curPage(rows: unknown[]): number {
+    return Math.min(this.lpage(), Math.max(1, Math.ceil(rows.length / this.lsize())));
+  }
+
+  /** The rows of the page shown. */
+  protected paged<T>(rows: T[]): T[] {
+    const p = this.curPage(rows);
+    return rows.slice((p - 1) * this.lsize(), p * this.lsize());
   }
 
   /** A row's menu as shown: when this person may do nothing with the row, one greyed line says so (the three dots are always there). */

@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 import { MemberPick, PickedMember } from './member-pick';
 
 const STATUSES = ['proposed', 'active', 'completed', 'rejected', 'cancelled', ''];
@@ -15,7 +17,7 @@ const STATUSES = ['proposed', 'active', 'completed', 'rejected', 'cancelled', ''
  */
 @Component({
   selector: 'app-g-projects',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-projects">
       <div class="g-toolbar">
@@ -25,6 +27,7 @@ const STATUSES = ['proposed', 'active', 'completed', 'rejected', 'cancelled', ''
           }
         </div>
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" />
         <button type="button" class="btn-outline ph-btn" (click)="load()">{{ i18n.t('ad.apply') }}</button>
         <button type="button" class="btn-primary ph-btn" (click)="openForm(null)" data-testid="g-pr-new">{{ i18n.t('g.pr.propose') }}</button>
         <span class="g-count">{{ i18n.t('g.count', shownCount()) }}</span>
@@ -48,9 +51,9 @@ const STATUSES = ['proposed', 'active', 'completed', 'rejected', 'cancelled', ''
               </tr>
             </thead>
             <tbody>
-              @for (p of filtered(rows(), keys); track p['id']) {
+              @for (p of paged(filtered(rows(), keys, ['start_date', 'created_at'])); track p['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(filtered(rows(), keys, ['start_date', 'created_at'])), lsize()) }}</td>
                   <td>{{ p['reference'] }}</td>
                   <td class="font-bold g-long" [title]="p['title']">{{ p['title'] }}</td>
                   <td class="g-long" [title]="p['proposer_name'] || '—'">{{ p['proposer_name'] || '—' }}</td>
@@ -68,6 +71,7 @@ const STATUSES = ['proposed', 'active', 'completed', 'rejected', 'cancelled', ''
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="filtered(rows(), keys, ['start_date', 'created_at']).length" [page]="curPage(filtered(rows(), keys, ['start_date', 'created_at']))" [size]="lsize()" testid="g-pr-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
     </div>
 
     <!-- one project -->

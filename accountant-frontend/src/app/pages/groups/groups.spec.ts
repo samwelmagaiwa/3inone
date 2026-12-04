@@ -15,6 +15,7 @@ import { GMeetingsPage } from './meetings';
 import { GMePage } from './me';
 import { GMembersPage } from './members';
 import { GPaymentsPage } from './payments';
+import { GExpensesPage } from './expenses';
 import { MemberPick } from './member-pick';
 import { GPreviousDialog } from './previous';
 import { GReportsPage } from './reports';
@@ -1407,5 +1408,54 @@ describe('Groups: page numbers on Payments and Contributions, and a list in the 
     await settle(fixture);
     expect(picked).toEqual({ id: 2, name: 'Rajabu Mohamed', number: 'UWM-0018' });
     expect(text(byTestId(el, 'g-pick')!)).toContain('Rajabu Mohamed');
+  });
+});
+
+describe('Groups: a date filter and page numbers on every list (all dates, or a day, week, month or year)', () => {
+  afterEach(() => groupRights.set(new Set()));
+
+  it('Payments asks the server for the period picked, and All dates takes it off', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GPaymentsPage);
+    fixture.detectChanges();
+    const first = h.http.expectOne((r) => r.url === `${API}/transactions`);
+    expect(first.request.params.get('from')).toBeNull(); // the page opens on all dates
+    first.flush({ data: { transactions: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } });
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+    await settle(fixture);
+    const page = fixture.componentInstance as unknown as { onDates(p: { mode: string; date: string } | null): void };
+    page.onDates({ mode: 'month', date: '2026-11-15' });
+    const month = h.http.expectOne((r) => r.url === `${API}/transactions`);
+    expect(month.request.params.get('from')).toBe('2026-11-01');
+    expect(month.request.params.get('to')).toBe('2026-11-30');
+    expect(month.request.params.get('page')).toBe('1');
+    month.flush({ data: { transactions: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    (byTestId(el, 'g-p-dates-all') as HTMLButtonElement).click();
+    const all = h.http.expectOne((r) => r.url === `${API}/transactions`);
+    expect(all.request.params.get('from')).toBeNull();
+    all.flush({ data: { transactions: [] }, meta: { pagination: { page: 1, total: 0, has_more: false } } });
+  });
+
+  it('Group spending (a list held on the screen) is narrowed by the dates and shown ten to a page', async () => {
+    const h = asGroups(ALL);
+    const fixture = TestBed.createComponent(GExpensesPage);
+    fixture.detectChanges();
+    const requests = Array.from({ length: 14 }, (_, i) => ({ id: i + 1, reference: 'EX-' + (i + 1), purpose: 'Item ' + (i + 1), payee: 'Duka', amount_requested: 1000, status: 'approved', created_at: i < 12 ? '2026-11-10 09:00:00' : '2026-10-05 09:00:00' }));
+    h.http.match((r) => r.url === `${API}/expenses`).forEach((r) => r.flush({ data: { requests } }));
+    h.http.match(() => true).forEach((r) => r.flush({ data: {} }));
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('tbody tr').length).toBe(10);
+    expect(text(byTestId(el, 'g-e-pager-range')!)).toBe('1–10 of 14');
+    (byTestId(el, 'g-e-pager-2') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(el.querySelectorAll('tbody tr').length).toBe(4);
+    expect(text(el.querySelector('tbody tr td.no-col') as HTMLElement)).toBe('11');
+
+    (fixture.componentInstance as unknown as { onDates(p: { mode: string; date: string }): void }).onDates({ mode: 'month', date: '2026-10-20' });
+    await settle(fixture);
+    expect(text(byTestId(el, 'g-e-pager-range')!)).toBe('1–2 of 2'); // October only, back on page 1
   });
 });

@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 
 const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
 
@@ -14,7 +16,7 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
  */
 @Component({
   selector: 'app-g-welfare',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-welfare">
       <div class="g-toolbar">
@@ -31,6 +33,7 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
           </div>
         }
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" />
         <button type="button" class="btn-outline ph-btn" (click)="tab() === 'requests' ? load() : loadTypes()">{{ i18n.t('ad.apply') }}</button>
         @if (tab() === 'types' && can('manage_settings')) {
           <button type="button" class="btn-primary ph-btn" (click)="openType(null)" data-testid="g-w-type-new">{{ i18n.t('g.w.type.new') }}</button>
@@ -59,9 +62,9 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
               </tr>
             </thead>
             <tbody>
-              @for (r of filtered(rows(), requestKeys); track r['id']) {
+              @for (r of paged(filtered(rows(), requestKeys, 'event_date')); track r['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(filtered(rows(), requestKeys, 'event_date')), lsize()) }}</td>
                   <td>{{ r['reference'] }}</td>
                   <td class="font-bold g-long" [title]="r['member_name']">{{ r['member_name'] }}</td>
                   <td class="g-long" [title]="r['type_name']">{{ r['type_name'] }}</td>
@@ -82,6 +85,7 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="filtered(rows(), requestKeys, 'event_date').length" [page]="curPage(filtered(rows(), requestKeys, 'event_date'))" [size]="lsize()" testid="g-w-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
       } @else {
         <div class="table-scroll-container fit-page">
           <table class="grid-table g-grid">
@@ -96,9 +100,9 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
               </tr>
             </thead>
             <tbody>
-              @for (t of filtered(types(), typeKeys); track t['id']) {
+              @for (t of paged(filtered(types(), typeKeys)); track t['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(filtered(types(), typeKeys)), lsize()) }}</td>
                   <td class="font-bold g-long" [title]="t['name']">{{ t['name'] }}</td>
                   <td class="text-right">{{ t['amount'] ? tsh(t['amount']) : i18n.t('g.w.decided') }}</td>
                   <td class="g-long" [title]="t['description'] || '—'">{{ t['description'] || '—' }}</td>
@@ -111,6 +115,7 @@ const STATUSES = ['submitted', 'approved', 'rejected', 'cancelled', ''];
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="filtered(types(), typeKeys).length" [page]="curPage(filtered(types(), typeKeys))" [size]="lsize()" testid="g-w-types-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
       }
     </div>
 

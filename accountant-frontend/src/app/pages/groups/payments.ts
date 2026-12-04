@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 
 import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
+import { GDates } from './g-dates';
 import { GPager } from './g-pager';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
@@ -21,7 +22,7 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
  */
 @Component({
   selector: 'app-g-payments',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-payments">
       @if (summary(); as s) {
@@ -41,6 +42,7 @@ type Form = 'member' | 'withdrawal' | 'expense' | 'opening';
           }
         </div>
         <input class="g-search" [ngModel]="q()" (ngModelChange)="q.set($event)" (keyup.enter)="load(1)" [placeholder]="i18n.t('g.p.search.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" testid="g-p-dates" />
         <select class="g-select" [ngModel]="category()" (ngModelChange)="category.set($event); load(1)" [attr.aria-label]="i18n.t('g.kind')" data-testid="g-p-cat">
           <option value="">{{ i18n.t('g.p.all.kinds') }}</option>
           @for (c of categories; track c) { <option [value]="c">{{ cat(c) }}</option> }
@@ -350,7 +352,7 @@ export class GPaymentsPage extends GBase implements OnInit {
   async load(page: number): Promise<void> {
     this.error.set('');
     try {
-      const p = await this.api.page('/transactions', 'transactions', { status: this.state() || null, category: this.category() || null, q: this.q() || null, page, per_page: this.size() });
+      const p = await this.api.page('/transactions', 'transactions', { status: this.state() || null, category: this.category() || null, q: this.q() || null, page, per_page: this.size(), from: this.dRange()?.[0] ?? null, to: this.dRange()?.[1] ?? null });
       this.rows.set(p.items);
       this.page.set(p.page);
       this.more.set(p.hasMore);
@@ -462,6 +464,10 @@ export class GPaymentsPage extends GBase implements OnInit {
     const why = await this.reason(this.i18n.t('g.p.reverse'), this.i18n.t('g.p.reverse.why', this.tsh(t['amount'])), this.i18n.t('g.p.reverse'));
     if (why === null) return;
     if (await this.act(() => this.api.post(`/transactions/${t['id']}/reverse`, { reason: why }), this.i18n.t('g.p.reversed'))) await this.after();
+  }
+
+  protected override datesChanged(): void {
+    void this.load(1);
   }
 
   private async after(): Promise<void> {

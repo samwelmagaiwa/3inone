@@ -7,6 +7,7 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GPager } from './g-pager';
 import { GPreviousDialog } from './previous';
 import { GPlaceFields } from './place-fields';
 
@@ -44,7 +45,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
  */
 @Component({
   selector: 'app-g-members',
-  imports: [FormsModule, RouterLink, ModalDialogComponent, RowMenuComponent, GPreviousDialog, GPlaceFields],
+  imports: [FormsModule, RouterLink, ModalDialogComponent, RowMenuComponent, GPreviousDialog, GPlaceFields, GPager],
   template: `
     <div class="ad ph-page" data-testid="g-members">
       <div class="g-toolbar">
@@ -94,7 +95,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
                   @if (picking()) {
                     <td class="no-col">@if (m['status'] === 'submitted') { <input type="checkbox" class="g-perm-box" [checked]="chosen().has(+m['id'])" (change)="choose(+m['id'], $any($event.target).checked)" [attr.aria-label]="m['full_name']" [attr.data-testid]="'g-m-pick-' + m['id']" /> }</td>
                   }
-                  <td class="no-col">{{ rowNo(i, page()) }}</td>
+                  <td class="no-col">{{ rowNo(i, page(), size()) }}</td>
                   <td class="font-bold g-long" [title]="m['full_name']">{{ m['full_name'] }}</td>
                   <td>{{ m['member_number'] || m['application_ref'] || '—' }}</td>
                   <td>{{ m['phone'] }}</td>
@@ -109,11 +110,7 @@ const FIELDS = ['full_name', 'phone', 'alt_phone', 'email', 'nida', 'date_of_bir
             </tbody>
           </table>
         </div>
-        <div class="ph-row">
-          <button type="button" class="btn-outline ph-btn" [disabled]="page() <= 1" (click)="load(page() - 1)">{{ i18n.t('g.prev') }}</button>
-          <span class="ph-muted">{{ i18n.t('g.page', page()) }}</span>
-          <button type="button" class="btn-outline ph-btn" [disabled]="!more()" (click)="load(page() + 1)">{{ i18n.t('g.next') }}</button>
-        </div>
+        <app-g-pager [total]="total()" [page]="page()" [size]="size()" testid="g-m-pager" (pageChange)="load($event)" (sizeChange)="size.set($event); load(1)" />
       }
     </div>
 
@@ -386,6 +383,8 @@ export class GMembersPage extends GBase implements OnInit {
   protected readonly page = signal(1);
   protected readonly more = signal(false);
   protected readonly total = signal(0);
+  /** Rows per page. */
+  protected readonly size = signal(10);
   protected readonly error = signal('');
 
   protected readonly formOpen = signal(false);
@@ -539,7 +538,7 @@ export class GMembersPage extends GBase implements OnInit {
   async load(page: number): Promise<void> {
     this.error.set('');
     try {
-      const p = await this.api.page('/members', 'members', { status: this.status_() || null, q: this.q() || null, page });
+      const p = await this.api.page('/members', 'members', { status: this.status_() || null, q: this.q() || null, page, per_page: this.size() });
       this.rows.set(p.items);
       this.page.set(p.page);
       this.more.set(p.hasMore);

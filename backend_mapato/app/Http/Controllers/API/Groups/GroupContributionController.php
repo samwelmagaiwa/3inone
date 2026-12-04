@@ -223,10 +223,14 @@ class GroupContributionController extends Controller
             'q' => 'nullable|string|max:100',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|in:10,25,50,100', // the web's rows-per-page; 50 when not sent (older apps)
+            'from' => 'nullable|date', // the web's date filter: a day, week, month or year (from and to)
+            'to' => 'nullable|date|after_or_equal:from',
         ]);
         $size = (int) ($data['per_page'] ?? self::PAGE);
         $today = now()->toDateString();
         $q = GroupContributions::query()
+            ->when($data['from'] ?? null, fn ($w, $d) => $w->where('o.due_date', '>=', substr((string) $d, 0, 10)))
+            ->when($data['to'] ?? null, fn ($w, $d) => $w->where('o.due_date', '<=', substr((string) $d, 0, 10)))
             ->when($data['type_id'] ?? null, fn ($w, $v) => $w->where('o.contribution_type_id', (int) $v))
             ->when($data['period'] ?? null, fn ($w, $v) => $w->where('o.period', $v))
             ->when($data['member_id'] ?? null, fn ($w, $v) => $w->where('o.member_id', (int) $v))

@@ -173,5 +173,10 @@ class GroupsOwnerCorrectionsTest extends TestCase
         $this->api($this->owner, 'GET', '/transactions?per_page=25')->assertOk()->assertJsonPath('meta.pagination.per_page', 25);
         $this->api($this->owner, 'GET', '/transactions')->assertOk()->assertJsonPath('meta.pagination.per_page', 50); // older apps send nothing
         $this->api($this->owner, 'GET', '/transactions?per_page=5000')->assertStatus(422);
+        // the date filter: what is owed by its due date, loans by the day asked, payments by the day paid
+        $this->api($this->owner, 'GET', '/obligations?state=all&from=2026-12-01&to=2026-12-31')->assertOk()->assertJsonPath('meta.pagination.total', 6);
+        $this->api($this->owner, 'GET', '/obligations?state=all&from=2026-11-01&to=2026-11-30')->assertOk()->assertJsonPath('meta.pagination.total', 0);
+        $this->api($this->owner, 'GET', '/transactions?from=2026-12-01&to=2026-11-01')->assertStatus(422);
+        $this->api($this->owner, 'GET', '/loans?per_page=10&from=2026-12-01&to=2026-12-31')->assertOk()->assertJsonPath('meta.pagination.per_page', 10);
     }
 }

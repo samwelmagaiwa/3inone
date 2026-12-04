@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 
 const STATUSES = ['requested', 'approved', 'rejected', 'cancelled', ''];
 const CATEGORIES = ['project', 'office', 'meeting', 'transport', 'event', 'other'];
@@ -15,7 +17,7 @@ const CATEGORIES = ['project', 'office', 'meeting', 'transport', 'event', 'other
  */
 @Component({
   selector: 'app-g-expenses',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-expenses">
       <div class="g-toolbar">
@@ -25,6 +27,7 @@ const CATEGORIES = ['project', 'office', 'meeting', 'transport', 'event', 'other
           }
         </div>
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" />
         <button type="button" class="btn-outline ph-btn" (click)="load()">{{ i18n.t('ad.apply') }}</button>
         @if (can('request_expenses')) { <button type="button" class="btn-primary ph-btn" (click)="openNew()" data-testid="g-e-new">{{ i18n.t('g.e.new') }}</button> }
         <span class="g-count">{{ i18n.t('g.count', shownCount()) }}</span>
@@ -50,9 +53,9 @@ const CATEGORIES = ['project', 'office', 'meeting', 'transport', 'event', 'other
               </tr>
             </thead>
             <tbody>
-              @for (r of filtered(rows(), keys); track r['id']) {
+              @for (r of paged(filtered(rows(), keys, 'created_at')); track r['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(filtered(rows(), keys, 'created_at')), lsize()) }}</td>
                   <td>{{ r['reference'] }}</td>
                   <td>{{ day(r['created_at']) }}</td>
                   <td class="font-bold g-long" [title]="r['purpose']">{{ r['purpose'] }}</td>
@@ -72,6 +75,7 @@ const CATEGORIES = ['project', 'office', 'meeting', 'transport', 'event', 'other
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="filtered(rows(), keys, 'created_at').length" [page]="curPage(filtered(rows(), keys, 'created_at'))" [size]="lsize()" testid="g-e-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
     </div>
 
     <app-modal-dialog [show]="newOpen()" [eyebrow]="i18n.t('nav.g.expenses')" [title]="i18n.t('g.e.new')" size="md" (close)="newOpen.set(false)">

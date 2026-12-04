@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 import { MemberPick, PickedMember } from './member-pick';
 
 const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 'approved', 'active', 'rejected', 'cancelled', ''];
@@ -16,7 +18,7 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
  */
 @Component({
   selector: 'app-g-loans',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-loans">
       <div class="g-toolbar">
@@ -26,6 +28,7 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
           }
         </div>
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" testid="g-l-dates" />
         <button type="button" class="btn-outline ph-btn" (click)="load(1)">{{ i18n.t('ad.apply') }}</button>
         @if (can('record_payments')) {
           <button type="button" class="btn-primary ph-btn" (click)="openApply()" data-testid="g-l-new" [title]="i18n.t('g.l.apply')">{{ i18n.t('g.l.new') }}</button>
@@ -56,7 +59,7 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
             <tbody>
               @for (l of filtered(rows(), keys); track l['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, page(), size()) }}</td>
                   <td>{{ l['reference'] }}</td>
                   <td class="font-bold g-long" [title]="l['member_name']">{{ l['member_name'] }}</td>
                   <td class="g-long" [title]="l['purpose']">{{ l['purpose'] }}</td>
@@ -74,11 +77,7 @@ const STATUSES = ['open', 'awaiting_guarantors', 'under_review', 'recommended', 
             </tbody>
           </table>
         </div>
-        <div class="ph-row">
-          <button type="button" class="btn-outline ph-btn" [disabled]="page() <= 1" (click)="load(page() - 1)">{{ i18n.t('g.prev') }}</button>
-          <span class="ph-muted">{{ i18n.t('g.page', page()) }}</span>
-          <button type="button" class="btn-outline ph-btn" [disabled]="!more()" (click)="load(page() + 1)">{{ i18n.t('g.next') }}</button>
-        </div>
+        <app-g-pager [total]="total()" [page]="page()" [size]="size()" testid="g-l-pager" (pageChange)="load($event)" (sizeChange)="size.set($event); load(1)" />
       }
     </div>
 
@@ -261,6 +260,8 @@ export class GLoansPage extends GBase implements OnInit {
   protected readonly page = signal(1);
   protected readonly more = signal(false);
   protected readonly total = signal(0);
+  /** Rows per page. */
+  protected readonly size = signal(10);
   protected readonly error = signal('');
 
   protected readonly loan = signal<Row | null>(null);
@@ -291,7 +292,7 @@ export class GLoansPage extends GBase implements OnInit {
   async load(page: number): Promise<void> {
     this.error.set('');
     try {
-      const p = await this.api.page('/loans', 'loans', { status: this.filter() || null, page });
+      const p = await this.api.page('/loans', 'loans', { status: this.filter() || null, page, per_page: this.size(), from: this.dRange()?.[0] ?? null, to: this.dRange()?.[1] ?? null });
       this.rows.set(p.items);
       this.page.set(p.page);
       this.more.set(p.hasMore);
@@ -299,6 +300,10 @@ export class GLoansPage extends GBase implements OnInit {
     } catch (e) {
       this.error.set(this.failed(e));
     }
+  }
+
+  protected override datesChanged(): void {
+    void this.load(1);
   }
 
   protected menuFor(l: Row): MenuItem[] {

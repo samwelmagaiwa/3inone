@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 import { MemberPick, PickedMember } from './member-pick';
 
 type Tab = 'meetings' | 'notices' | 'texts' | 'actions';
@@ -18,7 +20,7 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
  */
 @Component({
   selector: 'app-g-meetings',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-meetings">
       <div class="g-toolbar">
@@ -29,6 +31,7 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
           @if (can('send_texts')) { <button type="button" class="pill-tab" [class.is-active]="tab() === 'texts'" (click)="go('texts')" data-testid="g-mt-tab-texts">{{ i18n.t('g.mt.texts') }}</button> }
         </div>
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" />
         <button type="button" class="btn-outline ph-btn" (click)="go(tab())">{{ i18n.t('ad.apply') }}</button>
         @if (tab() === 'meetings' && can('call_meetings')) { <button type="button" class="btn-primary ph-btn" (click)="openCall()" data-testid="g-mt-call">{{ i18n.t('g.mt.call') }}</button> }
         @if (tab() === 'notices' && can('post_announcements')) { <button type="button" class="btn-primary ph-btn" (click)="openNotice()" data-testid="g-mt-notice-new">{{ i18n.t('g.mt.notice.new') }}</button> }
@@ -62,9 +65,9 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
                 </tr>
               </thead>
               <tbody>
-                @for (m of filtered(meetings(), meetingKeys); track m['id']) {
+                @for (m of paged(filtered(meetings(), meetingKeys, 'starts_at')); track m['id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(meetings(), meetingKeys, 'starts_at')), lsize()) }}</td>
                     <td>{{ when(m['starts_at']) }}</td>
                     <td class="font-bold g-long" [title]="m['title']">{{ m['title'] }}</td>
                     <td class="g-long" [title]="m['venue'] || '—'">{{ m['venue'] || '—' }}</td>
@@ -80,6 +83,7 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
               </tbody>
             </table>
           </div>
+          <app-g-pager [total]="filtered(meetings(), meetingKeys, 'starts_at').length" [page]="curPage(filtered(meetings(), meetingKeys, 'starts_at'))" [size]="lsize()" testid="g-mt-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
         @case ('actions') {
           <div class="table-scroll-container fit-page" data-testid="g-mt-actions">
@@ -96,9 +100,9 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
                 </tr>
               </thead>
               <tbody>
-                @for (a of filtered(actions(), actionKeys); track a['id']) {
+                @for (a of paged(filtered(actions(), actionKeys, ['due_date', 'created_at'])); track a['id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(actions(), actionKeys, ['due_date', 'created_at'])), lsize()) }}</td>
                     <td class="font-bold">{{ a['text'] }}</td>
                     <td class="g-long" [title]="a['meeting_title'] || '—'">{{ a['meeting_title'] || '—' }}</td>
                     <td class="g-long" [title]="a['assignee_name'] || '—'">{{ a['assignee_name'] || '—' }}</td>
@@ -112,6 +116,7 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
               </tbody>
             </table>
           </div>
+          <app-g-pager [total]="filtered(actions(), actionKeys, ['due_date', 'created_at']).length" [page]="curPage(filtered(actions(), actionKeys, ['due_date', 'created_at']))" [size]="lsize()" testid="g-mt-actions-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
         @case ('notices') {
           <div class="table-scroll-container fit-page" data-testid="g-mt-notices">
@@ -130,9 +135,9 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
                 </tr>
               </thead>
               <tbody>
-                @for (n of filtered(notices(), noticeKeys); track n['id']) {
+                @for (n of paged(filtered(notices(), noticeKeys, 'created_at')); track n['id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(notices(), noticeKeys, 'created_at')), lsize()) }}</td>
                     <td class="font-bold g-long" [title]="n['title']">{{ n['title'] }}</td>
                     <td class="g-long" [title]="n['body']">{{ n['body'] }}</td>
                     <td>{{ i18n.t('g.nk.' + (n['category'] || 'general')) }}</td>
@@ -148,6 +153,7 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
               </tbody>
             </table>
           </div>
+          <app-g-pager [total]="filtered(notices(), noticeKeys, 'created_at').length" [page]="curPage(filtered(notices(), noticeKeys, 'created_at'))" [size]="lsize()" testid="g-mt-notices-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
         @case ('texts') {
           <div class="table-scroll-container fit-page" data-testid="g-mt-texts">
@@ -164,9 +170,9 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
                 </tr>
               </thead>
               <tbody>
-                @for (t of filtered(texts(), textKeys); track t['id']) {
+                @for (t of paged(filtered(texts(), textKeys, 'created_at')); track t['id']) {
                   <tr>
-                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(texts(), textKeys, 'created_at')), lsize()) }}</td>
                     <td>{{ when(t['created_at']) }}</td>
                     <td class="g-long" [title]="t['body']">{{ t['body'] }}</td>
                     <td>{{ i18n.t('g.aud.' + (t['audience'] === 'officers' ? 'leaders' : t['audience'])) }}</td>
@@ -180,6 +186,7 @@ const TEXT_AUDIENCES = ['all', 'leaders', 'overdue', 'selected'];
               </tbody>
             </table>
           </div>
+          <app-g-pager [total]="filtered(texts(), textKeys, 'created_at').length" [page]="curPage(filtered(texts(), textKeys, 'created_at'))" [size]="lsize()" testid="g-mt-texts-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
       }
     </div>

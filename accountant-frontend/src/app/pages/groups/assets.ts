@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 import { MemberPick, PickedMember } from './member-pick';
 
 const HIRE_FILTERS = ['open', 'requested', 'approved', 'issued', 'returned', 'closed', 'declined', 'cancelled'];
@@ -18,7 +20,7 @@ type HireAct = 'pay' | 'issue' | 'return' | 'charge';
  */
 @Component({
   selector: 'app-g-assets',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-assets">
       <div class="g-toolbar">
@@ -35,6 +37,7 @@ type HireAct = 'pay' | 'issue' | 'return' | 'charge';
           </div>
         }
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" />
         <button type="button" class="btn-outline ph-btn" (click)="tab() === 'assets' ? loadAssets() : loadHires()">{{ i18n.t('ad.apply') }}</button>
         @if (tab() === 'assets' && can('manage_assets')) { <button type="button" class="btn-primary ph-btn" (click)="openAsset(null)" data-testid="g-a-new">{{ i18n.t('g.a.new') }}</button> }
         @if (tab() === 'hires') { <button type="button" class="btn-primary is-success ph-btn" (click)="openHire()" data-testid="g-h-new">{{ i18n.t('g.h.new') }}</button> }
@@ -61,9 +64,9 @@ type HireAct = 'pay' | 'issue' | 'return' | 'charge';
               </tr>
             </thead>
             <tbody>
-              @for (a of filtered(assets(), assetKeys); track a['id']) {
+              @for (a of paged(filtered(assets(), assetKeys)); track a['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(filtered(assets(), assetKeys)), lsize()) }}</td>
                   <td class="g-long" [title]="a['code']">{{ a['code'] }}</td>
                   <td class="font-bold g-long" [title]="a['name']">{{ a['name'] }}</td>
                   <td class="g-long" [title]="a['category'] || '—'">{{ a['category'] || '—' }}</td>
@@ -81,6 +84,7 @@ type HireAct = 'pay' | 'issue' | 'return' | 'charge';
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="filtered(assets(), assetKeys).length" [page]="curPage(filtered(assets(), assetKeys))" [size]="lsize()" testid="g-a-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
       } @else {
         <div class="table-scroll-container fit-page" data-testid="g-h-list">
           <table class="grid-table g-grid">
@@ -102,9 +106,9 @@ type HireAct = 'pay' | 'issue' | 'return' | 'charge';
               </tr>
             </thead>
             <tbody>
-              @for (h of filtered(hires(), hireKeys); track h['id']) {
+              @for (h of paged(filtered(hires(), hireKeys, 'start_date')); track h['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(filtered(hires(), hireKeys, 'start_date')), lsize()) }}</td>
                   <td>{{ h['reference'] }}</td>
                   <td class="font-bold g-long" [title]="h['who']">{{ h['who'] }}</td>
                   <td>{{ h['phone'] || '—' }}</td>
@@ -124,6 +128,7 @@ type HireAct = 'pay' | 'issue' | 'return' | 'charge';
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="filtered(hires(), hireKeys, 'start_date').length" [page]="curPage(filtered(hires(), hireKeys, 'start_date'))" [size]="lsize()" testid="g-a-hires-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
       }
     </div>
 

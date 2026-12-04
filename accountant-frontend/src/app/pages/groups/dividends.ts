@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 
 /**
  * Dividends (gawio): a period is closed with the profit the group agreed to share; each member's share is worked out from their
@@ -13,11 +15,12 @@ import { GBase } from './g-base';
  */
 @Component({
   selector: 'app-g-dividends',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-dividends">
       <div class="g-toolbar">
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" />
         <button type="button" class="btn-outline ph-btn" (click)="load()">{{ i18n.t('ad.apply') }}</button>
         @if (can('prepare_dividends')) { <button type="button" class="btn-primary ph-btn" (click)="openPrepare()" data-testid="g-d-new">{{ i18n.t('g.d.prepare') }}</button> }
         <span class="g-count">{{ i18n.t('g.count', shownCount()) }}</span>
@@ -41,9 +44,9 @@ import { GBase } from './g-base';
               </tr>
             </thead>
             <tbody>
-              @for (r of filtered(runs(), keys); track r['id']) {
+              @for (r of paged(filtered(runs(), keys, 'period_to')); track r['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(filtered(runs(), keys, 'period_to')), lsize()) }}</td>
                   <td class="font-bold">{{ day(r['period_from']) }} – {{ day(r['period_to']) }}</td>
                   <td class="text-right">{{ tsh(r['profit_pool']) }}</td>
                   <td>{{ i18n.t('g.d.base.' + r['base']) }}</td>
@@ -61,6 +64,7 @@ import { GBase } from './g-base';
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="filtered(runs(), keys, 'period_to').length" [page]="curPage(filtered(runs(), keys, 'period_to'))" [size]="lsize()" testid="g-d-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
     </div>
 
     <app-modal-dialog [show]="!!run()" [eyebrow]="i18n.t('nav.g.dividends')" [title]="(run()?.['period_from'] ? day(run()!['period_from']) + ' – ' + day(run()!['period_to']) : '')" size="lg" (close)="run.set(null)">

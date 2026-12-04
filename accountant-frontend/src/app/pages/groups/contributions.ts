@@ -7,7 +7,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
-import { GPager, pageOf } from './g-pager';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 
 type Tab = 'owing' | 'debts' | 'types' | 'promises';
 const STATES = ['owing', 'overdue', 'paid', 'exempt', 'all'];
@@ -19,7 +20,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
  */
 @Component({
   selector: 'app-g-contributions',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, GPager],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-contributions">
       <div class="g-toolbar" data-testid="g-c-toolbar">
@@ -37,6 +38,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
             }
           </div>
           <input class="g-search" [ngModel]="q()" (ngModelChange)="q.set($event)" (keyup.enter)="loadOwing(1)" [placeholder]="i18n.t('g.pick.ph')" [attr.aria-label]="i18n.t('g.search')" />
+          <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" testid="g-c-dates" />
           <select class="g-select" [ngModel]="typeId()" (ngModelChange)="typeId.set($event); loadOwing(1)" [attr.aria-label]="i18n.t('g.c.type')">
             <option [ngValue]="null">{{ i18n.t('g.c.all.types') }}</option>
             @for (t of types(); track t['id']) { <option [ngValue]="t['id']">{{ t['name'] }}</option> }
@@ -51,6 +53,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
         @if (tab() !== 'owing') {
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
         <button type="button" class="btn-outline ph-btn" (click)="reload()">{{ i18n.t('ad.apply') }}</button>
+          @if (tab() === 'promises') { <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" testid="g-c-promise-dates" /> }
           @if (tab() === 'types' && can('manage_contributions')) {
             <button type="button" class="btn-primary ph-btn" (click)="openType(null)" data-testid="g-c-type-new">+ {{ i18n.t('g.c.type.new') }}</button>
           }
@@ -128,7 +131,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                 </tr>
               </thead>
               <tbody>
-                @for (t of shown(filtered(types(), typeKeys)); track t['id']) {
+                @for (t of paged(filtered(types(), typeKeys)); track t['id']) {
                   <tr>
                     <td class="no-col">{{ rowNo($index, curPage(filtered(types(), typeKeys)), lsize()) }}</td>
                     <td class="font-bold g-long" [title]="t['name']">{{ t['name'] }}</td>
@@ -169,7 +172,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                 </tr>
               </thead>
               <tbody>
-                @for (d of shown(filtered(debts(), debtKeys)); track d['member_id']) {
+                @for (d of paged(filtered(debts(), debtKeys)); track d['member_id']) {
                   <tr>
                     <td class="no-col">{{ rowNo($index, curPage(filtered(debts(), debtKeys)), lsize()) }}</td>
                     <td class="font-bold g-long" [title]="d['member_name']">{{ d['member_name'] }}</td>
@@ -213,9 +216,9 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
                 </tr>
               </thead>
               <tbody>
-                @for (p of shown(filtered(promises(), promiseKeys)); track p['id']) {
+                @for (p of paged(filtered(promises(), promiseKeys, 'promised_on')); track p['id']) {
                   <tr>
-                    <td class="no-col">{{ rowNo($index, curPage(filtered(promises(), promiseKeys)), lsize()) }}</td>
+                    <td class="no-col">{{ rowNo($index, curPage(filtered(promises(), promiseKeys, 'promised_on')), lsize()) }}</td>
                     <td class="font-bold g-long" [title]="p['member_name']">{{ p['member_name'] }}</td>
                     <td>{{ p['obligation_label'] || i18n.t('g.c.any') }}</td>
                     <td class="text-right">{{ tsh(p['amount']) }}</td>
@@ -230,7 +233,7 @@ const FREQUENCIES = ['monthly', 'one_time', 'event'];
               </tbody>
             </table>
           </div>
-          <app-g-pager [total]="filtered(promises(), promiseKeys).length" [page]="curPage(filtered(promises(), promiseKeys))" [size]="lsize()" [testid]="'g-c-pager-' + 'promises'" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
+          <app-g-pager [total]="filtered(promises(), promiseKeys, 'promised_on').length" [page]="curPage(filtered(promises(), promiseKeys, 'promised_on'))" [size]="lsize()" [testid]="'g-c-pager-' + 'promises'" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
         }
       }
     </div>
@@ -341,9 +344,6 @@ export class GContributionsPage extends GBase implements OnInit {
   protected readonly total = signal(0);
   /** Rows per page of what is owed (paged by the server). */
   protected readonly size = signal(10);
-  /** The page and rows per page of the lists held on the screen (kinds, debts, promises). */
-  protected readonly lpage = signal(1);
-  protected readonly lsize = signal(10);
   protected readonly types = signal<Row[]>([]);
   protected readonly promises = signal<Row[]>([]);
   protected readonly debts = signal<Row[]>([]);
@@ -459,13 +459,8 @@ export class GContributionsPage extends GBase implements OnInit {
     void this.reload();
   }
 
-  /** The page shown of a list held on the screen (never past its last page, e.g. after a search narrowed it). */
-  protected curPage(rows: unknown[]): number {
-    return Math.min(this.lpage(), Math.max(1, Math.ceil(rows.length / this.lsize())));
-  }
-
-  protected shown<T>(rows: T[]): T[] {
-    return pageOf(rows, this.curPage(rows), this.lsize());
+  protected override datesChanged(): void {
+    if (this.tab() === 'owing') void this.loadOwing(1);
   }
 
   protected reload(): Promise<void> {
@@ -480,7 +475,7 @@ export class GContributionsPage extends GBase implements OnInit {
   async loadOwing(page: number): Promise<void> {
     this.error.set('');
     try {
-      const p = await this.api.page('/obligations', 'obligations', { state: this.state(), type_id: this.typeId(), q: this.q() || null, page, per_page: this.size() });
+      const p = await this.api.page('/obligations', 'obligations', { state: this.state(), type_id: this.typeId(), q: this.q() || null, page, per_page: this.size(), from: this.dRange()?.[0] ?? null, to: this.dRange()?.[1] ?? null });
       this.owing.set(p.items);
       this.page.set(p.page);
       this.more.set(p.hasMore);

@@ -190,6 +190,7 @@ export const G_TEXTS: Record<string, [sw: string, en: string]> = {
 
   'g.pick.ph':['Jina, simu au namba ya mwanachama', 'Name, phone or member number'],
   'g.pick.none': ['Hakuna mwanachama anayelingana.', 'No member matches.'],
+  'g.dates.all': ['Tarehe zote', 'All dates'],
   'g.pick.list': ['Fungua orodha ya wanachama', 'Open the list of members'],
   'g.pick.more': ['Kuna wengine zaidi: andika jina, simu au namba kuwapata.', 'There are more: type a name, phone or number to find them.'],
 

@@ -299,13 +299,19 @@ class GroupLoanController extends Controller
         $data = $request->validate([
             'status' => ['nullable', Rule::in(['awaiting_guarantors', 'under_review', 'recommended', 'approved', 'active', 'rejected', 'cancelled', 'open'])],
             'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|in:10,25,50,100', // the web's rows-per-page; 50 when not sent (older apps)
+            'from' => 'nullable|date', // the web's date filter: a day, week, month or year (from and to)
+            'to' => 'nullable|date|after_or_equal:from',
         ]);
+        $size = (int) ($data['per_page'] ?? self::PAGE);
         $q = GroupLoans::query()
+            ->when($data['from'] ?? null, fn ($w, $d) => $w->where('l.created_at', '>=', substr((string) $d, 0, 10) . ' 00:00:00'))
+            ->when($data['to'] ?? null, fn ($w, $d) => $w->where('l.created_at', '<=', substr((string) $d, 0, 10) . ' 23:59:59'))
             ->when(($data['status'] ?? null) === 'open', fn ($w) => $w->whereIn('l.status', GroupLoans::OPEN_STATUSES))
             ->when(($data['status'] ?? null) !== null && ($data['status'] ?? null) !== 'open', fn ($w) => $w->where('l.status', $data['status']));
         $total = (clone $q)->count();
         $page = (int) ($data['page'] ?? 1);
-        $rows = $q->orderByDesc('l.id')->forPage($page, self::PAGE)->get();
+        $rows = $q->orderByDesc('l.id')->forPage($page, $size)->get();
 
         // The portfolio: what was paid out and what is still owed, principal and interest apart.
         $portfolio = ['disbursed' => 0.0, 'principal_outstanding' => 0.0, 'interest_outstanding' => 0.0, 'interest_paid' => 0.0, 'arrears' => 0.0, 'active' => 0, 'overdue' => 0];
@@ -335,7 +341,7 @@ class GroupLoanController extends Controller
                     'to_disburse' => DB::table('group_loans')->where('status', 'approved')->count(),
                 ],
             ],
-            'meta' => ['pagination' => ['page' => $page, 'per_page' => self::PAGE, 'total' => $total, 'has_more' => $page * self::PAGE < $total]],
+            'meta' => ['pagination' => ['page' => $page, 'per_page' => $size, 'total' => $total, 'has_more' => $page * $size < $total]],
         ]);
     }
 

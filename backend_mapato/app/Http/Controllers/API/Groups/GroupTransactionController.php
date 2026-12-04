@@ -78,9 +78,13 @@ class GroupTransactionController extends Controller
             'q' => 'nullable|string|max:100',
             'page' => 'nullable|integer|min:1',
             'per_page' => 'nullable|integer|in:10,25,50,100', // the web's rows-per-page; 50 when not sent (older apps)
+            'from' => 'nullable|date', // the web's date filter: a day, week, month or year (from and to)
+            'to' => 'nullable|date|after_or_equal:from',
         ]);
         $size = (int) ($data['per_page'] ?? self::PAGE);
         $query = GroupLedger::listQuery()
+            ->when($data['from'] ?? null, fn ($q, $d) => $q->where('t.paid_on', '>=', substr((string) $d, 0, 10)))
+            ->when($data['to'] ?? null, fn ($q, $d) => $q->where('t.paid_on', '<=', substr((string) $d, 0, 10)))
             ->when($data['status'] ?? null, fn ($q, $s) => $q->where('t.status', $s))
             ->when($data['category'] ?? null, fn ($q, $c) => $q->where('t.category', $c))
             ->when($data['direction'] ?? null, fn ($q, $d) => $q->where('t.direction', $d))

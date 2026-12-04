@@ -5,6 +5,8 @@ import { Row } from '../../core/groups/groups-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 import { GBase } from './g-base';
+import { GDates } from './g-dates';
+import { GPager } from './g-pager';
 import { MemberPick, PickedMember } from './member-pick';
 
 const CATEGORIES = ['leadership', 'project', 'financial', 'policy', 'proposal', 'general'];
@@ -22,7 +24,7 @@ function local(v: string | null | undefined): string {
  */
 @Component({
   selector: 'app-g-votings',
-  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick],
+  imports: [RowMenuComponent, FormsModule, ModalDialogComponent, MemberPick, GPager, GDates],
   template: `
     <div class="ad ph-page" data-testid="g-votings">
       <div class="g-toolbar">
@@ -32,6 +34,7 @@ function local(v: string | null | undefined): string {
           }
         </div>
         <input class="g-search" [ngModel]="find()" (ngModelChange)="find.set($event)" [placeholder]="i18n.t('g.find.ph')" [attr.aria-label]="i18n.t('g.search')" />
+        <app-g-dates [on]="dOn()" [mode]="dMode()" [date]="dDate()" (picked)="onDates($event)" />
         <button type="button" class="btn-outline ph-btn" (click)="load()">{{ i18n.t('ad.apply') }}</button>
         @if (can('manage_votings')) { <button type="button" class="btn-primary ph-btn" (click)="openForm(null)" data-testid="g-v-new">{{ i18n.t('g.v.new') }}</button> }
         <span class="g-count">{{ i18n.t('g.count', shownCount()) }}</span>
@@ -54,9 +57,9 @@ function local(v: string | null | undefined): string {
               </tr>
             </thead>
             <tbody>
-              @for (v of shown(); track v['id']) {
+              @for (v of paged(shown()); track v['id']) {
                 <tr>
-                  <td class="no-col">{{ $index + 1 }}</td>
+                  <td class="no-col">{{ rowNo($index, curPage(shown()), lsize()) }}</td>
                   <td>{{ v['reference'] }}</td>
                   <td class="font-bold">{{ v['title'] }}@if (v['position']) { <span class="ph-muted"> · {{ v['position'] }}</span> }</td>
                   <td>{{ i18n.t('g.v.kind.' + v['kind']) }}</td>
@@ -73,6 +76,7 @@ function local(v: string | null | undefined): string {
             </tbody>
           </table>
         </div>
+        <app-g-pager [total]="shown().length" [page]="curPage(shown())" [size]="lsize()" testid="g-v-pager" (pageChange)="lpage.set($event)" (sizeChange)="lsize.set($event); lpage.set(1)" />
     </div>
 
     <!-- one voting and its results -->
@@ -197,7 +201,7 @@ export class GVotingsPage extends GBase implements OnInit {
   /** The votings of the chosen status that hold what was typed. */
   protected shown(): Row[] {
     const s = this.vStatus();
-    return this.filtered(this.rows(), this.keys).filter((v) => !s || v['status'] === s);
+    return this.filtered(this.rows(), this.keys, 'opens_at').filter((v) => !s || v['status'] === s);
   }
 
   protected shownCount(): number {
