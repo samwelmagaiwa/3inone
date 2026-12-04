@@ -59,8 +59,8 @@ class SalonAccessRightsTest extends TestCase
         $this->give($owner, $asha, ['inv_view_cash'])->assertSuccessful();
         $this->api($asha, 'GET', '/api/inventory/salon/profit-loss')->assertForbidden();
 
-        // The reports right opens the reports; each money page is its own section too (money, team, insights), which the owner switches on.
-        $this->give($owner, $asha, ['inv_view_reports', 'inv_salon_money', 'inv_salon_team', 'inv_salon_insights', 'inv_salon_payroll', 'inv_salon_cashbook', 'inv_salon_export'])->assertSuccessful();
+        // The reports right opens the reports, the dashboard its own switch; each money page is its own section too (money, team, insights), which the owner switches on.
+        $this->give($owner, $asha, ['inv_view_reports', 'inv_view_dashboard', 'inv_salon_money', 'inv_salon_team', 'inv_salon_insights', 'inv_salon_payroll', 'inv_salon_cashbook', 'inv_salon_export'])->assertSuccessful();
         foreach ($money as $uri) {
             $this->api($asha->refresh(), 'GET', $uri)->assertOk();
         }

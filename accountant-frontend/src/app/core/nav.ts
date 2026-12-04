@@ -32,7 +32,8 @@ export const NAV: NavItem[] = [
     group: 'overview',
     icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
     // The month's figures: the salon has them too (the same report the phone shows its owner), so an accountant working in a salon is not left with an empty app.
-    allowed: (a) => a.sells() && a.can('inv_view_reports'),
+    // the dashboard is its own switch (no longer the reports right)
+    allowed: (a) => a.sells() && a.can('inv_view_dashboard'),
   },
   {
     // The salon's services on their own page, under its dashboard (which stays as it is): what they sold, the expenses of every unit
@@ -43,7 +44,7 @@ export const NAV: NavItem[] = [
     hintKey: 'nav.kind_services.hint',
     group: 'overview',
     icon: 'M6 9a3 3 0 100-6 3 3 0 000 6zm0 12a3 3 0 100-6 3 3 0 000 6zM20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12',
-    allowed: (a) => a.service() === 'salon' && a.can('inv_view_reports'),
+    allowed: (a) => a.service() === 'salon' && a.can('inv_view_kind_details'),
   },
   {
     // ... and its goods: what they sold, their stock, the Shop unit's expenses and the cash in hand.
@@ -53,7 +54,7 @@ export const NAV: NavItem[] = [
     hintKey: 'nav.kind_goods.hint',
     group: 'overview',
     icon: 'M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z',
-    allowed: (a) => a.service() === 'salon' && a.can('inv_view_reports'),
+    allowed: (a) => a.service() === 'salon' && a.can('inv_view_kind_details'),
   },
   {
     key: 'products',

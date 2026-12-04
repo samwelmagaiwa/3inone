@@ -43,7 +43,7 @@ class MoneyMenuScreen extends StatelessWidget {
           text: sw ? 'Madeni unayodai (hata ya zamani) na madeni unayodaiwa, sehemu moja.' : 'What people owe you (even from before the app) and what you owe, in one place.',
           open: () => Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const DebtsScreen())),
         ),
-      if (perms.has('inv_view_reports'))
+      if (perms.has('inv_view_monthly_report'))
         _MoneyCard(
           key: const ValueKey<String>('money_monthly'),
           icon: Icons.insights_outlined,

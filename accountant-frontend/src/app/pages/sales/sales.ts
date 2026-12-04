@@ -79,7 +79,7 @@ export class SalesPage implements OnInit {
   protected readonly canSell = computed(() => this.auth.can('inv_create_sales'));
 
   // ---- "By category": what each category sold and earned in a period (for whoever may read reports)
-  protected readonly canSeeCategories = computed(() => this.auth.can('inv_view_reports'));
+  protected readonly canSeeCategories = computed(() => this.auth.canAny('inv_view_monthly_report', 'inv_view_dashboard'));
   protected readonly view = signal<'list' | 'category'>('list');
   protected readonly quickPeriods = ['today', 'yesterday', 'last7', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear'] as const;
   protected readonly catPeriod = signal<string>('thisMonth');

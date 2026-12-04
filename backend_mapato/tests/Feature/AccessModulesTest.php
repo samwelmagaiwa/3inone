@@ -139,14 +139,18 @@ class AccessModulesTest extends TestCase
         $this->api($ivan, 'POST', '/api/inventory/brands', ['name' => 'Mielle'])->assertForbidden();
     }
 
-    public function test_taking_back_the_reports_closes_the_monthly_report(): void
+    public function test_the_monthly_report_is_its_own_switch_not_the_reports(): void
     {
         $owner = $this->salon();
         $ivan = $this->person($owner, 'accountant');
         $this->api($ivan, 'GET', '/api/inventory/monthly-report')->assertOk();
 
+        // the reports page taken back: the monthly report stays (each switch stands alone)
         $this->save($owner, $ivan, $this->allOn($owner, $ivan, [], ['inv_view_reports']))->assertOk();
+        $this->api($ivan->refresh(), 'GET', '/api/inventory/monthly-report')->assertOk();
 
+        // the monthly report and the dashboard (which reads it) taken back: closed
+        $this->save($owner, $ivan, $this->allOn($owner, $ivan, [], ['inv_view_monthly_report', 'inv_view_dashboard']))->assertOk();
         $this->api($ivan->refresh(), 'GET', '/api/inventory/monthly-report')->assertForbidden();
     }
 

@@ -248,14 +248,25 @@ describe('pages by rights', () => {
   });
 
   it('an accountant gets the books: this month, products (to read), sales, debts and expenses', () => {
-    const { auth } = configure({ role: 'accountant', permissions: ['inv_view_products', 'inv_create_sales', 'inv_manage_sales', 'inv_view_credit', 'inv_view_cash', 'inv_view_reports', 'inv_view_expenses', 'inv_manage_expenses', 'inv_view_reminders'] });
+    const { auth } = configure({ role: 'accountant', permissions: ['inv_view_products', 'inv_create_sales', 'inv_manage_sales', 'inv_view_credit', 'inv_view_cash', 'inv_view_reports', 'inv_view_dashboard', 'inv_view_expenses', 'inv_manage_expenses', 'inv_view_reminders'] });
     expect(keys(auth)).toEqual(['dashboard', 'products', 'sales', 'credit', 'debts', 'expenses', 'branch_stock', 'branch_sales']);
     expect(homePath(auth)).toBe('/dashboard');
   });
 
   it('seeing reports or managing sales without the right to sell does not open the sales page (the server would refuse it)', () => {
-    const { auth } = configure({ permissions: ['inv_view_reports', 'inv_manage_sales'] });
+    const { auth } = configure({ permissions: ['inv_view_reports', 'inv_view_dashboard', 'inv_manage_sales'] });
     expect(keys(auth)).toEqual(['dashboard', 'branch_stock', 'branch_sales']);
+  });
+
+  it('the dashboard and the salon details pages are switches of their own, not the reports right', () => {
+    const { auth } = configure({ services: ['salon'], permissions: ['inv_view_reports'] });
+    expect(keys(auth)).not.toContain('dashboard');
+    expect(keys(auth)).not.toContain('kind_services');
+
+    auth.user.set({ ...auth.user()!, permissions: ['inv_view_dashboard', 'inv_view_kind_details'] });
+    expect(keys(auth)).toContain('dashboard');
+    expect(keys(auth)).toContain('kind_services');
+    expect(keys(auth)).toContain('kind_goods');
   });
 
   it('no rights at all lands on the welcome page', () => {
@@ -286,7 +297,7 @@ describe('pages by rights', () => {
 });
 
 describe('where each role lands after signing in', () => {
-  const rights = ['inv_view_products', 'inv_create_sales', 'inv_manage_sales', 'inv_view_credit', 'inv_view_reports', 'inv_view_expenses'];
+  const rights = ['inv_view_products', 'inv_create_sales', 'inv_manage_sales', 'inv_view_credit', 'inv_view_reports', 'inv_view_dashboard', 'inv_view_expenses'];
 
   it('the business admin of a salon lands on the dashboard, as the accountant does', () => {
     const { auth } = configure({ role: 'admin', services: ['salon'], permissions: rights });

@@ -16,7 +16,18 @@ final class SalonAccess
      */
     public static function isManager(User $user): bool
     {
-        return $user->seesAllAccounts() || $user->hasInventoryPermission('inv_view_reports');
+        // someone who keeps the books, not one who does the work: any of the office rights (the reports switch alone used to decide,
+        // so taking the reports away from an accountant took every office page with it)
+        if ($user->seesAllAccounts()) {
+            return true;
+        }
+        foreach (['inv_view_reports', 'inv_view_dashboard', 'inv_view_kind_details', 'inv_view_monthly_report', 'inv_manage_settings'] as $right) {
+            if ($user->hasInventoryPermission($right)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Sets the salon up (branches, loyalty, vouchers, messages, online booking). By default the owner: the "settings" right. */

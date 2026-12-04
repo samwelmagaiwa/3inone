@@ -35,7 +35,7 @@ final class AssistantTools
 
         return [
             // ---- Shop / depot / salon (the sales engine)
-            'business_report' => ['service' => 'inventory', 'any' => ['inv_view_reports'], 'params' => $month,
+            'business_report' => ['service' => 'inventory', 'any' => ['inv_view_monthly_report', 'inv_view_reports'], 'params' => $month,
                 'description' => 'Sales, profit, expenses, money position, what the business owes suppliers, and best products/customers for one month, compared with the month before.'],
             'customers_who_owe' => ['service' => 'inventory', 'any' => ['inv_view_credit'], 'params' => $limit,
                 'description' => 'Customers who owe the business money (credit sales and old debts), biggest first, with how many days.'],

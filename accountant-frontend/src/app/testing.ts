@@ -24,7 +24,7 @@ export function user(over: Partial<SessionUser> = {}): SessionUser {
     phone: '0712345678',
     services: ['inventory'],
     otherServices: [],
-    permissions: ['inv_view_reports', 'inv_view_credit', 'inv_view_expenses', 'inv_manage_expenses', 'inv_create_sales', 'inv_manage_sales'],
+    permissions: ['inv_view_reports', 'inv_view_dashboard', 'inv_view_kind_details', 'inv_view_monthly_report', 'inv_view_credit', 'inv_view_expenses', 'inv_manage_expenses', 'inv_create_sales', 'inv_manage_sales'],
     business: 'Mama Shop',
     ...over,
   };

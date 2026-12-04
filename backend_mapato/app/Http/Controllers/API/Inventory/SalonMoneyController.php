@@ -60,7 +60,7 @@ class SalonMoneyController extends Controller
     #[OA\Get(path: '/inventory/salon/overview', summary: 'The dashboard: today, week, month, year, top services and staff, bookings', security: [['bearerAuth' => []]], tags: ['Inventory / Salon'], responses: [new OA\Response(response: 200, description: 'Success')])]
     public function overview(Request $request): JsonResponse
     {
-        $this->requireManager($request);
+        abort_unless(\App\Support\Salon\SalonAccess::can($request->user(), 'inv_view_dashboard'), 403, 'Huna ruhusa ya dashibodi. / You may not see the dashboard.');
 
         // The period the dashboard is looking at (?from=2026-12-01&to=2026-12-01): the money received, the best services and stylists follow it.
         $range = $request->validate([

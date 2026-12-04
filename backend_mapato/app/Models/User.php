@@ -131,6 +131,9 @@ class User extends Authenticatable
         'inv_view_purchasing', 'inv_view_credit',
         'inv_view_cash',       'inv_view_crates',
         'inv_view_reports',    'inv_view_expenses',
+        // what the reports right used to hold, each its own switch now: the dashboard, the salon's service / goods details pages,
+        // the monthly report (2026-12-04). Profit stays a right of its own (inv_salon_profit).
+        'inv_view_dashboard', 'inv_view_kind_details', 'inv_view_monthly_report',
         'inv_manage_expenses', 'inv_manage_settings',
         // Narrower than inv_manage_stock: lets someone submit/view a damage
         // report without full stock-management rights. Approving one still
@@ -510,7 +513,7 @@ class User extends Authenticatable
             'inv_view_products','inv_manage_products','inv_manage_stock',
             'inv_create_sales','inv_manage_sales','inv_view_reminders',
             'inv_view_purchasing','inv_view_credit','inv_view_cash',
-            'inv_view_crates','inv_view_reports','inv_view_expenses',
+            'inv_view_crates','inv_view_reports','inv_view_expenses','inv_view_dashboard','inv_view_kind_details','inv_view_monthly_report',
             'inv_manage_expenses','inv_manage_settings',
             'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team','inv_salon_feedback','inv_salon_equipment','inv_salon_branch_stock', 'inv_salon_branch_sales','inv_salon_insights','inv_salon_money',
             'inv_salon_reports','inv_salon_profit','inv_salon_payroll','inv_salon_cashbook','inv_salon_export','inv_salon_schedule','inv_approve_expenses','inv_salon_devices','inv_salon_offices','inv_salon_attendance_log','inv_salon_attendance_policy',
@@ -520,7 +523,7 @@ class User extends Authenticatable
             'inv_view_products','inv_manage_products','inv_manage_stock',
             'inv_create_sales','inv_manage_sales','inv_view_reminders',
             'inv_view_purchasing','inv_view_credit','inv_view_cash',
-            'inv_view_crates','inv_view_reports','inv_view_expenses',
+            'inv_view_crates','inv_view_reports','inv_view_expenses','inv_view_dashboard','inv_view_kind_details','inv_view_monthly_report',
             'inv_manage_expenses','inv_manage_settings',
             'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team','inv_salon_feedback','inv_salon_equipment','inv_salon_branch_stock', 'inv_salon_branch_sales','inv_salon_insights','inv_salon_money',
             'inv_salon_reports','inv_salon_profit','inv_salon_payroll','inv_salon_cashbook','inv_salon_export','inv_salon_schedule','inv_approve_expenses','inv_salon_devices','inv_salon_offices','inv_salon_attendance_log','inv_salon_attendance_policy',
@@ -530,7 +533,7 @@ class User extends Authenticatable
             'inv_view_products','inv_manage_products','inv_manage_stock',
             'inv_create_sales','inv_manage_sales','inv_view_reminders',
             'inv_view_purchasing','inv_view_credit','inv_view_cash',
-            'inv_view_crates','inv_view_reports','inv_view_expenses',
+            'inv_view_crates','inv_view_reports','inv_view_expenses','inv_view_dashboard','inv_view_kind_details','inv_view_monthly_report',
             'inv_manage_expenses',
             'inv_salon_appointments','inv_salon_walkins','inv_salon_rebook','inv_salon_stylists','inv_salon_team','inv_salon_feedback','inv_salon_equipment','inv_salon_branch_stock', 'inv_salon_branch_sales','inv_salon_insights','inv_salon_money',
             'inv_salon_reports','inv_salon_profit','inv_salon_payroll','inv_salon_cashbook','inv_salon_export','inv_salon_schedule','inv_approve_expenses',
@@ -571,6 +574,7 @@ class User extends Authenticatable
         'accountant'   => [
             'inv_view_products','inv_create_products','inv_create_sales','inv_manage_sales','inv_view_credit','inv_view_cash',
             'inv_view_reports','inv_view_expenses','inv_manage_expenses','inv_view_reminders',
+            'inv_view_dashboard','inv_view_kind_details','inv_view_monthly_report',
             'inv_salon_appointments','inv_salon_team','inv_salon_insights',
         ],
         'viewer'       => ['inv_view_products'],

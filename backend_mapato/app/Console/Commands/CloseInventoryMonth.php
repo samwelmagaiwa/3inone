@@ -67,7 +67,7 @@ class CloseInventoryMonth extends Command
             } else {
                 DB::table('inventory_settings')->updateOrInsert(['key' => $key], ['value' => $month, 'updated_at' => now()]);
                 \App\Support\Inventory\ShopTexts::sendMonth($month, $r);
-                app(InventoryNotifier::class)->notifyByPermission(['inv_view_reports'], 'inventory_month_report', "Ripoti ya {$month} iko tayari / The {$month} report is ready", $body, ['month' => $month]);
+                app(InventoryNotifier::class)->notifyByPermission(['inv_view_monthly_report'], 'inventory_month_report', "Ripoti ya {$month} iko tayari / The {$month} report is ready", $body, ['month' => $month]);
             }
             $told++;
         }
@@ -84,7 +84,7 @@ class CloseInventoryMonth extends Command
                 $this->note("would tell {$business->name}: {$title} {$body}");
             } else {
                 DB::table('inventory_targets')->where('id', $target->id)->update(['judged_at' => now()]);
-                app(InventoryNotifier::class)->notifyByPermission(['inv_view_reports'], 'inventory_target_result', $title, $body, ['month' => $month]);
+                app(InventoryNotifier::class)->notifyByPermission(['inv_view_monthly_report'], 'inventory_target_result', $title, $body, ['month' => $month]);
             }
             $told++;
         }

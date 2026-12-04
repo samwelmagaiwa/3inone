@@ -130,7 +130,7 @@ class SalonDepartmentController extends Controller
     public function kindDetails(Request $request): JsonResponse
     {
         $this->salonOnly();
-        abort_unless(SalonAccess::isManager($request->user()), 403, 'Ni mmiliki au mhasibu tu anayeweza kuona hii. / Only the owner or the accountant can see this.');
+        abort_unless(SalonAccess::can($request->user(), 'inv_view_kind_details'), 403, 'Huna ruhusa ya kurasa hizi. / You may not see these pages.');
         $data = $request->validate([
             'kind' => 'required|in:' . implode(',', SalonKindDetails::KINDS),
             'from' => 'nullable|date_format:Y-m-d',

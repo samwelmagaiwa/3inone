@@ -192,7 +192,7 @@ describe('the frame', () => {
     await settle(fixture);
 
     const modal = Array.from(el.querySelectorAll('app-modal-dialog')).map((m) => text(m as HTMLElement)).join(' ');
-    expect(modal).toContain('See reports and the monthly figures');
+    expect(modal).toContain('See the reports page');
     expect(modal).toContain('See and write down debts');
     expect(modal).not.toContain('inv_view_reports');
   });
@@ -296,7 +296,7 @@ describe('the frame', () => {
 });
 
 describe('the menu of the business admin, on a phone and on a computer', () => {
-  const ADMIN = { role: 'admin', name: 'Mary Owner', services: ['salon' as const], permissions: ['inv_view_products', 'inv_create_sales', 'inv_view_credit', 'inv_view_reports', 'inv_view_expenses', 'inv_manage_settings', 'inv_salon_appointments', 'inv_salon_stylists', 'inv_salon_money', 'inv_salon_team'] };
+  const ADMIN = { role: 'admin', name: 'Mary Owner', services: ['salon' as const], permissions: ['inv_view_products', 'inv_create_sales', 'inv_view_credit', 'inv_view_reports', 'inv_view_dashboard', 'inv_view_kind_details', 'inv_view_expenses', 'inv_manage_settings', 'inv_salon_appointments', 'inv_salon_stylists', 'inv_salon_money', 'inv_salon_team'] };
 
   it('the hamburger button opens the whole menu as a drawer on a phone, and closes it again', async () => {
     const { fixture, el } = await open(ADMIN);

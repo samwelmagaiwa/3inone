@@ -690,7 +690,7 @@ class _InventoryHomeState extends State<InventoryHome> {
     }
 
     // The salon: all the service details and all the goods details, apart (as on the web).
-    if (widget.salon && perms.has('inv_view_reports')) {
+    if (widget.salon && perms.has('inv_view_kind_details')) {
       for (final SalonKind kind in SalonKind.values) {
         final bool goods = kind == SalonKind.goods;
         items.add(_GridNavItem(

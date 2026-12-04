@@ -58,7 +58,11 @@ final class Modules
             ['key' => 'inv_salon_cashbook', 'group' => 'money', 'en' => 'Cashbook', 'sw' => 'Kitabu cha pesa', 'services' => $salon],
             ['key' => 'inv_salon_export', 'group' => 'money', 'en' => 'Export reports (only what the rights above allow)', 'sw' => 'Kuhamisha ripoti (zile tu ambazo haki zingine zinaruhusu)', 'services' => $salon],
             // ---- Reports and understanding the business
-            ['key' => 'inv_view_reports', 'group' => 'reports', 'en' => 'Reports, profit and the monthly report', 'sw' => 'Ripoti, faida na ripoti ya mwezi', 'services' => $both],
+            // each its own switch (2026-12-04): the reports page, the dashboard, the details pages, the monthly report; profit is "See profit" above
+            ['key' => 'inv_view_reports', 'group' => 'reports', 'en' => 'Reports page', 'sw' => 'Ukurasa wa ripoti', 'services' => $both],
+            ['key' => 'inv_view_dashboard', 'group' => 'reports', 'en' => 'Dashboard (the day\'s and month\'s figures)', 'sw' => 'Dashibodi (takwimu za siku na mwezi)', 'services' => $both],
+            ['key' => 'inv_view_kind_details', 'group' => 'reports', 'en' => 'All service details and All goods details pages', 'sw' => 'Kurasa za taarifa zote za huduma na za bidhaa', 'services' => $salon],
+            ['key' => 'inv_view_monthly_report', 'group' => 'reports', 'en' => 'Monthly report', 'sw' => 'Ripoti ya mwezi', 'services' => $both],
             ['key' => 'inv_view_reminders', 'group' => 'reports', 'en' => 'Reminders', 'sw' => 'Vikumbusho', 'services' => $both],
             ['key' => 'inv_salon_reports', 'group' => 'reports', 'en' => 'The Salon tab of Reports', 'sw' => 'Kichupo cha Saluni kwenye Ripoti', 'services' => $salon],
             ['key' => 'inv_salon_branch_sales', 'group' => 'reports', 'en' => 'Sales by branch and by person', 'sw' => 'Mauzo kwa tawi na kwa mtu', 'services' => $salon],

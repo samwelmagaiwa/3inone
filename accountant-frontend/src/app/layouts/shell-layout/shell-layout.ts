@@ -432,7 +432,10 @@ export class ShellLayout implements OnDestroy {
   /** What the person may do, in words they know (not the system's codes). */
   protected readonly rightsInWords = computed(() => {
     const labels: [string, string][] = [
+      ['inv_view_dashboard', 'right.dashboard'],
       ['inv_view_reports', 'right.reports'],
+      ['inv_view_kind_details', 'right.kind_details'],
+      ['inv_view_monthly_report', 'right.monthly'],
       ['inv_view_credit', 'right.debts'],
       ['inv_create_sales', 'right.sell'],
       ['inv_manage_sales', 'right.sales'],

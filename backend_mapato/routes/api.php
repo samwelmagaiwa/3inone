@@ -722,7 +722,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::delete('inventory/opening-debts/{id}',            [BusinessMoneyController::class, 'deleteDebt']);
         Route::put('inventory/opening-debts/{id}',               [BusinessMoneyController::class, 'updateDebt']);
     });
-    Route::middleware('inv_perm:inv_view_reports')->group(function () {
+    // the monthly report (the dashboard reads it too)
+    Route::middleware('inv_perm:inv_view_monthly_report,inv_view_dashboard')->group(function () {
         Route::get('inventory/monthly-report',                  [BusinessMoneyController::class, 'report']);
         Route::get('inventory/monthly-report/lists',            [BusinessMoneyController::class, 'reportLists']);
         Route::get('inventory/sales/by-category',               [BusinessMoneyController::class, 'byCategory']);
@@ -745,9 +746,11 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::middleware('inv_perm:inv_manage_products')->group(function () {
         Route::post('inventory/salon/departments/{id}/assign', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'assign'])->whereNumber('id');
     });
-    Route::middleware('inv_perm:inv_view_reports')->group(function () {
+    Route::middleware('inv_perm:inv_view_reports,inv_salon_money')->group(function () {
         Route::get('inventory/salon/departments/report', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'report'])->middleware('salon_module:inv_salon_money');
-        // the web's "All service details" / "All goods details": sales, expenses (the Shop unit's are the goods') and cash in hand
+    });
+    // the web's "All service details" / "All goods details": sales, expenses (the Shop unit's are the goods') and cash in hand
+    Route::middleware('inv_perm:inv_view_kind_details')->group(function () {
         Route::get('inventory/salon/kind-details', [\App\Http\Controllers\API\Inventory\SalonDepartmentController::class, 'kindDetails']);
     });
 
@@ -881,7 +884,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::match(['put', 'patch'], 'inventory/salon/clients/{id}', [SalonController::class, 'updateClient']);
     });
     // Results per stylist: the owner and managers see everyone, a stylist only their own line.
-    Route::middleware('inv_perm:inv_view_reports,inv_create_sales,inv_salon_stylists')->group(function () {
+    Route::middleware('inv_perm:inv_view_reports,inv_view_dashboard,inv_create_sales,inv_salon_stylists')->group(function () {
         Route::get('inventory/salon/stylists',             [SalonController::class, 'stylists'])->middleware('salon_module:inv_salon_stylists');
         Route::get('inventory/salon/stylist-targets',      [\App\Http\Controllers\API\Inventory\StylistTargetController::class, 'show'])->middleware('salon_module:inv_salon_stylists');
         Route::put('inventory/salon/stylist-targets',      [\App\Http\Controllers\API\Inventory\StylistTargetController::class, 'save'])->middleware('salon_module:inv_salon_stylists');

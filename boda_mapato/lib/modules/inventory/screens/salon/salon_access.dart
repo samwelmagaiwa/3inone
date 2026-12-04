@@ -12,7 +12,9 @@ bool canSeeSalonMoney(final UserData? user) {
   if (user == null) return false;
   if (user.isSuperAdmin || user.fullAccess) return true;
 
-  return user.access.has('inv_view_reports');
+  // someone who keeps the books: any of the office rights (the reports switch alone used to decide; each is its own switch now)
+  return <String>['inv_view_reports', 'inv_view_dashboard', 'inv_view_kind_details', 'inv_view_monthly_report', 'inv_manage_settings']
+      .any(user.access.has);
 }
 
 /// [canSeeSalonMoney] for the person signed in, where there is one (a screen built without sign-in shows no money).

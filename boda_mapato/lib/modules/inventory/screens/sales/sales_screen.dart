@@ -1204,7 +1204,7 @@ class _SalesScreenState extends State<SalesScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── By category: what each category sold and earned (for whoever may read reports) ──
-          if (perms.has('inv_view_reports')) ...[
+          if (perms.has('inv_view_monthly_report') || perms.has('inv_view_dashboard')) ...[
             InkWell(
               key: const Key('sales_by_category_button'),
               borderRadius: BorderRadius.circular(14.r),

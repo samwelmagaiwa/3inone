@@ -90,8 +90,14 @@ void main() {
     expect(_key('money_monthly'), findsNothing);
   });
 
-  testWidgets('someone who may see only reports gets only the monthly report', (t) async {
+  testWidgets('the reports page alone no longer opens the monthly report: it is a switch of its own', (t) async {
     await _pump(t, _Who('sales_officer', <String>['inv_view_reports']));
+
+    expect(_key('money_monthly'), findsNothing);
+  });
+
+  testWidgets('someone who may see only the monthly report gets only the monthly report', (t) async {
+    await _pump(t, _Who('sales_officer', <String>['inv_view_monthly_report']));
 
     expect(_key('money_monthly'), findsOneWidget);
     expect(_key('money_debts'), findsNothing);
