@@ -545,6 +545,10 @@ class GroupMe {
   /// A leader (an office or the owner) who is also a member: the one who may switch to ME.
   bool get canBeMe => member != null && (canSwitchView || isOwner || rights.isNotEmpty);
 
+  /// May this person correct (change or delete) a record: the business owner always; a leader with correct_records (the chair has it with
+  /// the office), never for their own money ([memberId] theirs).
+  bool mayCorrect([final int? memberId]) => isOwner || (can('correct_records') && (memberId == null || member == null || member!.id != memberId));
+
   bool can(final String right) => rights.contains(right);
 
   /// Sees the money of the whole group (the payments section).

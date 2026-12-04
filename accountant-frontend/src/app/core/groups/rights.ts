@@ -4,7 +4,7 @@
  */
 export const G_RIGHT_AREAS: { area: string; rights: string[] }[] = [
   { area: 'members', rights: ['view_members', 'manage_members', 'approve_members', 'view_sensitive', 'manage_offices'] },
-  { area: 'money', rights: ['view_finance', 'record_payments', 'verify_payments', 'reverse_payments', 'record_payouts', 'manage_payment_methods'] },
+  { area: 'money', rights: ['view_finance', 'record_payments', 'verify_payments', 'reverse_payments', 'correct_records', 'record_payouts', 'manage_payment_methods'] },
   { area: 'contributions', rights: ['manage_contributions', 'grant_exemptions'] },
   { area: 'loans', rights: ['view_loans', 'recommend_loans', 'approve_loans'] },
   { area: 'welfare', rights: ['view_benefits', 'approve_benefits'] },

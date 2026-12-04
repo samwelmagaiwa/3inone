@@ -278,7 +278,7 @@ export class GPaymentsPage extends GBase implements OnInit {
       items.push({ id: 'reverse', label: this.i18n.t('g.p.reverse'), danger: true, testid: 'g-p-reverse-' + t['id'] });
     }
     // the business owner puts a mistake right: a total brought forward and a dividend are put right on their own pages
-    if (this.ctx.isOwner() && !t['brought_forward'] && t['category'] !== 'dividend') {
+    if (this.mayCorrect(t['member_id']) && !t['brought_forward'] && t['category'] !== 'dividend') {
       if (t['status'] !== 'rejected' && !t['reversed_by_id'] && !t['reverses_id']) {
         items.push({ id: 'edit', label: this.i18n.t('g.edit'), testid: 'g-p-edit-' + t['id'] });
       }

@@ -106,7 +106,7 @@ class _PaymentsScreenState extends State<PaymentsScreen> {
           GroupSheetAction(icon: Icons.undo_rounded, label: sw ? 'Rekebisha (rudisha)' : 'Reverse', value: 'reverse', tone: GroupTone.danger),
         // the business owner (the group admin) puts a mistake right, even one they entered themself; a total brought forward and a
         // dividend are put right on their own pages
-        if (me.isOwner && !t.broughtForward && t.category != 'dividend') ...<GroupSheetAction>[
+        if (me.mayCorrect(t.memberId) && !t.broughtForward && t.category != 'dividend') ...<GroupSheetAction>[
           if (t.status != 'rejected' && !t.isReversal && !t.isReversed)
             GroupSheetAction(icon: Icons.edit_outlined, label: sw ? 'Badilisha' : 'Edit', value: 'edit'),
           GroupSheetAction(icon: Icons.delete_outline_rounded, label: sw ? 'Futa' : 'Delete', value: 'delete', tone: GroupTone.danger),

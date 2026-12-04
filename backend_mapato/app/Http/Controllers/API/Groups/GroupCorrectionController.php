@@ -17,14 +17,16 @@ use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
 /**
- * Putting mistakes right (the business owner only, who is the group's admin): change or delete a payment, delete a contribution, and change or
- * delete what one member was asked to pay. Every change and deletion is kept in the activity log with what it was. Nothing dated inside a
+ * Putting mistakes right (the business owner, and any leader given "correct_records" in Roles & permissions -- the chair has it with the
+ * office): change or delete a payment, delete a contribution, and change or delete what one member was asked to pay. Nobody but the business
+ * owner corrects their own money (a payment or a charge that is theirs). Every change and deletion is kept in the activity log with what it was. Nothing dated inside a
  * closed year can be touched, a dividend is put right from its own page and a total brought forward from before the app from its own page.
  */
 class GroupCorrectionController extends Controller
 {
     private const WORDS = [
-        'not_owner' => 'Ni mmiliki wa biashara (msimamizi wa kikundi) tu anayebadilisha au kufuta. / Only the business owner (the group admin) can change or delete.',
+        'not_owner' => 'Huna ruhusa ya kurekebisha malipo na michango (Majukumu na ruhusa). / You do not have the right to correct payments and contributions (Roles & permissions).',
+        'own_record' => 'Huwezi kubadilisha au kufuta fedha zako mwenyewe; kiongozi mwingine afanye. / You cannot change or delete your own money; another leader does it.',
         'not_found' => 'Haipo. / Not found.',
         'previous_record' => 'Hii ni taarifa ya awali (kabla ya mfumo); irekebishe kwenye ukurasa wa Taarifa za awali. / This is a total from before the app; put it right on the Previous data page.',
         'dividend_payment' => 'Malipo ya gawio yanarekebishwa kwenye ukurasa wa Gawio. / A dividend payment is put right on the Dividends page.',
@@ -41,9 +43,21 @@ class GroupCorrectionController extends Controller
         return response()->json(['success' => false, 'code' => $code, 'message' => self::WORDS[$code] ?? GroupTransactionController::word($code)], $status);
     }
 
+    /** May this person correct records at all (the business owner always; a leader with correct_records)? */
     private function owner(Request $request): bool
     {
-        return GroupAccess::isOwner($request->user());
+        return GroupAccess::isOwner($request->user()) || GroupAccess::can($request->user(), 'correct_records');
+    }
+
+    /** Is [memberId] the person's own member file (and they are not the business owner)? Their own money is corrected by someone else. */
+    private function own(Request $request, $memberId): bool
+    {
+        if ($memberId === null || GroupAccess::isOwner($request->user())) {
+            return false;
+        }
+        $me = GroupAccess::member($request->user());
+
+        return $me !== null && (int) $me['id'] === (int) $memberId;
     }
 
     /** What is not to be touched here at all, or null. */
@@ -81,6 +95,9 @@ class GroupCorrectionController extends Controller
         }
         if ($why = self::untouchable($tx)) {
             return $this->fail($why);
+        }
+        if ($this->own($request, $tx->member_id)) {
+            return $this->fail('own_record', 403);
         }
         if ($tx->reversed_by_id !== null || $tx->reverses_id !== null) {
             return $this->fail('reversed_record');
@@ -162,6 +179,9 @@ class GroupCorrectionController extends Controller
         }
         if ($why = self::untouchable($tx)) {
             return $this->fail($why);
+        }
+        if ($this->own($request, $tx->member_id)) {
+            return $this->fail('own_record', 403);
         }
         $pair = $tx->reversed_by_id !== null ? DB::table('group_transactions')->where('id', $tx->reversed_by_id)->first() : null;
         $original = $tx->reverses_id !== null ? DB::table('group_transactions')->where('id', $tx->reverses_id)->first() : null;
@@ -247,6 +267,9 @@ class GroupCorrectionController extends Controller
         if ($o === null) {
             return $this->fail('not_found', 404);
         }
+        if ($this->own($request, $o->member_id)) {
+            return $this->fail('own_record', 403);
+        }
         if ($o->status !== GroupContributions::OPEN) {
             return $this->fail('not_open');
         }
@@ -277,6 +300,9 @@ class GroupCorrectionController extends Controller
         $o = GroupContributions::query()->where('o.id', $id)->first();
         if ($o === null) {
             return $this->fail('not_found', 404);
+        }
+        if ($this->own($request, $o->member_id)) {
+            return $this->fail('own_record', 403);
         }
         if (DB::table('group_transactions')->where('obligation_id', $id)->whereIn('status', [GroupLedger::PENDING, GroupLedger::VERIFIED])->exists()) {
             return $this->fail('obligation_has_payments');

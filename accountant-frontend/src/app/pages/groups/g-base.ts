@@ -109,6 +109,14 @@ export abstract class GBase {
     return this.ctx.can(...rights);
   }
 
+  /** May this person correct (change or delete) a record: the business owner always; a leader with correct_records, never for their own money. */
+  protected mayCorrect(memberId?: unknown): boolean {
+    if (this.ctx.isOwner()) return true;
+    if (!this.can('correct_records')) return false;
+    const mine = this.ctx.me()?.['member'] as Record<string, unknown> | null | undefined;
+    return memberId == null || !mine || Number(mine['id']) !== Number(memberId);
+  }
+
   /** The methods the group takes money by (chosen in Settings); every method until the group has chosen. */
   protected chosenMethods(): string[] {
     const chosen = ((this.ctx.me()?.['payment_methods'] as Row[] | undefined) ?? []).map((m) => String(m['method']));

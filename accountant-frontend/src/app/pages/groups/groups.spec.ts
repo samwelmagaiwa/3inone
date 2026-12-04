@@ -1181,11 +1181,11 @@ describe("Groups: the chair's suggestions (Shirima, 2026-12)", () => {
 describe('Groups: the business owner puts mistakes right (edit and delete, after a yes)', () => {
   afterEach(() => groupRights.set(new Set()));
 
-  const tx = { id: 9, member_name: 'Asha Juma', category: 'contribution', direction: 'in', amount: 5000, method: 'cash', paid_on: '2026-12-01', status: 'verified', receipt_number: 'RC-9' };
+  const tx = { id: 9, member_id: 3, member_name: 'Asha Juma', category: 'contribution', direction: 'in', amount: 5000, method: 'cash', paid_on: '2026-12-01', status: 'verified', receipt_number: 'RC-9' };
 
-  async function openPayments(owner = true) {
-    const h = asGroups(ALL);
-    if (!owner) TestBed.inject(GroupsContext).me.set({ is_owner: false, rights: ALL, waiting: {} });
+  async function openPayments(owner = true, rights: string[] = ALL, memberId?: number) {
+    const h = asGroups(rights);
+    if (!owner) TestBed.inject(GroupsContext).me.set({ is_owner: false, rights, waiting: {}, member: memberId ? { id: memberId } : null });
     const fixture = TestBed.createComponent(GPaymentsPage);
     fixture.detectChanges();
     h.http.expectOne((r) => r.url === `${API}/transactions`).flush({ data: { transactions: [tx] }, meta: { pagination: { page: 1, total: 1, has_more: false } } });
@@ -1197,10 +1197,21 @@ describe('Groups: the business owner puts mistakes right (edit and delete, after
     return { h, fixture, el };
   }
 
-  it('only the owner sees Edit and Delete on a payment', async () => {
+  it('a leader sees Edit and Delete only with "correct records" (Roles & permissions), never on their own payment', async () => {
     const { el } = await openPayments(false);
     expect(byTestId(el, 'g-p-edit-9')).toBeNull();
     expect(byTestId(el, 'g-p-delete-9')).toBeNull();
+  });
+
+  it("the chair (correct_records with the office) sees Edit and Delete on a member's payment", async () => {
+    const { el } = await openPayments(false, [...ALL, 'correct_records'], 1);
+    expect(byTestId(el, 'g-p-edit-9')).not.toBeNull();
+    expect(byTestId(el, 'g-p-delete-9')).not.toBeNull();
+  });
+
+  it('but not on their own payment', async () => {
+    const { el } = await openPayments(false, [...ALL, 'correct_records'], 3);
+    expect(byTestId(el, 'g-p-edit-9')).toBeNull();
   });
 
   it('a payment is changed: checked first, asked yes/no, then sent', async () => {

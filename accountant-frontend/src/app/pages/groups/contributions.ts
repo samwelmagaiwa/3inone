@@ -382,7 +382,7 @@ export class GContributionsPage extends GBase implements OnInit {
 
   /** The business owner's corrections of one member's charge (any state but excused). */
   private chargeFixes(o: Row): MenuItem[] {
-    if (!this.ctx.isOwner() || o['state'] === 'exempt' || o['status'] === 'exempt' || o['status'] === 'cancelled') return [];
+    if (!this.mayCorrect(o['member_id']) || o['state'] === 'exempt' || o['status'] === 'exempt' || o['status'] === 'cancelled') return [];
     return [
       { id: 'fix', label: this.i18n.t('g.fix.edit.charge'), testid: 'g-c-fix-' + o['id'] },
       { id: 'drop', label: this.i18n.t('g.fix.delete.charge'), danger: true, testid: 'g-c-drop-' + o['id'] },
@@ -432,7 +432,7 @@ export class GContributionsPage extends GBase implements OnInit {
     if (!this.can('manage_contributions')) return [];
     const items: MenuItem[] = [{ id: 'edit', label: this.i18n.t('g.edit') }];
     if (t['active']) items.push({ id: 'raise', label: this.i18n.t('g.c.raise'), primary: true, testid: 'g-c-raise-' + t['id'] });
-    if (this.ctx.isOwner()) items.push({ id: 'delete', label: this.i18n.t('g.fix.delete'), danger: true, testid: 'g-c-type-delete-' + t['id'] });
+    if (this.mayCorrect()) items.push({ id: 'delete', label: this.i18n.t('g.fix.delete'), danger: true, testid: 'g-c-type-delete-' + t['id'] });
     return items;
   }
 

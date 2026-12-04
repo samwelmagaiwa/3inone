@@ -60,10 +60,10 @@ class _FakeApi extends GroupsApi {
 
 const List<String> _all = <String>['view_members', 'view_finance', 'manage_settings', 'manage_contributions', 'record_payments', 'verify_payments', 'reverse_payments', 'grant_exemptions'];
 
-GroupMe _me({required final bool owner}) => GroupMe.fromJson(<String, dynamic>{
+GroupMe _me({required final bool owner, final bool correct = false, final int memberId = 1}) => GroupMe.fromJson(<String, dynamic>{
       'is_owner': owner,
-      'rights': _all,
-      'member': <String, dynamic>{'id': 1, 'full_name': 'Michael Prosper Shirima', 'phone': '0712000001', 'status': 'active', 'member_number': 'MEG-0001'},
+      'rights': <String>[..._all, if (correct) 'correct_records'],
+      'member': <String, dynamic>{'id': memberId, 'full_name': 'Michael Prosper Shirima', 'phone': '0712000001', 'status': 'active', 'member_number': 'MEG-0001'},
       'balances': <String, double>{},
       'owing': <dynamic>[],
       'waiting': <String, int>{},
@@ -93,6 +93,22 @@ void main() {
     expect(find.byKey(const Key('grp_act_reverse')), findsOneWidget);
     expect(find.byKey(const Key('grp_act_edit')), findsNothing);
     expect(find.byKey(const Key('grp_act_delete')), findsNothing);
+  });
+
+  testWidgets("the chair has 'correct records' with the office: Edit and Delete on a member's payment, never on their own", (final WidgetTester t) async {
+    final _FakeApi api = _FakeApi();
+    await _pump(t, PaymentsScreen(me: _me(owner: false, correct: true), api: api, onChanged: () async {}));
+    await t.tap(find.byKey(const Key('grp_tx_9')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('grp_act_edit')), findsOneWidget);
+    expect(find.byKey(const Key('grp_act_delete')), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+
+    await _pump(t, PaymentsScreen(me: _me(owner: false, correct: true, memberId: 3), api: api, onChanged: () async {}));
+    await t.tap(find.byKey(const Key('grp_tx_9')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('grp_act_edit')), findsNothing);
   });
 
   testWidgets('the owner changes a payment: checked, asked yes/no, then sent', (final WidgetTester t) async {

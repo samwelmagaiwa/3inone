@@ -146,7 +146,7 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
     final String? picked = await groupActions(context, title: t.name, actions: <GroupSheetAction>[
       if (t.active) GroupSheetAction(icon: Icons.campaign_rounded, label: sw ? 'Itisha mchango' : 'Call it', value: 'raise', tone: GroupTone.positive),
       GroupSheetAction(icon: Icons.edit_outlined, label: sw ? 'Badili' : 'Edit', value: 'edit'),
-      if (widget.me.isOwner) GroupSheetAction(icon: Icons.delete_outline_rounded, label: sw ? 'Futa' : 'Delete', value: 'delete', tone: GroupTone.danger),
+      if (widget.me.mayCorrect()) GroupSheetAction(icon: Icons.delete_outline_rounded, label: sw ? 'Futa' : 'Delete', value: 'delete', tone: GroupTone.danger),
     ]);
     if (picked == 'edit') await _editType(t);
     if (picked == 'raise') await _raise(t);
@@ -208,7 +208,7 @@ class _ContributionsScreenState extends State<ContributionsScreen> {
       if (o.owing && me.can('grant_exemptions') && !mine) GroupSheetAction(icon: Icons.volunteer_activism_outlined, label: sw ? 'Toa udhuru' : 'Excuse (udhuru)', value: 'exempt', tone: GroupTone.danger),
       GroupSheetAction(icon: Icons.receipt_long_outlined, label: sw ? 'Taarifa ya fedha' : 'Statement', value: 'statement'),
       // the business owner changes or deletes one member's charge made by mistake
-      if (me.isOwner && o.state != 'exempt' && o.state != 'cancelled') ...<GroupSheetAction>[
+      if (me.mayCorrect(o.memberId) && o.state != 'exempt' && o.state != 'cancelled') ...<GroupSheetAction>[
         GroupSheetAction(icon: Icons.edit_outlined, label: sw ? 'Badilisha deni' : 'Change the charge', value: 'fix'),
         GroupSheetAction(icon: Icons.delete_outline_rounded, label: sw ? 'Futa deni' : 'Delete the charge', value: 'drop', tone: GroupTone.danger),
       ],

@@ -30,6 +30,7 @@ final List<GroupRightArea> groupRightAreas = <GroupRightArea>[
     ('record_payments', (final bool sw) => sw ? 'Kurekodi malipo' : 'Record payments'),
     ('verify_payments', (final bool sw) => sw ? 'Kuhakiki malipo' : 'Verify payments'),
     ('reverse_payments', (final bool sw) => sw ? 'Kurudisha malipo yaliyokosewa' : 'Reverse payments made by mistake'),
+    ('correct_records', (final bool sw) => sw ? 'Kubadilisha au kufuta malipo, michango na madeni yaliyokosewa' : 'Change or delete payments, contributions and charges entered by mistake'),
     ('record_payouts', (final bool sw) => sw ? 'Kurekodi fedha zilizotolewa' : 'Record money paid out'),
     ('manage_payment_methods', (final bool sw) => sw ? 'Namba za kulipia' : 'Payment numbers'),
   ]),

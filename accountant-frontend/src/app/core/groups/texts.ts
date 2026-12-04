@@ -298,6 +298,7 @@ export const G_TEXTS: Record<string, [sw: string, en: string]> = {
   'g.perm.record_payments': ['Kurekodi malipo', 'Record payments'],
   'g.perm.verify_payments': ['Kuhakiki malipo', 'Verify payments'],
   'g.perm.reverse_payments': ['Kurudisha malipo yaliyokosewa', 'Reverse payments made by mistake'],
+  'g.perm.correct_records': ['Kubadilisha au kufuta malipo, michango na madeni yaliyokosewa', 'Change or delete payments, contributions and charges entered by mistake'],
   'g.perm.record_payouts': ['Kurekodi fedha zilizotolewa', 'Record money paid out'],
   'g.perm.manage_payment_methods': ['Namba za kulipia', 'Payment numbers'],
   'g.perm.manage_contributions': ['Kuweka na kuitisha michango', 'Set and raise contributions'],
@@ -526,7 +527,7 @@ export const G_TEXTS: Record<string, [sw: string, en: string]> = {
   'g.fix.due': ['Tarehe ya mwisho', 'Due date'],
   'g.fix.for': ['Ni kwa ajili ya', 'What it is for'],
   'g.fix.less.paid': ['Kiasi hakiwezi kuwa chini ya kilicholipwa ({0}).', 'The amount cannot be less than what is paid ({0}).'],
-  'g.fix.owner.hint': ['Ni mmiliki wa biashara (msimamizi) tu anayebadilisha au kufuta. Kila badiliko linaandikwa kwenye kumbukumbu za shughuli.', 'Only the business owner (the admin) changes or deletes. Every change is written in the activity log.'],
+  'g.fix.owner.hint': ['Ni mwenye ruhusa ya kurekebisha (Majukumu na ruhusa) tu anayebadilisha au kufuta; fedha zako mwenyewe hurekebishwa na kiongozi mwingine. Kila badiliko linaandikwa kwenye kumbukumbu za shughuli.', 'Only someone with the right to correct (Roles & permissions) changes or deletes; your own money is corrected by another leader. Every change is written in the activity log.'],
 
   // ---- contributions
   'g.c.owing': ['Wanachodaiwa', 'What is owed'],

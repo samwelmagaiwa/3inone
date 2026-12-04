@@ -107,9 +107,19 @@ class GroupsOwnerCorrectionsTest extends TestCase
         $this->assertSame(0, DB::table('group_transactions')->count());
         $this->assertEquals(20000, $this->api($this->people['asha'], 'GET', '/me')->json('data.debts.contributions'));
 
-        // nobody but the owner deletes
+        // a leader without the right cannot; the chair holds it with the office; given in Roles & permissions, the treasurer can too
         $tx = $this->pay('asha', ['category' => 'contribution', 'obligation_id' => $ob, 'amount' => 5000]);
-        $this->api($this->people['chair'], 'DELETE', "/transactions/{$tx}", ['reason' => 'Kosa'])->assertStatus(403);
+        $this->api($this->people['secretary'], 'DELETE', "/transactions/{$tx}", ['reason' => 'Kosa'])->assertStatus(403)->assertJsonPath('code', 'not_owner');
+        $this->assertContains('correct_records', $this->api($this->people['chair'], 'GET', '/me')->json('data.rights'));
+        $this->api($this->people['chair'], 'DELETE', "/transactions/{$tx}", ['reason' => 'Kosa'])->assertOk();
+        $tx = $this->pay('asha', ['category' => 'contribution', 'obligation_id' => $ob, 'amount' => 5000]);
+        $rights = array_merge(\App\Support\Groups\GroupOffices::rightsOf('mweka_hazina'), ['correct_records']);
+        $this->api($this->owner, 'PUT', '/members/' . $this->ids['treasurer'] . '/rights', ['rights' => array_values(array_unique($rights))])->assertOk();
+        $this->api($this->people['treasurer'], 'PUT', "/transactions/{$tx}", $edit + ['amount' => 6000])->assertOk();
+        // nobody but the business owner corrects their own money
+        $own = $this->pay('chair', ['category' => 'contribution', 'obligation_id' => (int) DB::table('group_obligations')->where('member_id', $this->ids['chair'])->value('id'), 'amount' => 5000]);
+        $this->api($this->people['chair'], 'DELETE', "/transactions/{$own}", ['reason' => 'Kosa'])->assertStatus(403)->assertJsonPath('code', 'own_record');
+        $this->api($this->owner, 'DELETE', "/transactions/{$own}", ['reason' => 'Kosa'])->assertOk();
         $this->assertNotNull(DB::table('group_transactions')->where('id', $tx)->first());
         // and the contribution cannot go while it has money on it
         $this->api($this->owner, 'DELETE', "/contribution-types/{$type}")->assertStatus(409)->assertJsonPath('code', 'type_has_payments')->assertJsonPath('payments', 1);
@@ -123,7 +133,8 @@ class GroupsOwnerCorrectionsTest extends TestCase
 
         // one member's charge: changed, never below what is paid and waiting
         $this->pay('juma', ['category' => 'contribution', 'obligation_id' => $ob, 'amount' => 4000]);
-        $this->api($this->people['chair'], 'PUT', "/obligations/{$ob}", ['amount_due' => 6000, 'due_date' => '2026-12-22'])->assertStatus(403);
+        $this->api($this->people['secretary'], 'PUT', "/obligations/{$ob}", ['amount_due' => 6000, 'due_date' => '2026-12-22'])->assertStatus(403);
+        $this->api($this->people['juma'], 'PUT', "/obligations/{$ob}", ['amount_due' => 6000, 'due_date' => '2026-12-22'])->assertStatus(403);
         $this->api($this->owner, 'PUT', "/obligations/{$ob}", ['amount_due' => 3000, 'due_date' => '2026-12-22'])->assertStatus(422)->assertJsonPath('code', 'less_than_paid');
         $this->api($this->owner, 'PUT', "/obligations/{$ob}", ['amount_due' => 6000, 'due_date' => '2026-12-22', 'label' => 'Sherehe ya Shani'])->assertOk()
             ->assertJsonPath('data.obligation.remaining', 2000);
@@ -136,8 +147,8 @@ class GroupsOwnerCorrectionsTest extends TestCase
         $tx = (int) DB::table('group_transactions')->value('id');
         $this->api($this->owner, 'DELETE', "/contribution-types/{$type}")->assertStatus(409);
         $this->api($this->owner, 'DELETE', "/transactions/{$tx}", ['reason' => 'Mchango wa kosa'])->assertOk();
-        $this->api($this->people['chair'], 'DELETE', "/contribution-types/{$type}")->assertStatus(403);
-        $this->api($this->owner, 'DELETE', "/contribution-types/{$type}")->assertOk()->assertJsonPath('data.charges_deleted', 5);
+        $this->api($this->people['treasurer'], 'DELETE', "/contribution-types/{$type}")->assertStatus(403);
+        $this->api($this->people['chair'], 'DELETE', "/contribution-types/{$type}")->assertOk()->assertJsonPath('data.charges_deleted', 5);
         $this->assertSame(0, DB::table('group_obligations')->count());
         $this->assertSame(0, DB::table('group_contribution_types')->count());
         $this->assertSame(1, DB::table('group_audit_log')->where('action', 'contribution_type_deleted')->count());
