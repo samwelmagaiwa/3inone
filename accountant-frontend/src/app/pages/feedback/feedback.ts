@@ -101,7 +101,19 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
     `
       .fb-page { align-content: start; gap: 4px; }
       .fb-wide { grid-column: 1 / -1; }
-      .fb-range { margin-left: 8px; align-self: center; }
+      .fb-block { display: grid; gap: 0; }
+      .fb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px; border: 1px solid #cbd5e1; border-bottom: 0; border-radius: 10px 10px 0 0; background: #f1f5f9; }
+      .fb-bar ::ng-deep .pp-field { min-width: 0; }
+      .fb-bar + * .fb-scroll, .fb-bar + .fb-cols .fb-scroll { border-top-left-radius: 0; border-top-right-radius: 0; }
+      .fb-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 10px; background: #e2e8f0; }
+      .fb-tab { padding: 0 12px; height: 34px; border-radius: 8px; font-size: 13px; font-weight: 800; color: #475569; cursor: pointer; white-space: nowrap; }
+      .fb-tab.on { background: #1d4ed8; color: #fff; }
+      .fb-range { padding: 0 6px; font-size: 12.5px; font-weight: 700; opacity: .75; white-space: nowrap; }
+      :host-context(.theme-phone) .fb-bar { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.18); }
+      :host-context(.theme-phone) .fb-tabs { background: rgba(255,255,255,.08); }
+      :host-context(.theme-phone) .fb-tab { color: rgba(255,255,255,.8); }
+      :host-context(.theme-phone) .fb-tab.on { background: #20b8ce; color: #04202a; }
+      .fb-block > section.ph-card, .fb-block > p { margin-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
       .fb-bar-end { margin-left: auto; }
       .fb-stars { color: #f5b82e; letter-spacing: 1px; white-space: nowrap; font-size: 15px; }
       /* what the client said wraps inside its column (the tables' rule keeps every other cell on one line) */
@@ -127,24 +139,6 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
   template: `
     <div class="ad ph-page fb-page" data-testid="feedback-page">
       <div class="g-pin">
-        <div class="g-toolbar">
-          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
-          <span class="ph-muted fb-range" data-testid="fb-range">{{ rangeLabel() }}</span>
-          <div class="ph-chips g-seg" data-testid="fb-filters">
-            @for (f of filters; track f) {
-              <button type="button" class="pill-tab" [class.is-active]="filter() === f" (click)="filter.set(f)" [attr.data-testid]="'fb-f-' + f">{{ i18n.t('fb.f.' + f) }}</button>
-            }
-          </div>
-          @if (view()) {
-            <span class="fb-bar-end">
-              <button type="button" class="menu-label-btn" (click)="staffOpen.set(true)" data-testid="fb-staff-btn">
-                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                {{ i18n.t('fb.by.staff') }}
-              </button>
-              <app-export-menu [build]="sheet" />
-            </span>
-          }
-        </div>
         @if (view(); as v) {
           <div class="ph-tiles g-tiles-row" data-testid="fb-tiles">
             <div class="ph-tile g-t-yellow"><span class="ph-muted">{{ i18n.t('fb.average') }}</span><b data-testid="fb-average">{{ v.average === null ? '—' : v.average + ' ★' }}</b></div>
@@ -155,16 +149,35 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
         }
       </div>
 
+      <!-- the table's own bar, touching it (as on the services details page): the filters, the period, By stylist and Export -->
+      <div class="fb-wide fb-block">
+        <div class="fb-bar" data-testid="fb-bar">
+          <div class="fb-tabs" role="tablist" data-testid="fb-filters">
+            @for (f of filters; track f) {
+              <button type="button" role="tab" class="fb-tab" [class.on]="filter() === f" [attr.aria-selected]="filter() === f" (click)="filter.set(f)" [attr.data-testid]="'fb-f-' + f">{{ i18n.t('fb.f.' + f) }}</button>
+            }
+          </div>
+          <app-period-picker [mode]="ppMode()" [date]="ppDate()" (picked)="onPick($event)" />
+          <span class="fb-range" data-testid="fb-range">{{ rangeLabel() }}</span>
+          @if (view()) {
+            <span class="fb-bar-end">
+              <button type="button" class="menu-label-btn" (click)="staffOpen.set(true)" data-testid="fb-staff-btn">
+                <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                {{ i18n.t('fb.by.staff') }}
+              </button>
+              <app-export-menu [build]="sheet" />
+            </span>
+          }
+        </div>
       @if (error() && !view()) {
         <section class="ph-card fb-wide"><p data-testid="fb-error">{{ error() }}</p><button type="button" class="btn-outline ph-btn" (click)="load()">{{ i18n.t('pl.retry') }}</button></section>
       } @else if (!view()) {
         <section class="ph-card fb-wide"><p class="ph-muted">{{ i18n.t('pl.loading') }}</p></section>
       } @else {
         @if (error()) { <p class="ph-bad fb-wide">{{ error() }}</p> }
-        <div class="fb-cols fb-wide">
+        <div class="fb-cols">
           <section>
-            <h3 class="fb-title">{{ i18n.t('fb.list') }} · {{ shown().length }}</h3>
-            <div class="table-scroll-container fit-page">
+            <div class="table-scroll-container fit-page fb-scroll">
               <table class="grid-table g-grid" data-testid="fb-table">
                 <thead><tr>
                   <th class="no-col">#</th><th>{{ i18n.t('fb.col.date') }}</th><th>{{ i18n.t('fb.col.kind') }}</th><th>{{ i18n.t('fb.col.rating') }}</th>
@@ -197,6 +210,7 @@ export const stars = (n: number | null): string => (n === null ? '' : '★'.repe
           </section>
         </div>
       }
+      </div>
     </div>
 
     <!-- how each stylist is rated, in a popup (from the button before Export) -->
