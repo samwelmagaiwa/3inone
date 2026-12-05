@@ -153,7 +153,9 @@ type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
       <div slot="footer" class="flex gap-2 justify-end">
         @if (mode() === 'access') { <button type="button" class="btn-outline" [disabled]="busy()" (click)="resetAccess()" data-testid="sa-acc-reset">{{ i18n.t('sa.acc.reset') }}</button> }
         <button type="button" class="modal-cancel-btn" (click)="mode.set(null)">{{ i18n.t('common.cancel') }}</button>
-        <button type="button" class="btn-primary is-success" [disabled]="busy()" (click)="save()" data-testid="sa-u-save">{{ i18n.t('common.save') }}</button>
+        @if (mode() !== 'view') {
+          <button type="button" class="btn-primary is-success" [disabled]="busy()" (click)="save()" data-testid="sa-u-save">{{ i18n.t('common.save') }}</button>
+        }
       </div>
     </app-modal-dialog>
   `,
@@ -162,6 +164,8 @@ type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
       .sa-acc-group { margin: 10px 0 2px; font-size: 11px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #20b8ce; }
       .sa-acc-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; font-size: 13.5px; font-weight: 700; }
       .sa-acc-row input { margin-top: 3px; }
+      .sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
+      .sa-line b { text-align: right; word-break: break-word; }
     `,
   ],
 })
