@@ -298,6 +298,15 @@ export class SalesPage implements OnInit {
     return this.cancelled(s) ? 0 : Math.max(0, s.total - s.paid_total);
   }
 
+  /** What was paid into the sale itself (refunds taken off); a salon's Late in/out is paid at once and is not in it. */
+  protected paidSubtotal(s: SaleRow): number {
+    return (s.payments ?? []).reduce((n, p) => n + p.amount, 0);
+  }
+
+  protected lateNames(s: SaleRow): string {
+    return (s.late_in_out ?? []).map((l) => `${l.name} ×${l.quantity}`).join(', ');
+  }
+
   protected openPay(s: SaleRow): void {
     this.payText = String(this.owing(s));
     this.payMethod = 'cash';

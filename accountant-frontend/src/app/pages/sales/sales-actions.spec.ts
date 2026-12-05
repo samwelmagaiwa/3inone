@@ -65,7 +65,7 @@ describe('what can be done to a sale', () => {
     const fixture = TestBed.createComponent(SalesPage);
     fixture.detectChanges();
     h.http.match((r) => r.url.endsWith('/inventory/returns')).forEach((r) => r.flush({ data: [] }));
-    const visit: SaleRow = { ...owed, late_in_out_total: 2000, late_in_out: [{ name: 'Kutinda nyusi', quantity: 2, amount: 2000, staff_name: 'Asha' }] };
+    const visit: SaleRow = { ...owed, payments: [{ id: 1, amount: 4000, method: 'cash', paid_at: '2026-11-05 07:31:00' }], late_in_out_total: 2000, late_in_out: [{ name: 'Kutinda nyusi', quantity: 2, amount: 2000, staff_name: 'Asha' }] };
     h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && !r.url.includes('summary')).flush({ data: [visit], meta: { total: 1 } });
     h.http.expectOne((r) => r.url.endsWith('/sales/summary')).flush({ data: { count: 1, total: 10000, paid: 4000, debt: 6000 } });
     await settle(fixture);
@@ -75,6 +75,9 @@ describe('what can be done to a sale', () => {
     byTestId(el, 'pay-2')!.click();
     await settle(fixture);
     expect(byTestId(el, 'late-card')).toBeNull();
+    expect(byTestId(el, 'paid-late-2')!.textContent).toContain('2,000');
+    expect(byTestId(el, 'paid-sub-2')!.textContent).toContain('4,000');
+    expect(byTestId(el, 'paid-all-2')!.textContent).toContain('6,000');
     byTestId(el, 'pay-save')!.click();
     h.http.expectOne((r) => r.url.endsWith('/inventory/sales/2/payments')).flush({ data: { balance: 0, payment_status: 'paid' } });
     await settle(fixture);
