@@ -135,10 +135,23 @@ export class AuthService {
       const now = toSessionUser({ token: this.token() ?? '', role_display: res.data.role_display, user: res.data.user });
       const was = this.user();
       if (!was || was.id !== now.id) return;
-      const next: SessionUser = { ...was, permissions: now.permissions, roleLabel: now.roleLabel, role: now.role };
-      if (JSON.stringify(next.permissions) === JSON.stringify(was.permissions) && next.role === was.role) return;
+      // The services are read again only when the server sent them (or for the platform's owner, whose services follow the role): an answer
+      // without them must never wipe what the person has.
+      const knowsServices = Array.isArray(res.data.user.services) || now.role.toLowerCase() === 'super_admin';
+      const next: SessionUser = { ...was, permissions: now.permissions, roleLabel: now.roleLabel, role: now.role, ...(knowsServices ? { services: now.services, otherServices: now.otherServices } : {}) };
+      if (JSON.stringify(next.permissions) === JSON.stringify(was.permissions) && next.role === was.role && JSON.stringify(next.services) === JSON.stringify(was.services)) return;
       this.user.set(next);
       write(USER_KEY, JSON.stringify(next));
+      // The platform's owner lands on the platform, not on a picker; and the open service must still be one the person has.
+      if (next.role.toLowerCase() === 'super_admin' && !was.services.includes('platform') && next.services.includes('platform')) {
+        this.service.set('platform');
+        this.needsPick.set(false);
+        write(PICK_KEY, null);
+        write(SERVICE_KEY, 'platform');
+      } else if (!next.services.includes(this.service()) && next.services.length) {
+        this.service.set(next.services[0]);
+        write(SERVICE_KEY, next.services[0]);
+      }
     } catch {
       // offline or signed out meanwhile: keep what is known
     }

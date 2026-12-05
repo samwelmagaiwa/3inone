@@ -3,6 +3,11 @@
  * Merged into TRANSLATIONS (translations.ts) like the Groups words; the translations test checks them like every other text.
  */
 export const SA_TEXTS: Record<string, [sw: string, en: string]> = {
+  // ---- the service picker
+  'services.groups.hint': ['Endesha kikundi: wanachama, michango, mikopo na zaidi.', 'Run the group: members, contributions, loans and more.'],
+  'services.col.service': ['Huduma', 'Service'],
+  'services.col.about': ['Inafanya nini', 'What it does'],
+
   // ---- shared words
   'sa.business': ['Biashara', 'Business'],
   'sa.owner': ['Mmiliki', 'Owner'],

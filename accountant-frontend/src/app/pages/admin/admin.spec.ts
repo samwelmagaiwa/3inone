@@ -16,6 +16,7 @@ import { SaSendersPage } from './sms-senders';
 import { SaSmsPage } from './sms-usage';
 import { SaSettingsPage } from './settings';
 import { SaUsersPage } from './users';
+import { ServicesPage } from '../services/services';
 
 const API = environment.apiUrl;
 const PAGING = { current_page: 1, last_page: 1, per_page: 10, total: 1 };
@@ -85,6 +86,41 @@ describe('platform (super admin): who sees it, and where they land', () => {
     }
     expect(firstPassword('Asha Juma')).toBe('JUMAJUMA');
     expect(user({ role: 'super_admin' }).role).toBe('super_admin');
+  });
+});
+
+describe('platform: an open session from before the platform existed', () => {
+  it('a super admin already signed in gets the platform on the next refresh, and lands on it instead of a picker', async () => {
+    const h = configure({ role: 'super_admin', roleLabel: 'Super admin', services: ['inventory', 'salon'], permissions: [] });
+    h.auth.needsPick.set(true);
+    const p = h.auth.refreshRights();
+    h.http.expectOne({ method: 'GET', url: `${API}/auth/user` }).flush({ data: { user: { id: '1', name: 'Boss', email: 'b@p.test', role: 'super_admin', services: [{ service_type: 'inventory' }, { service_type: 'salon' }], effective_permissions: [] } } });
+    await p;
+    expect(h.auth.user()!.services).toEqual(['platform', 'inventory', 'salon']);
+    expect(h.auth.service()).toBe('platform');
+    expect(h.auth.needsPick()).toBe(false);
+  });
+
+  it('an answer that does not list the services never wipes the ones a person has', async () => {
+    const h = configure({ role: 'admin', roleLabel: 'Owner', services: ['salon', 'inventory'], permissions: ['__all__'] });
+    const p = h.auth.refreshRights();
+    h.http.expectOne({ method: 'GET', url: `${API}/auth/user` }).flush({ data: { user: { id: '1', name: 'Mary', email: 'm@p.test', role: 'admin', effective_permissions: ['__all__'] } } });
+    await p;
+    expect(h.auth.user()!.services).toEqual(['salon', 'inventory']);
+  });
+});
+
+describe('the service picker', () => {
+  it('is a slim title and one grid with a row for each service, not big cards', async () => {
+    const h = configure({ role: 'admin', roleLabel: 'Owner', services: ['groups', 'inventory', 'salon'], otherServices: ['rental', 'transport'], permissions: ['__all__'] });
+    h.auth.needsPick.set(true);
+    const f = TestBed.createComponent(ServicesPage);
+    await settle(f);
+    const el = f.nativeElement as HTMLElement;
+    for (const s of ['groups', 'inventory', 'salon']) expect(byTestId(el, 'service-' + s), s).not.toBeNull();
+    expect(text(byTestId(el, 'service-groups')!)).not.toContain('services.groups.hint');
+    expect(el.querySelectorAll('.section-card, .page-header-card').length).toBe(0);
+    expect(text(byTestId(el, 'services-other')!)).toContain('Rental');
   });
 });
 

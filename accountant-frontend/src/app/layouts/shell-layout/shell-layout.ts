@@ -62,6 +62,9 @@ export class ShellLayout implements OnDestroy {
   /** The pages in each part of the sidebar. */
   protected readonly pages = computed(() => {
     this.auth.service(); // the list changes when the person switches between shop and salon
+    // While the person is choosing which service to open, no menu is shown: it would belong to a service they have not chosen yet.
+    if (/^\/services(\/|$)/.test(this.currentUrl().split(/[?#]/)[0])) return [];
+
     return allowedPages(this.auth);
   });
   protected readonly overview = computed(() => this.pages().filter((p) => p.group === 'overview'));
@@ -87,6 +90,8 @@ export class ShellLayout implements OnDestroy {
   protected readonly phoneTheme = computed(() => {
     // Groups (Vikundi) is dark teal on the phone for everyone (the owner and the group's leaders alike), so it is here too.
     if (this.auth.service() === 'groups' || this.auth.service() === 'platform') return true;
+    // The platform's owner sees every service in the same dark look.
+    if (this.auth.isSuperAdmin()) return true;
 
     return this.auth.isBusinessAdmin() || (this.auth.user()?.role ?? '').toLowerCase() === 'accountant';
   });

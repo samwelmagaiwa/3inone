@@ -1,51 +1,77 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, OnInit, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../../core/auth.service';
 import { I18nService } from '../../core/i18n.service';
 import { ServiceName } from '../../core/models';
 import { allowedPages, homePath } from '../../core/nav';
+import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row-menu';
 
 /**
- * Right after sign-in, someone who works in more than one service chooses which to open (as on the phone). Services the web app does
- * not cover (rental, transport) are named, with where to use them, so nobody wonders why they are missing.
+ * Right after sign-in, someone who works in more than one service chooses which to open (as on the phone): a slim title and one grid with a
+ * row for each service (never big cards), the three dots of a row opening it. Services the web app does not cover are named, with where to
+ * use them, so nobody wonders why they are missing. The platform's owner lands on the platform and never sees this page.
  */
 @Component({
   selector: 'app-services',
+  imports: [RowMenuComponent],
   template: `
-    <div class="max-w-3xl mx-auto space-y-5 animate-fade-in-up" data-testid="services">
-      <div class="page-header-card">
-        <p class="label-eyebrow">{{ auth.user()?.business || '' }}</p>
-        <h1 class="text-slate-900 font-black text-xl tracking-tight mt-1">{{ i18n.t('services.title') }}</h1>
-        <p class="text-slate-500 text-sm mt-0.5">{{ i18n.t('services.sub') }}</p>
+    <div class="ad ph-page" data-testid="services">
+      <div class="g-toolbar">
+        <b class="svc-title">{{ i18n.t('services.title') }}</b>
+        <span class="ph-muted">{{ i18n.t('services.sub') }}</span>
       </div>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        @for (s of services(); track s) {
-          <button type="button" class="section-card p-6 text-left hover-lift cursor-pointer service-tile" (click)="open(s)" [attr.data-testid]="'service-' + s">
-            <div class="w-14 h-14 flex items-center justify-center kpi-icon-primary" style="border-radius: 14px !important;">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" [attr.d]="icon(s)"/></svg>
-            </div>
-            <p class="font-black text-slate-900 text-lg mt-4">{{ i18n.t('service.' + s) }}</p>
-            <p class="text-sm text-slate-500 mt-1">{{ i18n.t('services.' + s + '.hint') }}</p>
-          </button>
-        }
+      <div class="table-scroll-container fit-page">
+        <table class="grid-table g-grid">
+          <thead>
+            <tr>
+              <th class="no-col">#</th>
+              <th>{{ i18n.t('services.col.service') }}</th>
+              <th>{{ i18n.t('services.col.about') }}</th>
+              <th class="text-right">{{ i18n.t('g.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of services(); track s) {
+              <tr class="svc-row" (click)="open(s)" [attr.data-testid]="'service-' + s">
+                <td class="no-col">{{ $index + 1 }}</td>
+                <td class="font-bold"><span class="svc-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" [attr.d]="icon(s)"/></svg></span> {{ i18n.t('service.' + s) }}</td>
+                <td class="g-long">{{ i18n.t('services.' + s + '.hint') }}</td>
+                <td class="text-right" (click)="$event.stopPropagation()"><app-row-menu [items]="menu" [testid]="'service-menu-' + s" (picked)="open(s)" /></td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </div>
-
       @if (auth.user()?.otherServices?.length) {
-        <p class="text-xs font-semibold text-slate-400" data-testid="services-other">{{ i18n.t('services.other', others()) }}</p>
+        <p class="ph-muted" data-testid="services-other">{{ i18n.t('services.other', others()) }}</p>
       }
     </div>
   `,
-  styles: [':host { display: block; } .service-tile { transition: transform .15s; } .service-tile:hover { transform: translateY(-2px); }'],
+  styles: [
+    `
+      :host { display: block; }
+      .svc-title { font-size: 16px; font-weight: 900; }
+      .svc-row { cursor: pointer; }
+      .svc-icon { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; margin-right: 8px; border-radius: 8px; background: rgba(32, 184, 206, 0.18); color: #20b8ce; vertical-align: middle; }
+    `,
+  ],
 })
-export class ServicesPage {
+export class ServicesPage implements OnInit {
   protected readonly auth = inject(AuthService);
   protected readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
 
+  protected get menu(): MenuItem[] {
+    return [{ id: 'open', label: this.i18n.t('sa.open'), primary: true }];
+  }
   protected readonly services = computed(() => this.auth.user()?.services ?? []);
   protected readonly others = computed(() => (this.auth.user()?.otherServices ?? []).map((s) => this.i18n.t(`service.${s}`)).join(', '));
+
+  ngOnInit(): void {
+    // The platform's owner does not choose: they land on the platform (the menu at the top takes them to a shop, salon or group).
+    if (this.auth.isSuperAdmin() && this.services().includes('platform')) this.open('platform');
+  }
 
   protected icon(s: ServiceName): string {
     if (s === 'platform') return 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6';
