@@ -49,7 +49,7 @@ class BusinessSmsSwitchTest extends TestCase
 
     private function sellTo(User $as, string $customerName, string $phone, int $paid = 2000): int
     {
-        $product = $this->api($as, 'POST', '/api/inventory/products', ['name' => 'Mchele', 'sku' => 'MCH' . ++$this->seq, 'quantity' => 100, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 1000, 'selling_price' => 2000])->assertCreated()->json('data.id');
+        $product = $this->api($as, 'POST', '/api/inventory/products', ['name' => 'Mchele ' . $this->seq, 'sku' => 'MCH' . ++$this->seq, 'quantity' => 100, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 1000, 'selling_price' => 2000])->assertCreated()->json('data.id');
         $customer = $this->api($as, 'POST', '/api/inventory/customers', ['name' => $customerName, 'phone' => $phone])->assertCreated()->json('data.id');
         $this->api($as, 'POST', '/api/inventory/sales', array_filter([
             'customer_id' => $customer, 'payment_status' => $paid >= 2000 ? 'paid' : 'debt', 'subtotal' => 2000, 'discount' => 0, 'tax' => 0, 'total' => 2000,

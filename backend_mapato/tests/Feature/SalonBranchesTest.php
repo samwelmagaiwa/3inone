@@ -105,7 +105,7 @@ class SalonBranchesTest extends TestCase
 
     private function goods(User $as, int $stock): int
     {
-        return $this->api($as, 'POST', '/api/inventory/products', ['name' => 'Shampoo', 'quantity' => $stock, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 3000, 'selling_price' => 8000])->assertCreated()->json('data.id');
+        return $this->api($as, 'POST', '/api/inventory/products', ['name' => 'Shampoo ' . uniqid(), 'quantity' => $stock, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 3000, 'selling_price' => 8000])->assertCreated()->json('data.id');
     }
 
     private function branchShelf(User $as, int $product, int $branch): int

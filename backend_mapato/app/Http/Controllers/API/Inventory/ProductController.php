@@ -236,6 +236,13 @@ class ProductController extends Controller
             'price_tier' => 'nullable|in:retail,wholesale',
         ], $this->extraRules()));
         $this->assertPackageTarget($data['package_service_id'] ?? null, null);
+        if (empty($data['variants'])) {
+            $this->assertNameIsFree($data['name']);
+        } else {
+            foreach ($data['variants'] as $variant) {
+                $this->assertNameIsFree($data['name'] . ' — ' . trim($variant['label']));
+            }
+        }
 
         $this->assertUnitNamesAreFree($data['unit'] ?? null, $data['units'] ?? [], $data['measure'] ?? 'count');
 
@@ -735,6 +742,10 @@ responses: [new OA\Response(response: 200, description: 'Success')],
         }
 
         $this->assertPackageTarget($data['package_service_id'] ?? null, $id);
+        // Only a changed name is checked, so an old item that already shares a name can still be edited for anything else.
+        if (array_key_exists('name', $data) && trim((string) $data['name']) !== trim((string) $existing->name)) {
+            $this->assertNameIsFree($data['name'], $id);
+        }
 
         // Goods and services are told apart on every old sale line, so an item that has been sold cannot change
         // from one to the other: make a new item instead.
@@ -940,6 +951,31 @@ responses: [new OA\Response(response: 200, description: 'Success')],
     }
 
     /** A package's visits are for another SERVICE of this business (never goods, never itself). */
+    /**
+     * One name, one item: "Tressa afro gel" and "TRESSA AFRO GEL " are the same product, whatever the letter case or the stray spaces.
+     * Items in the Trash do not count. $exceptId is the item being edited.
+     */
+    private function assertNameIsFree(string $name, ?int $exceptId = null): void
+    {
+        $key = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $name)));
+        if ($key === '') {
+            return;
+        }
+        $q = DB::table('inventory_products')->whereRaw('LOWER(TRIM(name)) = ?', [$key]);
+        if ($exceptId !== null) {
+            $q->where('id', '!=', $exceptId);
+        }
+        if (\Illuminate\Support\Facades\Schema::hasColumn('inventory_products', 'deleted_at')) {
+            $q->whereNull('deleted_at');
+        }
+        $taken = $q->first(['name']);
+        if ($taken) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['name' => [
+                "Bidhaa/huduma \"{$taken->name}\" tayari ipo (herufi kubwa au ndogo hazibadilishi jina). / \"{$taken->name}\" already exists (letter case makes no difference).",
+            ]]);
+        }
+    }
+
     private function assertPackageTarget(mixed $serviceId, ?int $selfId): void
     {
         if ($serviceId === null || $serviceId === '') {
