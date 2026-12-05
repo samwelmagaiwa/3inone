@@ -196,8 +196,8 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
           <div class="table-scroll-container fit-page li-tbl" data-testid="li-staff-box">
             <table class="grid-table g-grid" data-testid="li-staff">
               <thead><tr>
-                <th class="no-col">#</th><th>{{ i18n.t('g.name') }}</th>
-                <th>{{ i18n.t('g.date') }}</th><th>{{ i18n.t('li.client') }}</th><th>{{ i18n.t('li.service') }}</th><th class="text-right">{{ i18n.t('pr.amount') }}</th>
+                <th class="no-col">#</th><th>{{ i18n.t('g.date') }}</th><th>{{ i18n.t('g.name') }}</th>
+                <th>{{ i18n.t('li.client') }}</th><th>{{ i18n.t('li.service') }}</th><th class="text-right">{{ i18n.t('pr.amount') }}</th>
                 <th class="text-right">{{ i18n.t('li.col.services') }}</th>
                 <th class="text-right">{{ i18n.t('li.col.earned') }}</th><th class="text-right">{{ i18n.t('li.paid') }}</th>
                 <th class="text-right">{{ i18n.t('g.actions') }}</th>
@@ -209,12 +209,13 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
                   @let first = list[0];
                   <tr [attr.data-testid]="'li-staff-' + s.staffId">
                     <td class="no-col" [attr.rowspan]="list.length || 1">{{ $index + 1 }}</td>
+                    @if (first) { <td [attr.data-testid]="'li-recv-' + first.id">{{ when(first.at) }}</td> } @else { <td class="ph-muted">—</td> }
                     <td class="font-bold" [attr.rowspan]="list.length || 1">{{ s.name }}</td>
                     @if (first) {
-                      <td [attr.data-testid]="'li-recv-' + first.id">{{ when(first.at) }}</td><td class="font-bold">{{ first.client || '—' }}</td>
+                      <td class="font-bold">{{ first.client || '—' }}</td>
                       <td>{{ first.service }}@if (first.quantity > 1) { × {{ first.quantity }} }</td><td class="text-right"><b>{{ tsh(first.amount) }}</b></td>
                     } @else {
-                      <td class="ph-muted">—</td><td class="ph-muted">—</td><td class="ph-muted">—</td><td class="text-right ph-muted">—</td>
+                      <td class="ph-muted">—</td><td class="ph-muted">—</td><td class="text-right ph-muted">—</td>
                     }
                     <td class="text-right" [attr.rowspan]="list.length || 1">{{ s.services || '—' }}</td>
                     <td class="text-right" [attr.rowspan]="list.length || 1">{{ tsh(s.earned) }}</td>
@@ -233,7 +234,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
               </tbody>
               @if (r.staff.length) {
                 <tfoot><tr>
-                  <td class="no-col"></td><td class="font-bold">{{ i18n.t('st.total') }}</td><td></td><td></td><td></td><td></td>
+                  <td class="no-col"></td><td></td><td class="font-bold">{{ i18n.t('st.total') }}</td><td></td><td></td><td></td>
                   <td class="text-right"><b>{{ r.count }}</b></td><td class="text-right"><b>{{ tsh(r.collected) }}</b></td>
                   <td class="text-right"><b>{{ tsh(r.paid) }}</b></td><td></td>
                 </tr></tfoot>

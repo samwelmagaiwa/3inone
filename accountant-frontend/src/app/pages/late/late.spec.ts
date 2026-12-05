@@ -54,7 +54,7 @@ describe('late in/out page', () => {
     await settle(fixture);
     const el = fixture.nativeElement as HTMLElement;
     const head = Array.from(el.querySelectorAll('[data-testid=li-staff] thead th')).map((th) => th.textContent?.trim());
-    expect(head).toEqual(['#', 'Name', 'Date', 'Client', 'Service', 'Amount (TZS)', 'Services', 'Brought in', 'Paid to staff', 'Actions']);
+    expect(head).toEqual(['#', 'Date', 'Name', 'Client', 'Service', 'Amount (TZS)', 'Services', 'Brought in', 'Paid to staff', 'Actions']);
 
     const first = byTestId(el, 'li-staff-a1') as HTMLElement;
     expect(first.querySelector('td[rowspan="2"]')).not.toBeNull();
