@@ -133,6 +133,7 @@ class SalonLateController extends Controller
                     'service' => $r->product_name,
                     'quantity' => (int) $r->quantity,
                     'staff' => $r->staff_name,
+                    'staff_id' => $r->staff_id === null ? null : (string) $r->staff_id,
                     'amount' => SalonFinance::money($r->amount),
                     'method' => $r->method,
                 ])->values(),

@@ -212,6 +212,7 @@ class SalePaymentsCorrectionTest extends TestCase
         $this->assertSame('Kutinda nyusi', $entries[0]['service']);
         $this->assertArrayHasKey('at', $entries[0]);
         $this->assertArrayHasKey('client', $entries[0]);
+        $this->assertArrayHasKey('staff_id', $entries[0]);
         $this->assertSame('Kutinda nyusi', $row()['late_in_out'][0]['name']);
         $this->assertSame(2, $row()['late_in_out'][0]['quantity']);
         $this->assertSame(10000, $row()['total'], 'the sale itself does not count it');

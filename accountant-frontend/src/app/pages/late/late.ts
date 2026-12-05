@@ -50,6 +50,7 @@ export interface LateReceived {
   service: string;
   quantity: number;
   staff: string;
+  staffId: string;
   amount: number;
   method: string;
 }
@@ -81,6 +82,7 @@ export function readLate(j: Record<string, unknown>): LateView {
       service: text(r['service']),
       quantity: num(r['quantity']),
       staff: text(r['staff']),
+      staffId: text(r['staff_id']),
       amount: num(r['amount']),
       method: text(r['method']) || 'cash',
     })),
@@ -155,8 +157,13 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
       .li-fixed { flex: 0 0 auto; }
       .li-scroll { flex: 1 1 0; min-height: 90px; overflow: auto; border-radius: 12px; }
       .li-scroll thead th { position: sticky; top: 0; z-index: 2; }
-      /* the money received, on the page: scrolls on its own below the staff table */
-      .li-page .li-scroll { max-height: 46vh; flex: none; }
+      /* what each staff member brought in, in the wide space of their row: date, client, service, amount; scrolls on its own when long */
+      td.li-recv { white-space: normal !important; min-width: 360px; }
+      .li-recv-box { max-height: 112px; overflow-y: auto; }
+      .li-recv { padding-top: 6px; padding-bottom: 6px; }
+      .li-recv-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; padding: 2px 0; }
+      .li-recv-when { opacity: 0.75; }
+      .li-recv-amt { margin-left: auto; font-weight: 800; }
     `,
   ],
   template: `
@@ -193,7 +200,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
           <div class="table-scroll-container fit-page">
             <table class="grid-table g-grid" data-testid="li-staff">
               <thead><tr>
-                <th class="no-col">#</th><th>{{ i18n.t('g.name') }}</th><th class="text-right">{{ i18n.t('li.col.services') }}</th>
+                <th class="no-col">#</th><th>{{ i18n.t('g.name') }}</th><th>{{ i18n.t('li.received') }}</th><th class="text-right">{{ i18n.t('li.col.services') }}</th>
                 <th class="text-right">{{ i18n.t('li.col.earned') }}</th><th class="text-right">{{ i18n.t('li.paid') }}</th>
                 <th class="text-right">{{ i18n.t('g.actions') }}</th>
               </tr></thead>
@@ -202,46 +209,27 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
                   <tr [attr.data-testid]="'li-staff-' + s.staffId">
                     <td class="no-col">{{ $index + 1 }}</td>
                     <td class="font-bold">{{ s.name }}</td>
+                    <td class="li-recv" [attr.data-testid]="'li-recv-' + s.staffId"><div class="li-recv-box">
+                      @for (e of receivedBy(r, s.staffId); track e.id) {
+                        <div class="li-recv-row"><span class="li-recv-when">{{ when(e.at) }}</span><b>{{ e.client || '—' }}</b><span>{{ e.service }}@if (e.quantity > 1) { × {{ e.quantity }} }</span><span class="li-recv-amt">{{ tsh(e.amount) }}</span></div>
+                      } @empty { <span class="ph-muted">—</span> }
+                    </div></td>
                     <td class="text-right">{{ s.services || '—' }}</td>
                     <td class="text-right">{{ tsh(s.earned) }}</td>
                     <td class="text-right"><span class="ph-good">{{ tsh(s.paid) }}</span></td>
                     <td class="text-right"><app-row-menu [items]="staffMenu(s)" [testid]="'li-menu-' + s.staffId" (picked)="staffPicked($event, s)" /></td>
                   </tr>
                 } @empty {
-                  <tr><td colspan="6" class="ph-muted">{{ i18n.t('pr.none') }}</td></tr>
+                  <tr><td colspan="7" class="ph-muted">{{ i18n.t('pr.none') }}</td></tr>
                 }
               </tbody>
               @if (r.staff.length) {
                 <tfoot><tr>
-                  <td class="no-col"></td><td class="font-bold">{{ i18n.t('st.total') }}</td>
+                  <td class="no-col"></td><td class="font-bold">{{ i18n.t('st.total') }}</td><td></td>
                   <td class="text-right"><b>{{ r.count }}</b></td><td class="text-right"><b>{{ tsh(r.collected) }}</b></td>
                   <td class="text-right"><b>{{ tsh(r.paid) }}</b></td><td></td>
                 </tr></tfoot>
               }
-            </table>
-          </div>
-        </section>
-        <section class="li-wide">
-          <h3 class="li-title">{{ i18n.t('li.received') }}</h3>
-          <div class="li-scroll" data-testid="li-received-box">
-            <table class="grid-table g-grid" data-testid="li-received">
-              <thead><tr>
-                <th class="no-col">#</th><th>{{ i18n.t('li.received.on') }}</th><th>{{ i18n.t('li.client') }}</th><th>{{ i18n.t('li.service') }}</th><th>{{ i18n.t('li.done.by') }}</th><th class="text-right">{{ i18n.t('pr.amount') }}</th>
-              </tr></thead>
-              <tbody>
-                @for (e of r.entries; track e.id) {
-                  <tr [attr.data-testid]="'li-received-' + e.id">
-                    <td class="no-col">{{ $index + 1 }}</td>
-                    <td>{{ when(e.at) }}</td>
-                    <td class="font-bold">{{ e.client || '—' }}</td>
-                    <td>{{ e.service }}@if (e.quantity > 1) { × {{ e.quantity }} }</td>
-                    <td>{{ e.staff || '—' }}</td>
-                    <td class="text-right"><b>{{ tsh(e.amount) }}</b></td>
-                  </tr>
-                } @empty {
-                  <tr><td colspan="6" class="ph-muted">{{ i18n.t('li.no.entries') }}</td></tr>
-                }
-              </tbody>
             </table>
           </div>
         </section>
@@ -453,6 +441,11 @@ export class LatePage implements OnInit {
   }
 
   /** "2026-12-03 18:40:00" (Tanzania) as the day and the time. */
+  /** What a staff member brought in during the period (newest first): the lines shown in the wide space of their row. */
+  protected receivedBy(r: LateView, staffId: string): LateReceived[] {
+    return r.entries.filter((e) => e.staffId === staffId);
+  }
+
   protected when(at: string): string {
     return at ? `${dayLabel(at.slice(0, 10))} ${at.slice(11, 16)}` : '—';
   }
