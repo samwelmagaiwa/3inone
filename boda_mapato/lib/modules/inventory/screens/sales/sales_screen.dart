@@ -1518,6 +1518,13 @@ class _SalesScreenState extends State<SalesScreen>
                               onPressed: () => _showEditSaleSheet(context, s),
                               icon: Icon(Icons.edit_outlined, color: Colors.white70, size: 19.sp),
                             ),
+                          if (isManager && !s.isCancelled && isSalonMode(context, listen: false) && s.payments.any((InvPayment p) => p.amount > 0))
+                            IconButton(
+                              key: ValueKey<String>('fix_payments_${s.id}'),
+                              tooltip: loc.isSwahili ? 'Badilisha malipo' : 'Change payments',
+                              onPressed: () => _showFixPaymentsSheet(context, s),
+                              icon: Icon(Icons.swap_horiz_rounded, color: Colors.white70, size: 19.sp),
+                            ),
                           if (canCancel && !s.isCancelled)
                             IconButton(
                               key: ValueKey<String>('discount_sale_${s.id}'),
@@ -1767,6 +1774,160 @@ class _SalesScreenState extends State<SalesScreen>
                 },
               ),
             ],
+          ),
+        );
+      }),
+    );
+  }
+
+  /// A salon's sale already made: change how it was paid. Every payment has its way and amount; add a way or take one away. What is paid can be
+  /// less than the total (the rest is a debt) but never more. The reason is kept with the old and the new list.
+  void _showFixPaymentsSheet(BuildContext context, InvSale sale) {
+    final TextEditingController reasonCtrl = TextEditingController();
+    final List<_FixLine> lines = <_FixLine>[
+      for (final InvPayment p in sale.payments.where((InvPayment p) => p.amount > 0))
+        _FixLine(id: p.id, method: InventoryProvider.paymentChannels.contains(p.method) ? p.method : 'cash', amount: p.amount.toStringAsFixed(0), reference: p.reference),
+    ];
+    final double refunded = sale.payments.where((InvPayment p) => p.amount < 0).fold<double>(0, (double a, InvPayment p) => a + p.amount);
+    bool busy = false;
+    String? problem;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: ThemeConstants.primaryBlue,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20.r))),
+      builder: (BuildContext ctx) => StatefulBuilder(builder: (BuildContext ctx, StateSetter setBS) {
+        final LocalizationService loc = LocalizationService.instance;
+        final bool sw = loc.isSwahili;
+        double sumOf() => lines.fold<double>(0, (double a, _FixLine l) => a + parseAmount(l.amount.text));
+
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, MediaQuery.of(ctx).viewInsets.bottom + 20.h),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('${sw ? 'Badilisha malipo' : 'Change payments'} — #${sale.number}', style: ThemeConstants.bodyStyle.copyWith(fontWeight: FontWeight.bold, fontSize: 15.sp)),
+                SizedBox(height: 4.h),
+                Text(
+                  sw ? 'Jumla ya mauzo: TZS ${sale.total.toStringAsFixed(0)}. Kilicholipwa kinaweza kuwa kidogo (kilichobaki ni deni), si zaidi.' : 'Sale total: TZS ${sale.total.toStringAsFixed(0)}. What is paid can be less (the rest is a debt), not more.',
+                  style: ThemeConstants.captionStyle,
+                ),
+                SizedBox(height: 12.h),
+                for (int i = 0; i < lines.length; i++) ...<Widget>[
+                  Container(
+                    key: ValueKey<String>('fix_line_$i'),
+                    margin: EdgeInsets.only(bottom: 10.h),
+                    padding: EdgeInsets.all(10.w),
+                    decoration: BoxDecoration(border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(10.r)),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey<String>('fix_method_$i'),
+                                value: lines[i].method,
+                                isExpanded: true,
+                                dropdownColor: ThemeConstants.primaryBlue,
+                                decoration: ThemeConstants.invInputDecoration(sw ? 'Njia ya malipo' : 'Payment way'),
+                                style: ThemeConstants.bodyStyle,
+                                items: <DropdownMenuItem<String>>[
+                                  for (final String c in InventoryProvider.paymentChannels) DropdownMenuItem<String>(value: c, child: Text(channelLabel(sw: sw, channel: c))),
+                                ],
+                                onChanged: (String? v) => setBS(() => lines[i].method = v ?? 'cash'),
+                              ),
+                            ),
+                            if (lines.length > 1)
+                              IconButton(
+                                key: ValueKey<String>('fix_remove_$i'),
+                                onPressed: () => setBS(() => lines.removeAt(i)),
+                                icon: Icon(Icons.close_rounded, color: ThemeConstants.errorRed, size: 20.sp),
+                              ),
+                          ],
+                        ),
+                        SizedBox(height: 8.h),
+                        InvTextField(
+                          key: ValueKey<String>('fix_amount_$i'),
+                          controller: lines[i].amount,
+                          label: sw ? 'Kiasi (TZS)' : 'Amount (TZS)',
+                          keyboardType: TextInputType.number,
+                          inputFormatters: <TextInputFormatter>[ThousandsFormatter()],
+                        ),
+                        if (lines[i].method != 'cash') ...<Widget>[
+                          SizedBox(height: 8.h),
+                          InvTextField(controller: lines[i].reference, label: sw ? 'Namba ya muamala' : 'Reference number'),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                TextButton.icon(
+                  key: const ValueKey<String>('fix_add'),
+                  onPressed: () => setBS(() => lines.add(_FixLine(method: 'cash'))),
+                  icon: const Icon(Icons.add),
+                  label: Text(sw ? 'Ongeza njia ya malipo' : 'Add a way of payment'),
+                ),
+                ListenableBuilder(
+                  listenable: Listenable.merge(<Listenable>[for (final _FixLine l in lines) l.amount]),
+                  builder: (BuildContext context, Widget? child) => Text(sw ? 'Jumla iliyolipwa: TZS ${sumOf().toStringAsFixed(0)}' : 'Paid in all: TZS ${sumOf().toStringAsFixed(0)}', key: const ValueKey<String>('fix_sum'), style: ThemeConstants.bodyStyle.copyWith(fontWeight: FontWeight.w700)),
+                ),
+                SizedBox(height: 10.h),
+                InvTextField(key: const ValueKey<String>('fix_reason'), controller: reasonCtrl, label: sw ? 'Sababu ya mabadiliko' : 'Reason for the change'),
+                if (problem != null)
+                  Padding(
+                    padding: EdgeInsets.only(top: 8.h),
+                    child: Text(problem!, key: const ValueKey<String>('fix_error'), style: ThemeConstants.captionStyle.copyWith(color: ThemeConstants.errorText)),
+                  ),
+                SizedBox(height: 16.h),
+                InvPrimaryButton(
+                  key: const ValueKey<String>('fix_save'),
+                  busy: busy,
+                  label: sw ? 'Hifadhi mabadiliko' : 'Save changes',
+                  onPressed: () async {
+                    if (lines.isEmpty || lines.any((_FixLine l) => !(parseAmount(l.amount.text) > 0))) {
+                      setBS(() => problem = sw ? 'Andika kiasi kikubwa kuliko sifuri kwa kila malipo.' : 'Write an amount greater than zero for every payment.');
+                      return;
+                    }
+                    if (sumOf() + refunded > sale.total + 0.01) {
+                      setBS(() => problem = sw ? 'Malipo hayawezi kuzidi jumla ya mauzo.' : 'The payments cannot be more than the sale total.');
+                      return;
+                    }
+                    if (reasonCtrl.text.trim().length < 3) {
+                      setBS(() => problem = sw ? 'Andika sababu ya mabadiliko.' : 'Write the reason for the change.');
+                      return;
+                    }
+                    setBS(() => busy = true);
+                    final String? error = await context.read<InventoryProvider>().correctSalePayments(
+                      sale.id,
+                      reason: reasonCtrl.text,
+                      payments: <Map<String, dynamic>>[
+                        for (final _FixLine l in lines)
+                          <String, dynamic>{
+                            if (l.id != null) 'id': l.id,
+                            'method': l.method,
+                            'amount': parseAmount(l.amount.text),
+                            if (l.method != 'cash' && l.reference.text.trim().isNotEmpty) 'reference': l.reference.text.trim(),
+                          },
+                      ],
+                    );
+                    if (!ctx.mounted) return;
+                    if (error != null) {
+                      setBS(() {
+                        busy = false;
+                        problem = error;
+                      });
+                      return;
+                    }
+                    Navigator.pop(ctx);
+                    if (context.mounted) ThemeConstants.showSuccessSnackBar(context, sw ? 'Malipo yamebadilishwa.' : 'The payments were changed.');
+                  },
+                ),
+              ],
+            ),
           ),
         );
       }),
@@ -2550,4 +2711,16 @@ class _CartRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One payment line in the "Change payments" sheet: the payment it comes from (null when added now), its way, amount and reference.
+class _FixLine {
+  _FixLine({this.id, required this.method, String amount = '', String reference = ''})
+      : amount = TextEditingController(text: amount),
+        reference = TextEditingController(text: reference);
+
+  final int? id;
+  String method;
+  final TextEditingController amount;
+  final TextEditingController reference;
 }

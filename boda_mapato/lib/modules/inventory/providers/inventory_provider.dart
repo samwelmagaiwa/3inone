@@ -1205,6 +1205,22 @@ class InventoryProvider extends ChangeNotifier {
     }
   }
 
+  /// A salon's sale already made: correct how it was paid (the way and amount of each payment, add or remove one). [payments] is the whole new
+  /// list: {id?, method, amount, reference?}. Returns null on success, else the server's reason.
+  Future<String?> correctSalePayments(final int id, {required final String reason, required final List<Map<String, dynamic>> payments}) async {
+    try {
+      await _api.put('/inventory/sales/$id/payments', <String, dynamic>{'reason': reason.trim(), 'payments': payments});
+      await fetchSales();
+      await fetchKpis();
+      InvEventBus.instance.emit({InvDomain.credit});
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } on Exception catch (e) {
+      return readableErrorMessage(e);
+    }
+  }
+
   /// Correct who a sale was for and when it must be paid (never its goods or amounts). Returns null on success, else the server's reason.
   Future<String?> updateSale(
     final int id, {
@@ -2622,6 +2638,7 @@ InvSale _fromSaleJson(Map<String, dynamic> j) {
         ? (j['payments'] as List).whereType<Map>().map((p) {
             final paidAtStr = p['paid_at']?.toString();
             return InvPayment(
+              id: p['id'] is num ? (p['id'] as num).toInt() : null,
               amount: _n(p['amount']),
               method: (p['method'] ?? 'cash').toString(),
               reference: (p['reference'] ?? '').toString(),

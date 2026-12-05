@@ -91,7 +91,9 @@ class InvPayment {
     required this.method, // cash / mobile / bank (for MVP we use cash)
     required this.paidAt,
     this.reference = '',
+    this.id,
   });
+  final int? id; // the payment's own id (needed to correct it)
   final double amount;
   final String method;
   final DateTime paidAt;
