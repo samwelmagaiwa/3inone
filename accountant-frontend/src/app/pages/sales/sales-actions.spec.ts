@@ -311,6 +311,15 @@ describe('the arrow in the search field of Add to the bill', () => {
     await settle(fixture);
 
     expect(byTestId(el, 'add-results-service')).toBeNull();
+    byTestId(el, 'add-search-service')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'add-pick-30')).not.toBeNull();
+    byTestId(el, 'add-search-service')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'add-pick-30')).not.toBeNull();
+    byTestId(el, 'add-arrow-service')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'add-results-service')).toBeNull();
     byTestId(el, 'add-arrow-service')!.click();
     await settle(fixture);
     expect(byTestId(el, 'add-pick-30')).not.toBeNull();

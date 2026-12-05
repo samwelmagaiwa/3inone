@@ -399,6 +399,11 @@ export class SalesPage implements OnInit {
     this.addPick[kind].set(words.length ? this.pool(kind).filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w))).slice(0, 100) : []);
   }
 
+  /** Pressing anywhere in a search field lists what can be added (no need for the arrow); it never closes the list. */
+  protected openAddList(kind: 'service' | 'goods'): void {
+    if (!this.addPick[kind]().length) this.toggleAddList(kind);
+  }
+
   /** The arrow in a search field: opens the list of everything of that kind that can be added (A to Z, the first 100; typing narrows it), or closes it. */
   protected toggleAddList(kind: 'service' | 'goods'): void {
     if (this.addPick[kind]().length) return this.addPick[kind].set([]);
