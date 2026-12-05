@@ -155,6 +155,9 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
       /* the staff window: the three tiles stay put; the services and the payments each scroll on their own */
       .li-view { display: flex; flex-direction: column; height: min(66vh, 680px); overflow: hidden; }
       .li-fixed { flex: 0 0 auto; }
+      /* the staff table: the header stays where it is, only the rows scroll (the box scrolls itself, so the sticky header has something to stick to) */
+      .li-tbl.table-scroll-container.fit-page:has(> .g-grid) { overflow-y: auto !important; max-height: 68vh !important; }
+      .li-tbl .grid-table thead th { position: sticky; top: 0 !important; z-index: 20; }
       .li-scroll { flex: 1 1 0; min-height: 90px; overflow: auto; border-radius: 12px; }
       .li-scroll thead th { position: sticky; top: 0; z-index: 2; }
     `,
@@ -190,7 +193,7 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
         @let r = report()!;
         @if (error()) { <p class="ph-bad li-wide">{{ error() }}</p> }
         <section class="li-wide">
-          <div class="table-scroll-container fit-page">
+          <div class="table-scroll-container fit-page li-tbl" data-testid="li-staff-box">
             <table class="grid-table g-grid" data-testid="li-staff">
               <thead><tr>
                 <th class="no-col">#</th><th>{{ i18n.t('g.name') }}</th>
