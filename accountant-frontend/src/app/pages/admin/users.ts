@@ -139,12 +139,19 @@ type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
           }
           @case ('access') {
             @if (!modules().length) { <p class="ph-muted" data-testid="sa-acc-none">{{ i18n.t('sa.acc.none') }}</p> }
-            @for (g of moduleGroups(); track g.key) {
-              <p class="sa-acc-group">{{ i18n.t('sa.acc.g.' + g.key) }}</p>
-              @for (m of g.items; track m['key']) {
-                <label class="sa-acc-row"><input type="checkbox" [checked]="accOn().has(m['key'])" (change)="toggle(accOn, m['key'])" [attr.data-testid]="'sa-acc-' + m['key']" />
-                  <span>{{ i18n.lang() === 'sw' ? m['sw'] : m['en'] }}@if (m['from_role']) { <em class="ph-muted"> · {{ i18n.t('sa.acc.role') }}</em> }</span></label>
-              }
+            @for (s of moduleSections(); track s.key) {
+              <p class="sa-acc-svc" [attr.data-testid]="'sa-acc-section-' + s.key">{{ s.label }}</p>
+              <div class="sa-acc-matrix">
+                @for (g of s.groups; track g.key) {
+                  <div class="sa-acc-cell">
+                    <p class="sa-acc-group">{{ i18n.t('sa.acc.g.' + g.key) }}</p>
+                    @for (m of g.items; track m['key']) {
+                      <label class="sa-acc-row"><input type="checkbox" [checked]="accOn().has(m['key'])" (change)="toggle(accOn, m['key'])" [attr.data-testid]="'sa-acc-' + m['key']" />
+                        <span>{{ i18n.lang() === 'sw' ? m['sw'] : m['en'] }}@if (m['from_role']) { <em class="ph-muted"> · {{ i18n.t('sa.acc.role') }}</em> }</span></label>
+                    }
+                  </div>
+                }
+              </div>
             }
           }
         }
@@ -161,6 +168,9 @@ type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
   `,
   styles: [
     `
+      .sa-acc-svc { margin: 14px 0 4px; padding-bottom: 4px; font-size: 13px; font-weight: 900; border-bottom: 2px solid #20b8ce; }
+      .sa-acc-matrix { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-items: start; }
+      @media (max-width: 760px) { .sa-acc-matrix { grid-template-columns: 1fr; } }
       .sa-acc-group { margin: 10px 0 2px; font-size: 11px; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; color: #20b8ce; }
       .sa-acc-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 0; font-size: 13.5px; font-weight: 700; }
       .sa-acc-row input { margin-top: 3px; }
@@ -207,12 +217,24 @@ export class SaUsersPage extends SaBase implements OnInit {
 
   protected readonly ownerRole = computed(() => OWNER_ROLES.includes(this.fRole()));
   protected readonly firstPass = computed(() => firstPassword(this.fName()));
-  protected readonly moduleGroups = computed(() => {
+  /** The switches by service (the ones that belong to several services under all their names), each section's groups side by side in two columns. */
+  protected readonly moduleSections = computed(() => {
     const order = ['goods', 'selling', 'money', 'reports', 'people', 'rental', 'transport'];
-    const by: Record<string, Row[]> = {};
-    for (const m of this.modules()) (by[text(m['group'])] ??= []).push(m);
+    const svcOrder = SA_SERVICES;
+    const sections: Record<string, Record<string, Row[]>> = {};
+    for (const m of this.modules()) {
+      const svcs = ((m['services'] ?? []) as string[]).slice().sort((a, b) => svcOrder.indexOf(a) - svcOrder.indexOf(b));
+      const key = svcs.join('+') || 'inventory';
+      ((sections[key] ??= {})[text(m['group'])] ??= []).push(m);
+    }
 
-    return Object.keys(by).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((key) => ({ key, items: by[key] }));
+    return Object.keys(sections)
+      .sort((a, b) => svcOrder.indexOf(a.split('+')[0]) - svcOrder.indexOf(b.split('+')[0]) || a.split('+').length - b.split('+').length)
+      .map((key) => ({
+        key,
+        label: key.split('+').map((s) => this.i18n.t('sa.svc.' + s)).join(' + '),
+        groups: Object.keys(sections[key]).sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((g) => ({ key: g, items: sections[key][g] })),
+      }));
   });
 
   ngOnInit(): void {

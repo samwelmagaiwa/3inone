@@ -550,13 +550,17 @@ describe('platform: users and access', () => {
     const { h, f, el } = await open();
     const opened = call(f as unknown as Page, 'picked', 'access', USERS.data.users[0]);
     h.http.expectOne({ method: 'GET', url: `${API}/admin/users/u1/access` }).flush({ data: { modules: [
-      { key: 'manage_properties_rental', group: 'rental', en: 'Properties', sw: 'Mali', on: false },
-      { key: 'manage_vehicles_transport', group: 'transport', en: 'Vehicles', sw: 'Magari', on: false },
+      { key: 'manage_properties_rental', group: 'rental', services: ['rental'], en: 'Properties', sw: 'Mali', on: false },
+      { key: 'inv_view_products', group: 'goods', services: ['inventory', 'salon'], en: 'See goods', sw: 'Kuona bidhaa', on: false },
+      { key: 'manage_vehicles_transport', group: 'transport', services: ['transport'], en: 'Vehicles', sw: 'Magari', on: false },
     ] } });
     await opened;
     f.detectChanges();
     const groups = Array.from(el.querySelectorAll('.sa-acc-group')).map((e) => (e.textContent ?? '').trim());
-    expect(groups).toEqual(['Rental', 'Transport']);
+    // a section for each service (the shared one under both names), the groups side by side inside it
+    const sections = Array.from(el.querySelectorAll('.sa-acc-svc')).map((e) => (e.textContent ?? '').trim());
+    expect(sections).toEqual(['Shop and depot + Salon', 'Rental', 'Transport']);
+    expect(groups).toEqual(['Services and goods', 'Rental', 'Transport']);
     (byTestId(el, 'sa-acc-manage_vehicles_transport') as HTMLInputElement).click();
     click(el, 'sa-u-save');
     const acc = h.http.expectOne({ method: 'PUT', url: `${API}/admin/users/u1/access` });
