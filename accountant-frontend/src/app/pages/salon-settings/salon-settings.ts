@@ -75,7 +75,7 @@ export function loyaltyBody(per: string, value: string, referral: string): { per
                 <td class="text-right"><app-row-menu [items]="saveMenu('set-cancel-save')" [testid]="'set-cancel-menu'" (picked)="save({ cancel_hours: toInt(cancelHours()) })" /></td></tr>
 
               <tr class="set-group"><td colspan="5">{{ i18n.t('set.security') }}</td></tr>
-              <tr><td class="no-col">1</td><td class="font-bold">{{ i18n.t('set.idle.short') }}</td><td class="ph-muted">{{ i18n.t('set.idle.about', idleMin, idleMax) }}</td>
+              <tr><td class="no-col">1</td><td class="font-bold">{{ i18n.t('set.idle.short') }}</td><td class="ph-muted" style="white-space: normal; min-width: 220px; max-width: 420px" data-testid="set-idle-about">{{ i18n.t('set.idle.about', idleMin, idleMax) }}</td>
                 <td><input class="modal-input set-input" inputmode="numeric" [ngModel]="idleMinutes()" (ngModelChange)="idleMinutes.set($event)" data-testid="set-idle" name="setIdle" /></td>
                 <td class="text-right"><app-row-menu [items]="saveMenu('set-idle-save')" [testid]="'set-idle-menu'" (picked)="saveIdle()" /></td></tr>
 
