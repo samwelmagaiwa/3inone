@@ -69,7 +69,9 @@ export function parseAmount(text: string): number {
 /** The words of a failed request: the server's own message, or its first validation error, or null (the caller then has a plain fallback). */
 export function serverMessage(err: unknown): string | null {
   const e = err as { status?: number; error?: { message?: string; errors?: Record<string, string[]> } };
-  const firstError = e?.error?.errors ? Object.values(e.error.errors)[0]?.[0] : undefined;
+  const first: unknown = e?.error?.errors ? Object.values(e.error.errors)[0]?.[0] : undefined;
+  // Some errors (a stock shortfall) carry objects per line, not sentences; then the message above them says it.
+  const firstError = typeof first === 'string' ? first : undefined;
   const text = firstError || e?.error?.message || null;
   if (!text) return null;
   // The server writes "Swahili sentence. / English sentence."; the person reads the half of the language of the page.

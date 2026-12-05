@@ -41,6 +41,8 @@ describe('format', () => {
     expect(serverMessage({ status: 422, error: { message: 'Validation failed', errors: { email: ['Enter an email'] } } })).toBe('Enter an email');
     expect(serverMessage({ status: 401, error: { message: 'Invalid credentials' } })).toBe('Invalid credentials');
     expect(serverMessage({ status: 500 })).toBeNull();
+    // A stock shortfall lists objects per line: the message is shown, nothing breaks.
+    expect(serverMessage({ status: 422, error: { message: 'Stock haitoshi. / Not enough stock.', errors: { items: [{ product_id: 1, available: 0, requested: 1 }] } } })).toBeTruthy();
     expect(offline({ status: 0 })).toBe(true);
     expect(offline({ status: 500 })).toBe(false);
   });
