@@ -30,6 +30,7 @@ import '../widgets/joined_sections.dart';
 import 'crate_checkout_rules.dart';
 import 'sales_by_category_screen.dart';
 import 'sale_confirmation_dialog.dart';
+import 'add_to_bill_sheet.dart';
 import 'sale_receipt_screen.dart';
 import '../salon/price_option_picker.dart';
 import '../salon/salon_text.dart' show channelLabel;
@@ -1525,6 +1526,13 @@ class _SalesScreenState extends State<SalesScreen>
                               onPressed: () => _showFixPaymentsSheet(context, s),
                               icon: Icon(Icons.swap_horiz_rounded, color: Colors.white70, size: 19.sp),
                             ),
+                          if (isManager && !s.isCancelled && isSalonMode(context, listen: false))
+                            IconButton(
+                              key: ValueKey<String>('add_to_bill_${s.id}'),
+                              tooltip: loc.isSwahili ? 'Ongeza kwenye bili' : 'Add to the bill',
+                              onPressed: () => showAddToBillSheet(context, s),
+                              icon: Icon(Icons.add_shopping_cart_rounded, color: Colors.white70, size: 19.sp),
+                            ),
                           if (canCancel && !s.isCancelled)
                             IconButton(
                               key: ValueKey<String>('discount_sale_${s.id}'),
@@ -1545,6 +1553,34 @@ class _SalesScreenState extends State<SalesScreen>
                 );
                   }),
               ],
+            ),
+
+          // ── Rows per page ──────────────────────────────────────────────
+          if (inv.sales.length >= InventoryProvider.salesPageSizes.first || inv.salesHasMore)
+            Padding(
+              padding: EdgeInsets.only(top: 8.h),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  Text(loc.isSwahili ? 'Mistari kwa ukurasa' : 'Rows per page', style: ThemeConstants.captionStyle),
+                  SizedBox(width: 10.w),
+                  DropdownButton<int>(
+                    key: const ValueKey<String>('sales_per_page'),
+                    value: inv.salesPerPage,
+                    dropdownColor: ThemeConstants.primaryBlue,
+                    style: ThemeConstants.bodyStyle,
+                    underline: const SizedBox.shrink(),
+                    items: <DropdownMenuItem<int>>[
+                      for (final int n in InventoryProvider.salesPageSizes) DropdownMenuItem<int>(value: n, child: Text('$n')),
+                    ],
+                    onChanged: (int? n) {
+                      if (n == null) return;
+                      inv.setSalesPerPage(n);
+                      _applyFilters();
+                    },
+                  ),
+                ],
+              ),
             ),
 
           // ── Load more ──────────────────────────────────────────────────

@@ -110,6 +110,18 @@ class InventoryProvider extends ChangeNotifier {
   // Sales history pagination + summary
   int _salesPage = 1;
   bool _salesHasMore = false;
+
+  /// How many sales one page of the list holds (the server accepts these four); a page more is loaded with "Load more".
+  static const List<int> salesPageSizes = <int>[10, 25, 50, 100];
+  int _salesPerPage = 25;
+  int get salesPerPage => _salesPerPage;
+
+  /// Choose the rows per page; the caller reads the list again (the filters are the screen's).
+  void setSalesPerPage(final int n) {
+    if (!salesPageSizes.contains(n) || n == _salesPerPage) return;
+    _salesPerPage = n;
+    notifyListeners();
+  }
   Map<String, dynamic> _salesSummary = {};
 
   // KPIs — fetched from GET /inventory/kpis
@@ -1094,6 +1106,7 @@ class InventoryProvider extends ChangeNotifier {
       if (to != null) 'to': to.toIso8601String().split('T').first,
       if (q != null && q.isNotEmpty) 'q': q,
       if (_selectedOfficerId != null) 'officer_id': '$_selectedOfficerId',
+      'per_page': '$_salesPerPage',
       'page': '1',
     };
     final qs = params.entries
@@ -1134,6 +1147,7 @@ class InventoryProvider extends ChangeNotifier {
       if (to != null) 'to': to.toIso8601String().split('T').first,
       if (q != null && q.isNotEmpty) 'q': q,
       if (_selectedOfficerId != null) 'officer_id': '$_selectedOfficerId',
+      'per_page': '$_salesPerPage',
       'page': '$_salesPage',
     };
     final qs = params.entries
@@ -1210,6 +1224,22 @@ class InventoryProvider extends ChangeNotifier {
   Future<String?> correctSalePayments(final int id, {required final String reason, required final List<Map<String, dynamic>> payments}) async {
     try {
       await _api.put('/inventory/sales/$id/payments', <String, dynamic>{'reason': reason.trim(), 'payments': payments});
+      await fetchSales();
+      await fetchKpis();
+      InvEventBus.instance.emit({InvDomain.credit});
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } on Exception catch (e) {
+      return readableErrorMessage(e);
+    }
+  }
+
+  /// A salon's sale already made: add services or goods to the SAME bill (never a second sale). Each item: {product_id, quantity, unit_price,
+  /// staff_id?, materials?: [{product_id, quantity}]}. Returns null on success, else the server's reason.
+  Future<String?> addItemsToSale(final int id, final List<Map<String, dynamic>> items) async {
+    try {
+      await _api.post('/inventory/sales/$id/items', <String, dynamic>{'items': items});
       await fetchSales();
       await fetchKpis();
       InvEventBus.instance.emit({InvDomain.credit});
