@@ -71,6 +71,17 @@ export const routes: Routes = [
       { path: 'groups/votings', canActivate: [groupsOpen('g_votings')], loadComponent: () => import('./pages/groups/votings').then((m) => m.GVotingsPage) },
       { path: 'groups/reports', canActivate: [groupsOpen('g_reports')], loadComponent: () => import('./pages/groups/reports').then((m) => m.GReportsPage) },
       { path: 'groups/settings', canActivate: [groupsOpen('g_settings')], loadComponent: () => import('./pages/groups/settings').then((m) => m.GSettingsPage) },
+      // The platform (the super admin): every control the phone's super admin has.
+      { path: 'admin', pathMatch: 'full', redirectTo: 'admin/dashboard' },
+      { path: 'admin/dashboard', canActivate: [canOpen('sa_dashboard')], loadComponent: () => import('./pages/admin/dashboard').then((m) => m.SaDashboardPage) },
+      { path: 'admin/registrations', canActivate: [canOpen('sa_registrations')], loadComponent: () => import('./pages/admin/registrations').then((m) => m.SaRegistrationsPage) },
+      { path: 'admin/businesses', canActivate: [canOpen('sa_businesses')], loadComponent: () => import('./pages/admin/businesses').then((m) => m.SaBusinessesPage) },
+      { path: 'admin/prices', canActivate: [canOpen('sa_prices')], loadComponent: () => import('./pages/admin/prices').then((m) => m.SaPricesPage) },
+      { path: 'admin/users', canActivate: [canOpen('sa_users')], loadComponent: () => import('./pages/admin/users').then((m) => m.SaUsersPage) },
+      { path: 'admin/sms-senders', canActivate: [canOpen('sa_senders')], loadComponent: () => import('./pages/admin/sms-senders').then((m) => m.SaSendersPage) },
+      { path: 'admin/sms', canActivate: [canOpen('sa_sms')], loadComponent: () => import('./pages/admin/sms-usage').then((m) => m.SaSmsPage) },
+      { path: 'admin/backup', canActivate: [canOpen('sa_backup')], loadComponent: () => import('./pages/admin/backup').then((m) => m.SaBackupPage) },
+      { path: 'admin/settings', canActivate: [canOpen('sa_settings')], loadComponent: () => import('./pages/admin/settings').then((m) => m.SaSettingsPage) },
       // New modules are added here as children of the shell, and in core/nav.ts.
     ],
   },

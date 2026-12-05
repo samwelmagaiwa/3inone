@@ -71,7 +71,8 @@ export function toSessionUser(p: LoginPayload): SessionUser {
     role: u.role,
     roleLabel: p.role_display ?? u.role,
     phone: u.phone_number,
-    services: all.filter((s): s is ServiceName => WEB_SERVICES.includes(s)),
+    // The super admin also has the platform itself (first), where the whole platform is run.
+    services: [...(u.role.toLowerCase() === 'super_admin' ? (['platform'] as ServiceName[]) : []), ...all.filter((s): s is Exclude<ServiceName, 'platform'> => (WEB_SERVICES as string[]).includes(s))],
     otherServices: all.filter((s) => !WEB_SERVICES.includes(s)),
     permissions: u.effective_permissions ?? [],
     business: u.business?.name ?? undefined,
@@ -112,9 +113,11 @@ export class AuthService {
     this.token.set(res.data.token);
     this.user.set(user);
     this.service.set(user.services[0] ?? environment.defaultService);
-    this.needsPick.set(user.services.length > 1);
+    // (the super admin lands on the platform; the menu at the top takes them to a shop, salon or group)
+    const pick = user.services.length > 1 && user.role.toLowerCase() !== 'super_admin';
+    this.needsPick.set(pick);
     this.blocked.set(false);
-    write(PICK_KEY, user.services.length > 1 ? '1' : null);
+    write(PICK_KEY, pick ? '1' : null);
     write(TOKEN_KEY, res.data.token);
     write('last_activity', String(Date.now())); // the idle clock starts now
     write(USER_KEY, JSON.stringify(user));
@@ -152,6 +155,11 @@ export class AuthService {
     const role = (this.user()?.role ?? '').toLowerCase();
 
     return role === 'admin' || role === 'administrator';
+  }
+
+  /** The platform's own owner: runs the businesses, the people, the plans and the texts of everyone. */
+  isSuperAdmin(): boolean {
+    return (this.user()?.role ?? '').toLowerCase() === 'super_admin';
   }
 
   /** Working where things are sold and owed: a shop, depot or salon (the same sales engine, so the same pages). */

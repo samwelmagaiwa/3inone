@@ -3,6 +3,7 @@
  * uses exists). `{0}`, `{1}` are filled in by I18nService.t(). Swahili follows the wording of the mobile app where it has the same screen.
  */
 import { G_TEXTS } from './groups/texts';
+import { SA_TEXTS } from './admin/sa-texts';
 
 export type Lang = 'sw' | 'en';
 
@@ -585,6 +586,32 @@ const en: Record<string, string> = {
   'nav.expenses': 'Expenses',
   'nav.expenses.hint': 'What the business spent',
   'nav.group.help': 'Help',
+  'service.platform': 'Platform',
+  'services.platform.hint': 'Run every business, person, plan and text of the platform',
+  'brand.platform': '3inone Platform',
+  'nav.group.sa_main': 'Overview',
+  'nav.group.sa_business': 'Businesses',
+  'nav.group.sa_people': 'People and access',
+  'nav.group.sa_sms': 'Messages',
+  'nav.group.sa_system': 'System',
+  'nav.sa.dashboard': 'Platform overview',
+  'nav.sa.dashboard.hint': 'What needs you today across the whole platform',
+  'nav.sa.registrations': 'Registrations',
+  'nav.sa.registrations.hint': 'Businesses that asked to join: review, approve or reject',
+  'nav.sa.businesses': 'Businesses and plans',
+  'nav.sa.businesses.hint': 'Every business: plan, paid-until date, payments and details',
+  'nav.sa.prices': 'Plans and prices',
+  'nav.sa.prices.hint': 'What each plan costs for 1, 3, 6 and 12 months',
+  'nav.sa.users': 'Users and access',
+  'nav.sa.users.hint': 'Every person on every service: roles, services and what each may open',
+  'nav.sa.senders': 'SMS sender names',
+  'nav.sa.senders.hint': 'The name each business\'s texts go out under, and its own SMS account',
+  'nav.sa.sms': 'SMS counters',
+  'nav.sa.sms.hint': 'How many texts each business used against its limit',
+  'nav.sa.backup': 'Backup and restore',
+  'nav.sa.backup.hint': 'Keep a copy of everything, and bring one back',
+  'nav.sa.settings': 'Settings',
+  'nav.sa.settings.hint': 'Language, your password and your sign-ins',
   'nav.group.money': 'Money',
   'nav.group.overview': 'Overview',
   'nav.sales': 'Sales',
@@ -2453,6 +2480,32 @@ const sw: Record<string, string> = {
   'nav.expenses': 'Matumizi',
   'nav.expenses.hint': 'Biashara ilitumia nini',
   'nav.group.help': 'Msaada',
+  'service.platform': 'Jukwaa',
+  'services.platform.hint': 'Endesha kila biashara, mtu, mpango na ujumbe wa jukwaa',
+  'brand.platform': '3inone Jukwaa',
+  'nav.group.sa_main': 'Muhtasari',
+  'nav.group.sa_business': 'Biashara',
+  'nav.group.sa_people': 'Watu na ruhusa',
+  'nav.group.sa_sms': 'Ujumbe',
+  'nav.group.sa_system': 'Mfumo',
+  'nav.sa.dashboard': 'Muhtasari wa jukwaa',
+  'nav.sa.dashboard.hint': 'Kinachokusubiri leo kwenye jukwaa zima',
+  'nav.sa.registrations': 'Usajili',
+  'nav.sa.registrations.hint': 'Biashara zilizoomba kujiunga: kagua, kubali au kataa',
+  'nav.sa.businesses': 'Biashara na mipango',
+  'nav.sa.businesses.hint': 'Kila biashara: mpango, tarehe ya malipo, malipo na taarifa',
+  'nav.sa.prices': 'Mipango na bei',
+  'nav.sa.prices.hint': 'Bei ya kila mpango kwa miezi 1, 3, 6 na 12',
+  'nav.sa.users': 'Watumiaji na ruhusa',
+  'nav.sa.users.hint': 'Kila mtu kwenye kila huduma: majukumu, huduma na anachoweza kufungua',
+  'nav.sa.senders': 'Majina ya SMS',
+  'nav.sa.senders.hint': 'Jina ambalo ujumbe wa kila biashara unatoka nalo, na akaunti yake ya SMS',
+  'nav.sa.sms': 'Vihesabu vya SMS',
+  'nav.sa.sms.hint': 'Ujumbe ngapi kila biashara imetumia dhidi ya kikomo chake',
+  'nav.sa.backup': 'Nakala na kurejesha',
+  'nav.sa.backup.hint': 'Hifadhi nakala ya kila kitu, na urejeshe nakala',
+  'nav.sa.settings': 'Mipangilio',
+  'nav.sa.settings.hint': 'Lugha, nenosiri lako na uingiaji wako',
   'nav.group.money': 'Fedha',
   'nav.group.overview': 'Muhtasari',
   'nav.sales': 'Mauzo',
@@ -3744,6 +3797,12 @@ const sw: Record<string, string> = {
 
 // The Groups (Vikundi) pages keep their words in groups/texts.ts, each key with both languages side by side.
 for (const [key, [swText, enText]] of Object.entries(G_TEXTS)) {
+  sw[key] = swText;
+  en[key] = enText;
+}
+
+// The platform (super admin) pages' words, the same way (core/admin/sa-texts.ts).
+for (const [key, [swText, enText]] of Object.entries(SA_TEXTS)) {
   sw[key] = swText;
   en[key] = enText;
 }

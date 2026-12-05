@@ -33,7 +33,17 @@
           </a>
         }
       }
-      @if (!overview().length && !money().length) {
+      <!-- The platform (the super admin): its pages in five parts -->
+      @for (g of platformGroups(); track g.key) {
+        <p class="nav-group-title" [attr.data-testid]="'nav-group-' + g.key">{{ i18n.t(g.title) }}</p>
+        @for (item of g.items; track item.key) {
+          <a [routerLink]="item.path" routerLinkActive="nav-active" class="nav-item" [title]="i18n.t(item.hintKey)" [attr.data-testid]="'nav-' + item.key">
+            <svg class="nav-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" [attr.d]="item.icon"/></svg>
+            <span class="nav-label">{{ label(item) }}</span>
+          </a>
+        }
+      }
+      @if (!overview().length && !money().length && !platformGroups().length) {
         <p class="nav-group-title">{{ i18n.t('welcome.empty.title') }}</p>
       }
       @if (phoneOnly().length) {
@@ -264,7 +274,7 @@
       }
 
       <!-- Groups pages are wide grid tables: a narrow margin on the right gives them the room -->
-      <div class="px-8 pt-4 pb-8 page-body" [class.page-body-wide]="auth.service() === 'groups'">
+      <div class="px-8 pt-4 pb-8 page-body" [class.page-body-wide]="auth.service() === 'groups' || auth.service() === 'platform'">
         <router-outlet />
       </div>
     </main>

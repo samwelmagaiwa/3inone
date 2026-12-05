@@ -52,6 +52,7 @@ export class ShellLayout implements OnDestroy {
   protected readonly appName_ = computed(() => {
     if ((this.auth.user()?.role ?? '').toLowerCase() === 'accountant') return this.i18n.t('brand.accountant');
     if (this.auth.service() === 'groups') return this.i18n.t('brand.groups');
+    if (this.auth.service() === 'platform') return this.i18n.t('brand.platform');
     return environment.appName;
   });
   protected get appName(): string {
@@ -65,6 +66,19 @@ export class ShellLayout implements OnDestroy {
   });
   protected readonly overview = computed(() => this.pages().filter((p) => p.group === 'overview'));
   protected readonly money = computed(() => this.pages().filter((p) => p.group === 'money'));
+  /** The platform's menu (the super admin): its pages in five parts, in this order. */
+  protected readonly platformGroups = computed(() => {
+    if (this.auth.service() !== 'platform') return [];
+    const parts: { key: NavItem['group']; title: string }[] = [
+      { key: 'sa_main', title: 'nav.group.sa_main' },
+      { key: 'sa_business', title: 'nav.group.sa_business' },
+      { key: 'sa_people', title: 'nav.group.sa_people' },
+      { key: 'sa_sms', title: 'nav.group.sa_sms' },
+      { key: 'sa_system', title: 'nav.group.sa_system' },
+    ];
+
+    return parts.map((g) => ({ ...g, items: this.pages().filter((p) => p.group === g.key) })).filter((g) => g.items.length);
+  });
   protected readonly helpPages = computed(() => this.pages().filter((p) => p.group === 'help'));
   /**
    * The business admin and the accountant see every page in the phone app's own look (dark teal glass): the same pages in the same colours
@@ -72,7 +86,7 @@ export class ShellLayout implements OnDestroy {
    */
   protected readonly phoneTheme = computed(() => {
     // Groups (Vikundi) is dark teal on the phone for everyone (the owner and the group's leaders alike), so it is here too.
-    if (this.auth.service() === 'groups') return true;
+    if (this.auth.service() === 'groups' || this.auth.service() === 'platform') return true;
 
     return this.auth.isBusinessAdmin() || (this.auth.user()?.role ?? '').toLowerCase() === 'accountant';
   });
@@ -141,7 +155,7 @@ export class ShellLayout implements OnDestroy {
   });
   protected readonly payPhone = computed(() => this.auth.subscription()?.contact_phone ?? '');
   protected readonly initials = computed(() => (this.user().name || '?').trim().slice(0, 2).toUpperCase());
-  protected readonly serviceNames: Record<ServiceName, string> = { inventory: 'service.inventory', salon: 'service.salon', groups: 'service.groups' };
+  protected readonly serviceNames: Record<ServiceName, string> = { inventory: 'service.inventory', salon: 'service.salon', groups: 'service.groups', platform: 'service.platform' };
 
   /** The salon's service and goods details pages carry their own bar (tabs, search, the date): no breadcrumb row above them. */
   protected readonly noCrumb = computed(() => /^\/(salon\/(services|goods)-details|late)(\/|$)/.test(this.currentUrl().split(/[?#]/)[0]));
@@ -200,8 +214,8 @@ export class ShellLayout implements OnDestroy {
 
   /** The branches this business has, for the choice in the top bar. A person who may not see them (or a business with none) simply gets no choice. */
   protected async loadBranches(): Promise<void> {
-    // a group has no shop branches: asking the shop's server only earns a "forbidden"
-    if (this.auth.service() === 'groups') {
+    // a group has no shop branches (and the platform none): asking the shop's server only earns a "forbidden"
+    if (this.auth.service() === 'groups' || this.auth.service() === 'platform') {
       this.branches.list.set([]);
       return;
     }
@@ -310,14 +324,14 @@ export class ShellLayout implements OnDestroy {
     void this.loadNotifications();
     // go to the first page of that service; a page the person may not open there would only show an error
     // Groups loads its own rights first: its start page then opens the first page they allow
-    const first = service === 'groups' ? '/groups' : allowedPages(this.auth)[0]?.path;
+    const first = service === 'groups' ? '/groups' : service === 'platform' ? '/admin/dashboard' : allowedPages(this.auth)[0]?.path;
     void this.router.navigate([first ?? '/welcome']);
   }
 
   // ------------------------------------------------------------------ the SMS counter
   /** Read with the bell, for the business owner of a salon / shop only (the server refuses anyone else; the chip then stays away). */
   protected async loadSms(): Promise<void> {
-    if (!this.auth.isBusinessAdmin() || !this.auth.sells() || this.auth.service() === 'groups') {
+    if (!this.auth.isBusinessAdmin() || !this.auth.sells() || this.auth.service() === 'groups' || this.auth.service() === 'platform') {
       this.sms.set(null);
       return;
     }
@@ -330,8 +344,8 @@ export class ShellLayout implements OnDestroy {
 
   // ------------------------------------------------------------------ the bell
   protected async loadNotifications(): Promise<void> {
-    // the bell reads the shop's notifications; a group has none there (its waiting work is on the Groups dashboard)
-    if (this.auth.service() === 'groups') {
+    // the bell reads the shop's notifications; a group has none there (its waiting work is on the Groups dashboard), and the platform's waiting work is on its dashboard
+    if (this.auth.service() === 'groups' || this.auth.service() === 'platform') {
       this.notifications.set([]);
       this.unreadCount.set(0);
       return;

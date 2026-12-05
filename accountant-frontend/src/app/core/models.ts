@@ -6,7 +6,8 @@ export interface ApiEnvelope<T> {
 }
 
 /** The services the web app works in. */
-export type ServiceName = 'inventory' | 'salon' | 'groups';
+/** `platform` is the super admin's own place (the whole platform: businesses, people, plans, texts), not a service a business buys. */
+export type ServiceName = 'inventory' | 'salon' | 'groups' | 'platform';
 
 /** Who is signed in, with what they may do (the server's own list, `effective_permissions`). */
 export interface SessionUser {
