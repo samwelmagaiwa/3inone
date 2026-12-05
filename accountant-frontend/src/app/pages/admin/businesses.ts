@@ -167,7 +167,7 @@ type Mode = 'view' | 'plan' | 'pay' | 'history' | 'profile' | 'sms' | 'remove' |
       </div>
     </app-modal-dialog>
   `,
-  styles: [`.sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); } .sa-line b { text-align: right; word-break: break-word; } .sa-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; } .sa-two .sa-line { flex-direction: column; align-items: flex-start; gap: 2px; } .sa-two .sa-line b { text-align: left; } @media (max-width: 640px) { .sa-two { grid-template-columns: 1fr; } }`],
+  styles: [`.sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); } .sa-line b { text-align: right; word-break: break-word; } .sa-two { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) minmax(110px, auto) minmax(0, 1fr); column-gap: 18px; } .sa-two .sa-line { display: contents; } .sa-two .sa-line > * { padding: 8px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); } .sa-two .sa-line b { text-align: left; } @media (max-width: 760px) { .sa-two { grid-template-columns: minmax(90px, auto) minmax(0, 1fr); } }`],
 })
 export class SaBusinessesPage extends SaBase implements OnInit {
   private readonly route = inject(ActivatedRoute);
