@@ -40,18 +40,15 @@ Schedule::command('groups:daily')
 
 // Every afternoon (18:00 in Tanzania): remind clients of tomorrow's appointments, once each, for salons that switched it on.
 Schedule::command('salon:remind-appointments')
-    ->dailyAt('15:00')
-    ->withoutOverlapping();
+    ->dailyAt('15:00')->withoutOverlapping();
 
 // Every night at 23:59 in Tanzania (20:59 UTC), just before the day turns: text each salon owner how the day went (on unless the owner switched it off).
 Schedule::command('salon:daily-summary')
-    ->dailyAt('20:59')
-    ->withoutOverlapping();
+    ->dailyAt('20:59')->withoutOverlapping();
 
 // Every morning at 08:00 in Tanzania (05:00 UTC): tell each shop owner which goods are running low (nothing is sent when nothing is).
 Schedule::command('inventory:low-stock')
-    ->dailyAt('05:00')
-    ->withoutOverlapping();
+    ->dailyAt('05:00')->withoutOverlapping();
 
 // Every morning at 10:00 in Tanzania (07:00 UTC): remind shop customers who have owed for a week what they owe (once a week each).
 Schedule::command('inventory:debt-reminders')
