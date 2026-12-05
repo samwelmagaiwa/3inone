@@ -141,8 +141,18 @@ class SalesController extends Controller
             $paymentsBySale = $rawPayments;
         }
 
-        $data = collect($sales->items())->map(function ($s) use ($itemsBySale, $paymentsBySale) {
+        // A salon's Late in/out services of these visits were paid at once and kept out of the sale: said apart, so the screen can show them.
+        $lateBySale = [];
+        if ($saleIds->isNotEmpty() && \App\Support\Salon\SalonLateShift::active() && \App\Support\Tenancy\TenantContext::service() === 'salon') {
+            $lateBySale = DB::table('inventory_late_entries')->whereIn('sale_id', $saleIds)->whereNull('cancelled_at')->orderBy('id')
+                ->get(['sale_id', 'product_name', 'quantity', 'amount', 'staff_name'])->groupBy('sale_id');
+        }
+
+        $data = collect($sales->items())->map(function ($s) use ($itemsBySale, $paymentsBySale, $lateBySale) {
             $sArray = (array) $s;
+            $sLate = $lateBySale[$s->id] ?? collect();
+            $sArray['late_in_out_total'] = (int) round((float) $sLate->sum('amount'));
+            $sArray['late_in_out'] = $sLate->map(fn ($l) => ['name' => (string) $l->product_name, 'quantity' => (int) $l->quantity, 'amount' => (int) round((float) $l->amount), 'staff_name' => $l->staff_name])->values()->all();
             $sArray['subtotal']   = (int) $s->subtotal;
             $sArray['discount']   = (int) $s->discount;
             $sArray['discount_reason'] = $s->discount_reason ?? null;

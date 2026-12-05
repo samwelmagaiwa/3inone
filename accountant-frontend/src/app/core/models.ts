@@ -209,6 +209,9 @@ export interface SaleRow {
   cancelled_at?: string | null;
   items?: { product_name?: string; qty?: number; unit_name?: string | null; total?: number; staff_name?: string | null }[];
   payments?: { id?: number; amount: number; method: string | null; reference?: string | null; paid_at: string }[];
+  /** Salon: what the visit's Late in/out services came to (paid at once, kept out of the sale) and which they were. */
+  late_in_out_total?: number;
+  late_in_out?: { name: string; quantity: number; amount: number; staff_name?: string | null }[];
 }
 
 export interface Paged<T> {

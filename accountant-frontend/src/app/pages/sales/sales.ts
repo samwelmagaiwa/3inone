@@ -169,6 +169,8 @@ export class SalesPage implements OnInit {
 
   // ---- what can be done to a sale
   protected readonly payFor = signal<SaleRow | null>(null);
+  /** After a payment on a salon visit that had Late in/out services: how the visit divides (Late in/out went apart, the rest is the bill). */
+  protected readonly lateCard = signal<{ number: string; late: number; bill: number; services: string } | null>(null);
   protected payText = '';
   protected payMethod = 'cash';
   protected payReference = '';
@@ -314,6 +316,9 @@ export class SalesPage implements OnInit {
     try {
       await firstValueFrom(this.till.recordPayment(s.id, amount, this.payMethod, this.payMethod === 'cash' ? undefined : this.payReference.trim() || undefined));
       this.payFor.set(null);
+      if ((s.late_in_out_total ?? 0) > 0) {
+        this.lateCard.set({ number: s.number, late: s.late_in_out_total ?? 0, bill: s.total, services: (s.late_in_out ?? []).map((l) => `${l.name} ×${l.quantity}`).join(', ') });
+      }
       this.toast.success(this.i18n.t('sales.pay.saved', tsh(amount)), this.i18n.t('common.done'));
       await this.load();
     } catch (err) {

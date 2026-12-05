@@ -60,6 +60,43 @@ describe('what can be done to a sale', () => {
     reload(h);
   });
 
+  it('after a payment on a visit with Late in/out, a card says how much went to Late in/out and what the bill is', async () => {
+    const h = configure({ permissions: OWNER });
+    const fixture = TestBed.createComponent(SalesPage);
+    fixture.detectChanges();
+    h.http.match((r) => r.url.endsWith('/inventory/returns')).forEach((r) => r.flush({ data: [] }));
+    const visit: SaleRow = { ...owed, late_in_out_total: 2000, late_in_out: [{ name: 'Kutinda nyusi', quantity: 2, amount: 2000, staff_name: 'Asha' }] };
+    h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && !r.url.includes('summary')).flush({ data: [visit], meta: { total: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/sales/summary')).flush({ data: { count: 1, total: 10000, paid: 4000, debt: 6000 } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    byTestId(el, 'sale-row-2')!.click();
+    await settle(fixture);
+    byTestId(el, 'pay-2')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'late-card')).toBeNull();
+    byTestId(el, 'pay-save')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/inventory/sales/2/payments')).flush({ data: { balance: 0, payment_status: 'paid' } });
+    await settle(fixture);
+    expect(byTestId(el, 'late-card-late')!.textContent).toContain('2,000');
+    expect(byTestId(el, 'late-card-bill')!.textContent).toContain('10,000');
+    expect(byTestId(el, 'late-card')!.textContent).toContain('Kutinda nyusi');
+    reload(h);
+  });
+
+  it('a payment on a visit without Late in/out shows no such card', async () => {
+    const { h, fixture, el } = await open();
+    byTestId(el, 'sale-row-2')!.click();
+    await settle(fixture);
+    byTestId(el, 'pay-2')!.click();
+    await settle(fixture);
+    byTestId(el, 'pay-save')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/inventory/sales/2/payments')).flush({ data: { balance: 0, payment_status: 'paid' } });
+    await settle(fixture);
+    expect(byTestId(el, 'late-card')).toBeNull();
+    reload(h);
+  });
+
   it('the reference of a mobile money payment is optional, and is sent when written', async () => {
     const { h, fixture, el } = await open();
     byTestId(el, 'sale-row-2')!.click();

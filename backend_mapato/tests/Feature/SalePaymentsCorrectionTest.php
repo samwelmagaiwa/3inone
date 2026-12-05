@@ -181,6 +181,25 @@ class SalePaymentsCorrectionTest extends TestCase
         $this->assertEquals(2000, DB::table('inventory_late_entries')->where('sale_id', $id)->value('amount'));
     }
 
+    public function test_the_sales_list_says_what_a_visit_paid_into_late_in_out(): void
+    {
+        $owner = $this->owner();
+        [$id] = $this->sale($owner);
+        $stylist = $this->member($owner, 'hair_stylist');
+        $late = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Kutinda nyusi', 'is_service' => true, 'late_in_out' => true, 'quantity' => 0, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 0, 'selling_price' => 2000, 'duration_minutes' => 30])->assertCreated()->json('data.id');
+
+        $row = fn () => collect($this->api($owner, 'GET', '/api/inventory/sales')->assertOk()->json('data'))->firstWhere('id', $id);
+        $this->assertSame(0, $row()['late_in_out_total']);
+        $this->assertSame([], $row()['late_in_out']);
+
+        $this->api($owner, 'POST', "/api/inventory/sales/{$id}/items", ['items' => [['product_id' => $late, 'quantity' => 2, 'unit_price' => 1000, 'staff_id' => $stylist->id]]])->assertCreated();
+
+        $this->assertSame(2000, $row()['late_in_out_total']);
+        $this->assertSame('Kutinda nyusi', $row()['late_in_out'][0]['name']);
+        $this->assertSame(2, $row()['late_in_out'][0]['quantity']);
+        $this->assertSame(10000, $row()['total'], 'the sale itself does not count it');
+    }
+
     public function test_the_sales_list_takes_a_page_size_of_10_25_50_or_100_and_keeps_20_for_anything_else(): void
     {
         $owner = $this->owner();
