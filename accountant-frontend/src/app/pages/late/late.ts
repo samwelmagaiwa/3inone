@@ -157,13 +157,6 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
       .li-fixed { flex: 0 0 auto; }
       .li-scroll { flex: 1 1 0; min-height: 90px; overflow: auto; border-radius: 12px; }
       .li-scroll thead th { position: sticky; top: 0; z-index: 2; }
-      /* what each staff member brought in, in the wide space of their row: date, client, service, amount; scrolls on its own when long */
-      td.li-recv { white-space: normal !important; min-width: 360px; }
-      .li-recv-box { max-height: 112px; overflow-y: auto; }
-      .li-recv { padding-top: 6px; padding-bottom: 6px; }
-      .li-recv-row { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13px; padding: 2px 0; }
-      .li-recv-when { opacity: 0.75; }
-      .li-recv-amt { margin-left: auto; font-weight: 800; }
     `,
   ],
   template: `
@@ -200,32 +193,44 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
           <div class="table-scroll-container fit-page">
             <table class="grid-table g-grid" data-testid="li-staff">
               <thead><tr>
-                <th class="no-col">#</th><th>{{ i18n.t('g.name') }}</th><th>{{ i18n.t('li.received') }}</th><th class="text-right">{{ i18n.t('li.col.services') }}</th>
+                <th class="no-col">#</th><th>{{ i18n.t('g.name') }}</th>
+                <th>{{ i18n.t('g.date') }}</th><th>{{ i18n.t('li.client') }}</th><th>{{ i18n.t('li.service') }}</th><th class="text-right">{{ i18n.t('pr.amount') }}</th>
+                <th class="text-right">{{ i18n.t('li.col.services') }}</th>
                 <th class="text-right">{{ i18n.t('li.col.earned') }}</th><th class="text-right">{{ i18n.t('li.paid') }}</th>
                 <th class="text-right">{{ i18n.t('g.actions') }}</th>
               </tr></thead>
+              <!-- a staff member's totals sit once (spanning their lines); each line received has its own columns: date, client, service, amount -->
               <tbody>
                 @for (s of r.staff; track s.staffId) {
+                  @let list = receivedBy(r, s.staffId);
+                  @let first = list[0];
                   <tr [attr.data-testid]="'li-staff-' + s.staffId">
-                    <td class="no-col">{{ $index + 1 }}</td>
-                    <td class="font-bold">{{ s.name }}</td>
-                    <td class="li-recv" [attr.data-testid]="'li-recv-' + s.staffId"><div class="li-recv-box">
-                      @for (e of receivedBy(r, s.staffId); track e.id) {
-                        <div class="li-recv-row"><span class="li-recv-when">{{ when(e.at) }}</span><b>{{ e.client || '—' }}</b><span>{{ e.service }}@if (e.quantity > 1) { × {{ e.quantity }} }</span><span class="li-recv-amt">{{ tsh(e.amount) }}</span></div>
-                      } @empty { <span class="ph-muted">—</span> }
-                    </div></td>
-                    <td class="text-right">{{ s.services || '—' }}</td>
-                    <td class="text-right">{{ tsh(s.earned) }}</td>
-                    <td class="text-right"><span class="ph-good">{{ tsh(s.paid) }}</span></td>
-                    <td class="text-right"><app-row-menu [items]="staffMenu(s)" [testid]="'li-menu-' + s.staffId" (picked)="staffPicked($event, s)" /></td>
+                    <td class="no-col" [attr.rowspan]="list.length || 1">{{ $index + 1 }}</td>
+                    <td class="font-bold" [attr.rowspan]="list.length || 1">{{ s.name }}</td>
+                    @if (first) {
+                      <td [attr.data-testid]="'li-recv-' + first.id">{{ when(first.at) }}</td><td class="font-bold">{{ first.client || '—' }}</td>
+                      <td>{{ first.service }}@if (first.quantity > 1) { × {{ first.quantity }} }</td><td class="text-right"><b>{{ tsh(first.amount) }}</b></td>
+                    } @else {
+                      <td class="ph-muted">—</td><td class="ph-muted">—</td><td class="ph-muted">—</td><td class="text-right ph-muted">—</td>
+                    }
+                    <td class="text-right" [attr.rowspan]="list.length || 1">{{ s.services || '—' }}</td>
+                    <td class="text-right" [attr.rowspan]="list.length || 1">{{ tsh(s.earned) }}</td>
+                    <td class="text-right" [attr.rowspan]="list.length || 1"><span class="ph-good">{{ tsh(s.paid) }}</span></td>
+                    <td class="text-right" [attr.rowspan]="list.length || 1"><app-row-menu [items]="staffMenu(s)" [testid]="'li-menu-' + s.staffId" (picked)="staffPicked($event, s)" /></td>
                   </tr>
+                  @for (e of list.slice(1); track e.id) {
+                    <tr [attr.data-testid]="'li-recv-' + e.id">
+                      <td>{{ when(e.at) }}</td><td class="font-bold">{{ e.client || '—' }}</td>
+                      <td>{{ e.service }}@if (e.quantity > 1) { × {{ e.quantity }} }</td><td class="text-right"><b>{{ tsh(e.amount) }}</b></td>
+                    </tr>
+                  }
                 } @empty {
-                  <tr><td colspan="7" class="ph-muted">{{ i18n.t('pr.none') }}</td></tr>
+                  <tr><td colspan="10" class="ph-muted">{{ i18n.t('pr.none') }}</td></tr>
                 }
               </tbody>
               @if (r.staff.length) {
                 <tfoot><tr>
-                  <td class="no-col"></td><td class="font-bold">{{ i18n.t('st.total') }}</td><td></td>
+                  <td class="no-col"></td><td class="font-bold">{{ i18n.t('st.total') }}</td><td></td><td></td><td></td><td></td>
                   <td class="text-right"><b>{{ r.count }}</b></td><td class="text-right"><b>{{ tsh(r.collected) }}</b></td>
                   <td class="text-right"><b>{{ tsh(r.paid) }}</b></td><td></td>
                 </tr></tfoot>
