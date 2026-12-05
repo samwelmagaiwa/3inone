@@ -110,7 +110,9 @@ class SalesController extends Controller
             });
         }
 
-        $sales = $query->paginate(20);
+        // rows per page: 20 as always; a page of 10, 25, 50 or 100 when the web asks (per_page)
+        $perPage = in_array((int) $request->query('per_page'), [10, 25, 50, 100], true) ? (int) $request->query('per_page') : 20;
+        $sales = $query->paginate($perPage);
         $saleIds = collect($sales->items())->pluck('id')->filter();
 
         $itemsBySale = [];

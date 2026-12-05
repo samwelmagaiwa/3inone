@@ -180,4 +180,16 @@ class SalePaymentsCorrectionTest extends TestCase
         $this->assertSame(1, DB::table('inventory_late_entries')->where('sale_id', $id)->count());
         $this->assertEquals(2000, DB::table('inventory_late_entries')->where('sale_id', $id)->value('amount'));
     }
+
+    public function test_the_sales_list_takes_a_page_size_of_10_25_50_or_100_and_keeps_20_for_anything_else(): void
+    {
+        $owner = $this->owner();
+        $this->sale($owner);
+
+        foreach ([10, 25, 50, 100] as $n) {
+            $this->assertSame($n, $this->api($owner, 'GET', "/api/inventory/sales?per_page={$n}")->assertOk()->json('meta.per_page'));
+        }
+        $this->assertSame(20, $this->api($owner, 'GET', '/api/inventory/sales?per_page=7')->assertOk()->json('meta.per_page'));
+        $this->assertSame(20, $this->api($owner, 'GET', '/api/inventory/sales')->assertOk()->json('meta.per_page'));
+    }
 }

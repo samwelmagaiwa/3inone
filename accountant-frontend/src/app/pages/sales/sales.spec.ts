@@ -227,3 +227,22 @@ describe('sales by category', () => {
     expect(byTestId(el, 'sales-categories')).toBeNull();
   });
 });
+
+describe('sales: rows per page', () => {
+  it('offers 10, 25, 50 and 100 rows a page, starts with 25, and asks the server for the choice from page 1', async () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => sale({ id: i + 1, number: `${i + 1}`.padStart(2, '0') }));
+    const { h, fixture, el } = await open({}, [], twelve);
+    const size = el.querySelector('[data-testid=list-size]') as HTMLSelectElement;
+    expect(Array.from(size.options).map((o) => o.value)).toEqual(['10', '25', '50', '100']);
+    expect(size.value).toBe('25');
+
+    size.value = '50';
+    size.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(fixture);
+    const asked = h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && !r.url.includes('summary'));
+    expect(asked.request.params.get('per_page')).toBe('50');
+    expect(asked.request.params.get('page')).toBe('1');
+    asked.flush({ data: [], meta: { total: 0 } });
+    h.http.match(() => true).forEach((r) => r.flush({ data: [] }));
+  });
+});

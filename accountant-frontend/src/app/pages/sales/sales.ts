@@ -71,7 +71,8 @@ export class SalesPage implements OnInit {
   protected readonly rows = signal<SaleRow[]>([]);
   protected readonly total = signal(0); // sales matching, across all pages
   protected readonly page = signal(1);
-  protected readonly perPage = 20;
+  protected readonly perPage = signal(25);
+  protected readonly pageSizes = [10, 25, 50, 100];
   protected readonly summary = signal<{ count: number; total: number; paid: number; debt: number } | null>(null);
   protected readonly open = signal<number | null>(null);
   protected readonly loading = signal(true);
@@ -213,6 +214,12 @@ export class SalesPage implements OnInit {
     this.timer = setTimeout(() => void this.load(), 350);
   }
 
+  protected setPerPage(n: number): void {
+    this.perPage.set(n);
+    this.page.set(1);
+    void this.load();
+  }
+
   protected goTo(page: number): void {
     this.page.set(page);
     void this.load();
@@ -224,7 +231,7 @@ export class SalesPage implements OnInit {
     this.open.set(null);
     const filters = { from: this.date(), to: this.date(), status: this.status(), q: this.query().trim() };
     try {
-      const [list, summary] = await Promise.all([firstValueFrom(this.api.sales({ ...filters, page: this.page(), order: 'asc' })), firstValueFrom(this.api.salesSummary(filters))]);
+      const [list, summary] = await Promise.all([firstValueFrom(this.api.sales({ ...filters, page: this.page(), per_page: this.perPage(), order: 'asc' })), firstValueFrom(this.api.salesSummary(filters))]);
       this.rows.set(list.data);
       this.total.set(list.meta?.total ?? list.data.length);
       this.summary.set(summary);
@@ -382,7 +389,14 @@ export class SalesPage implements OnInit {
   protected searchAdd(q: string): void {
     this.addQuery = q;
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    this.addPick.set(words.length ? this.catalog.filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w))).slice(0, 8) : []);
+    this.addPick.set(words.length ? this.catalog.filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w))).slice(0, 100) : []);
+  }
+
+  /** The arrow in the search field: opens the list of everything that can be added (A to Z, the first 100; typing narrows it), or closes it. */
+  protected toggleAddList(): void {
+    if (this.addPick().length) return this.addPick.set([]);
+    this.searchAdd(this.addQuery);
+    if (!this.addPick().length) this.addPick.set(this.catalog.slice(0, 100));
   }
 
   protected async chooseAdd(p: Product): Promise<void> {

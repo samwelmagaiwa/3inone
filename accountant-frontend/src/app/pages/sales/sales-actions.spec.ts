@@ -291,3 +291,33 @@ describe('adding to a bill already made (a salon)', () => {
     expect(byTestId(shop.el, 'addbill-9')).toBeNull();
   });
 });
+
+describe('the arrow in the search field of Add to the bill', () => {
+  it('opens the list of everything that can be added, and a second press closes it', async () => {
+    const h = configure({ permissions: ACCOUNTANT, services: ['salon'] } as never);
+    const fixture = TestBed.createComponent(SalesPage);
+    fixture.detectChanges();
+    const bill: SaleRow = { ...owed, id: 9, number: '04', total: 10000, paid_total: 10000, payment_status: 'paid', payments: [{ id: 5, amount: 10000, method: 'cash', reference: null, paid_at: '2026-11-05 07:31:00' }] };
+    h.http.match((r) => r.url.endsWith('/inventory/returns')).forEach((r) => r.flush({ data: [] }));
+    h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && !r.url.includes('summary')).flush({ data: [bill], meta: { total: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/sales/summary')).flush({ data: { count: 1, total: 10000, paid: 10000, debt: 0 } });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    byTestId(el, 'sale-row-9')!.click();
+    await settle(fixture);
+    byTestId(el, 'addbill-9')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: [{ id: 30, name: 'Washing', selling_price: 5000, is_service: 1, status: 'active' }, { id: 31, name: 'Oil', selling_price: 3000, is_service: 0, status: 'active' }], meta: { last_page: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [] });
+    await settle(fixture);
+
+    expect(byTestId(el, 'add-results')).toBeNull();
+    byTestId(el, 'add-arrow')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'add-pick-30')).not.toBeNull();
+    expect(byTestId(el, 'add-pick-31')).not.toBeNull();
+
+    byTestId(el, 'add-arrow')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'add-results')).toBeNull();
+  });
+});
