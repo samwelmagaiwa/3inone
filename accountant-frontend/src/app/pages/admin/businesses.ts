@@ -80,11 +80,11 @@ type Mode = 'view' | 'plan' | 'pay' | 'history' | 'profile' | 'sms' | 'remove' |
       <app-g-pager [total]="total()" [page]="page()" [size]="size()" testid="sa-biz-pager" (pageChange)="load($event)" (sizeChange)="size.set($event); load(1)" />
     </div>
 
-    <app-modal-dialog [show]="mode() !== null" [eyebrow]="current()?.['name'] ?? ''" [title]="modeTitle()" [size]="mode() === 'history' || mode() === 'remove' ? 'lg' : 'md'" (close)="mode.set(null)">
+    <app-modal-dialog [show]="mode() !== null" [eyebrow]="current()?.['name'] ?? ''" [title]="modeTitle()" [size]="mode() === 'history' || mode() === 'remove' || mode() === 'view' ? 'lg' : 'md'" (close)="mode.set(null)">
       <div slot="body" class="space-y-3" data-testid="sa-biz-modal">
         @switch (mode()) {
           @case ('view') {
-            @for (line of details(); track line[0]) { <div class="sa-line"><span class="ph-muted">{{ line[0] }}</span><b>{{ line[1] || '—' }}</b></div> }
+            <div class="sa-two" data-testid="sa-biz-two">@for (line of details(); track line[0]) { <div class="sa-line"><span class="ph-muted">{{ line[0] }}</span><b>{{ line[1] || '—' }}</b></div> }</div>
           }
           @case ('plan') {
             <div>
@@ -167,7 +167,7 @@ type Mode = 'view' | 'plan' | 'pay' | 'history' | 'profile' | 'sms' | 'remove' |
       </div>
     </app-modal-dialog>
   `,
-  styles: [`.sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); } .sa-line b { text-align: right; word-break: break-word; }`],
+  styles: [`.sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); } .sa-line b { text-align: right; word-break: break-word; } .sa-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; } .sa-two .sa-line { flex-direction: column; align-items: flex-start; gap: 2px; } .sa-two .sa-line b { text-align: left; } @media (max-width: 640px) { .sa-two { grid-template-columns: 1fr; } }`],
 })
 export class SaBusinessesPage extends SaBase implements OnInit {
   private readonly route = inject(ActivatedRoute);

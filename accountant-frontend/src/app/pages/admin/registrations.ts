@@ -72,12 +72,14 @@ const text = (v: unknown): string => (v === null || v === undefined ? '' : Strin
     </div>
 
     <!-- the whole request -->
-    <app-modal-dialog [show]="!!view()" [eyebrow]="i18n.t('sa.reg.title')" [title]="view()?.['business_name'] ?? ''" size="lg" (close)="view.set(null)">
+    <app-modal-dialog [show]="!!view()" [eyebrow]="i18n.t('sa.reg.title')" [title]="view()?.['business_name'] ?? ''" size="xl" (close)="view.set(null)">
       <div slot="body" class="space-y-2" data-testid="sa-reg-view">
         @if (view(); as r) {
-          @for (line of details(r); track line[0]) {
-            <div class="sa-line"><span class="ph-muted">{{ line[0] }}</span><b>{{ line[1] || '—' }}</b></div>
-          }
+          <div class="sa-two" data-testid="sa-reg-two">
+            @for (line of details(r); track line[0]) {
+              <div class="sa-line"><span class="ph-muted">{{ line[0] }}</span><b>{{ line[1] || '—' }}</b></div>
+            }
+          </div>
           @if (r['map_url']) { <a class="btn-outline ph-btn" [href]="r['map_url']" target="_blank" rel="noopener" data-testid="sa-reg-map">{{ i18n.t('sa.reg.map') }}</a> }
         }
       </div>
@@ -126,7 +128,7 @@ const text = (v: unknown): string => (v === null || v === undefined ? '' : Strin
       </div>
     </app-modal-dialog>
   `,
-  styles: [`.sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); } .sa-line b { text-align: right; word-break: break-word; }`],
+  styles: [`.sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); } .sa-line b { text-align: right; word-break: break-word; } .sa-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; } .sa-two .sa-line { flex-direction: column; align-items: flex-start; gap: 2px; } .sa-two .sa-line b { text-align: left; } @media (max-width: 640px) { .sa-two { grid-template-columns: 1fr; } }`],
 })
 export class SaRegistrationsPage extends SaBase implements OnInit {
   private readonly route = inject(ActivatedRoute);

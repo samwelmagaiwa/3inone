@@ -91,7 +91,7 @@ type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
       <app-g-pager [total]="total()" [page]="page()" [size]="size()" testid="sa-u-pager" (pageChange)="load($event)" (sizeChange)="size.set($event); load(1)" />
     </div>
 
-    <app-modal-dialog [show]="mode() !== null" [eyebrow]="current()?.['name'] ?? i18n.t('sa.u.title')" [title]="modeTitle()" [size]="mode() === 'access' ? 'xl' : 'md'" (close)="mode.set(null)">
+    <app-modal-dialog [show]="mode() !== null" [eyebrow]="current()?.['name'] ?? i18n.t('sa.u.title')" [title]="modeTitle()" [size]="mode() === 'access' ? 'xl' : mode() === 'view' ? 'lg' : 'md'" (close)="mode.set(null)">
       <div slot="body" class="space-y-3" data-testid="sa-u-modal">
         @switch (mode()) {
           @case ('add') {
@@ -115,7 +115,7 @@ type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
             <p class="text-xs font-semibold text-slate-500" data-testid="sa-uf-password-note">{{ i18n.t('sa.u.password.note', firstPass()) }}</p>
           }
           @case ('view') {
-            @for (line of details(); track line[0]) { <div class="sa-line"><span class="ph-muted">{{ line[0] }}</span><b>{{ line[1] || '—' }}</b></div> }
+            <div class="sa-two" data-testid="sa-u-two">@for (line of details(); track line[0]) { <div class="sa-line"><span class="ph-muted">{{ line[0] }}</span><b>{{ line[1] || '—' }}</b></div> }</div>
           }
           @case ('edit') {
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -166,6 +166,10 @@ type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
       .sa-acc-row input { margin-top: 3px; }
       .sa-line { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
       .sa-line b { text-align: right; word-break: break-word; }
+      .sa-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+      .sa-two .sa-line { flex-direction: column; align-items: flex-start; gap: 2px; }
+      .sa-two .sa-line b { text-align: left; }
+      @media (max-width: 640px) { .sa-two { grid-template-columns: 1fr; } }
     `,
   ],
 })
