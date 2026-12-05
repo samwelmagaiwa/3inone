@@ -32,6 +32,15 @@ import { MoneyDirective } from '../../shared/ui/money.directive';
 type Status = '' | 'paid' | 'partial' | 'debt';
 
 /** One line being added to a bill already made: what, how many, the price, who served and (a service) the goods it used. */
+/** One row of an Add-to-the-bill list: a product at its usual price, or at one of its other prices (Kufumua: big size, small size ...). */
+interface AddChoice {
+  key: string;
+  product: Product;
+  /** The other price's name; '' for the usual price. */
+  label: string;
+  price: number;
+}
+
 interface AddLine {
   productId: number;
   name: string;
@@ -170,7 +179,7 @@ export class SalesPage implements OnInit {
   protected readonly addFor = signal<SaleRow | null>(null);
   protected readonly addLines = signal<AddLine[]>([]);
   /** The two fields of the dialog: services and goods, each with its own search and its own list. */
-  protected readonly addPick = { service: signal<Product[]>([]), goods: signal<Product[]>([]) };
+  protected readonly addPick = { service: signal<AddChoice[]>([]), goods: signal<AddChoice[]>([]) };
   protected addQuery = { service: '', goods: '' };
   protected readonly staffList = signal<StaffMember[]>([]);
   private catalog: Product[] = [];
@@ -393,10 +402,18 @@ export class SalesPage implements OnInit {
     return this.catalog.filter((p) => (kind === 'service' ? p.isService : !p.isService));
   }
 
+  /** A product is offered at its usual price and at each of its other prices, so the accountant can pick the very price the client paid. */
+  private choices(list: Product[]): AddChoice[] {
+    return list.flatMap((p) => [
+      { key: String(p.id), product: p, label: '', price: p.sellingPrice },
+      ...p.priceOptions.map((o, i) => ({ key: `${p.id}-${i}`, product: p, label: o.label, price: o.price })),
+    ]);
+  }
+
   protected searchAdd(kind: 'service' | 'goods', q: string): void {
     this.addQuery[kind] = q;
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    this.addPick[kind].set(words.length ? this.pool(kind).filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w))).slice(0, 100) : []);
+    this.addPick[kind].set(words.length ? this.choices(this.pool(kind).filter((p) => words.every((w) => `${p.name} ${p.sku} ${p.priceOptions.map((o) => o.label).join(' ')}`.toLowerCase().includes(w))).slice(0, 100)) : []);
   }
 
   /** Pressing anywhere in a search field lists what can be added (no need for the arrow); it never closes the list. */
@@ -408,11 +425,12 @@ export class SalesPage implements OnInit {
   protected toggleAddList(kind: 'service' | 'goods'): void {
     if (this.addPick[kind]().length) return this.addPick[kind].set([]);
     this.searchAdd(kind, this.addQuery[kind]);
-    if (!this.addPick[kind]().length) this.addPick[kind].set(this.pool(kind).slice(0, 100));
+    if (!this.addPick[kind]().length) this.addPick[kind].set(this.choices(this.pool(kind).slice(0, 100)));
   }
 
-  protected async chooseAdd(p: Product): Promise<void> {
-    const line: AddLine = { productId: p.id, name: p.name, isService: p.isService, qtyText: '1', priceText: String(p.sellingPrice), staffId: '', goods: [] };
+  protected async chooseAdd(c: AddChoice): Promise<void> {
+    const p = c.product;
+    const line: AddLine = { productId: p.id, name: c.label ? `${p.name} · ${c.label}` : p.name, isService: p.isService, qtyText: '1', priceText: String(c.price), staffId: '', goods: [] };
     this.addLines.update((l) => [...l, line]);
     this.addQuery = { service: '', goods: '' };
     this.addPick.service.set([]);

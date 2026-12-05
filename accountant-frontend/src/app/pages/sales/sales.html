@@ -226,7 +226,7 @@
       </div>
       @if (addPick.service().length) {
         <div class="rounded-xl border border-slate-200 bg-white mt-1" style="max-height: 240px; overflow-y: auto;" data-testid="add-results-service">
-          @for (p of addPick.service(); track p.id) { <button type="button" class="w-full text-left px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 flex justify-between" (click)="chooseAdd(p)" [attr.data-testid]="'add-pick-' + p.id"><span>{{ p.name }}</span><span class="text-slate-400">{{ tsh(p.sellingPrice) }}</span></button> }
+          @for (c of addPick.service(); track c.key) { <button type="button" class="w-full text-left px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 flex justify-between" (click)="chooseAdd(c)" [attr.data-testid]="'add-pick-' + c.key"><span>{{ c.product.name }}@if (c.label) { <span class="font-normal text-slate-500"> · {{ c.label }}</span> }</span><span class="text-slate-400">{{ tsh(c.price) }}</span></button> }
         </div>
       }
     </div>
@@ -238,7 +238,7 @@
       </div>
       @if (addPick.goods().length) {
         <div class="rounded-xl border border-slate-200 bg-white mt-1" style="max-height: 240px; overflow-y: auto;" data-testid="add-results-goods">
-          @for (p of addPick.goods(); track p.id) { <button type="button" class="w-full text-left px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 flex justify-between" (click)="chooseAdd(p)" [attr.data-testid]="'add-pick-' + p.id"><span>{{ p.name }}</span><span class="text-slate-400">{{ tsh(p.sellingPrice) }}</span></button> }
+          @for (c of addPick.goods(); track c.key) { <button type="button" class="w-full text-left px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 flex justify-between" (click)="chooseAdd(c)" [attr.data-testid]="'add-pick-' + c.key"><span>{{ c.product.name }}@if (c.label) { <span class="font-normal text-slate-500"> · {{ c.label }}</span> }</span><span class="text-slate-400">{{ tsh(c.price) }}</span></button> }
         </div>
       }
     </div>

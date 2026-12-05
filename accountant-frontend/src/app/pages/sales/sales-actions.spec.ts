@@ -244,6 +244,34 @@ describe('adding to a bill already made (a salon)', () => {
     return { h, fixture, el: fixture.nativeElement as HTMLElement };
   }
 
+  it('a service with other prices lists each of them, and the price picked goes onto the line', async () => {
+    const { h, fixture, el } = await openBill(['salon']);
+    byTestId(el, 'addbill-9')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: [{ id: 80, name: 'Kufumua', selling_price: 3000, is_service: 1, status: 'active', price_options: [{ label: 'Big size', price: 3000 }, { label: 'hand hair', price: 2000 }, { label: 'hand hair small', price: 1000 }] }], meta: { last_page: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [{ id: '4', name: 'Rehema', role: 'stylist' }] });
+    await settle(fixture);
+
+    type(el, '[data-testid=add-search-service]', 'kufumua');
+    await settle(fixture);
+    expect(byTestId(el, 'add-pick-80')).not.toBeNull();
+    expect(byTestId(el, 'add-pick-80-1')!.textContent).toContain('2,000');
+    expect(byTestId(el, 'add-pick-80-2')!.textContent).toContain('1,000');
+    byTestId(el, 'add-pick-80-2')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/salon/services/80/usual-goods')).flush({ data: [] });
+    await settle(fixture);
+
+    const staff = el.querySelector('[data-testid=add-staff-0]') as HTMLSelectElement;
+    staff.value = '4';
+    staff.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(fixture);
+    byTestId(el, 'add-save')!.click();
+    const post = h.http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/inventory/sales/9/items'));
+    expect((post.request.body as { items: { product_id: number; unit_price: number }[] }).items[0]).toMatchObject({ product_id: 80, unit_price: 1000 });
+    post.flush({});
+    await settle(fixture);
+    reload(h);
+  });
+
   it('picks a service, the stylist and the goods used, and adds them to the same bill', async () => {
     const { h, fixture, el } = await openBill(['salon']);
     byTestId(el, 'addbill-9')!.click();
