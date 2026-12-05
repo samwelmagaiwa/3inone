@@ -10,6 +10,7 @@ import { byTestId, configure, settle, text, user } from '../../testing';
 import { SaBackupPage, RESTORE_WORD, sizeText } from './backup';
 import { SaBusinessesPage } from './businesses';
 import { SaDashboardPage } from './dashboard';
+import { SaPlatformPage } from './platform';
 import { SaPricesPage } from './prices';
 import { SaRegistrationsPage } from './registrations';
 import { SaSendersPage } from './sms-senders';
@@ -17,6 +18,8 @@ import { SaSmsPage } from './sms-usage';
 import { SaSettingsPage } from './settings';
 import { SaUsersPage } from './users';
 import { ServicesPage } from '../services/services';
+import { ShellLayout } from '../../layouts/shell-layout/shell-layout';
+import { notificationTarget } from '../../core/notification-target';
 
 const API = environment.apiUrl;
 const PAGING = { current_page: 1, last_page: 1, per_page: 10, total: 1 };
@@ -50,7 +53,7 @@ describe('platform (super admin): who sees it, and where they land', () => {
     const h = asSuper();
     const pages = allowedPages(h.auth);
     const keys = pages.map((p) => p.key);
-    expect(keys).toEqual(expect.arrayContaining(['sa_dashboard', 'sa_registrations', 'sa_businesses', 'sa_prices', 'sa_users', 'sa_senders', 'sa_sms', 'sa_backup', 'sa_settings']));
+    expect(keys).toEqual(expect.arrayContaining(['sa_dashboard', 'sa_registrations', 'sa_businesses', 'sa_prices', 'sa_users', 'sa_senders', 'sa_sms', 'sa_backup', 'sa_platform', 'sa_settings']));
     expect(new Set(pages.filter((p) => p.key.startsWith('sa_')).map((p) => p.group))).toEqual(new Set(['sa_main', 'sa_business', 'sa_people', 'sa_sms', 'sa_system']));
     // the shop's own pages are not offered inside the platform
     expect(keys).not.toContain('products');
@@ -149,7 +152,7 @@ describe('platform: the dashboard', () => {
     expect(text(byTestId(el, 'sa-t-people')!)).toContain('40');
     for (const kind of ['registration', 'ending', 'ended', 'sender']) expect(byTestId(el, 'sa-w-' + kind), kind).not.toBeNull();
     expect(text(byTestId(el, 'sa-w-registration')!)).toContain('Glow Salon');
-    expect(byTestId(el, 'sa-plans')).not.toBeNull();
+    for (const card of ['sa-plans', 'sa-state', 'sa-regs', 'sa-names']) expect(byTestId(el, card), card).not.toBeNull();
   });
 
   it('says plainly when nothing waits', async () => {
@@ -443,11 +446,12 @@ describe('platform: users and access', () => {
     expect(text(byTestId(el, 'sa-u-u1')!)).toContain('Mary');
     expect(text(byTestId(el, 'sa-u-u2')!)).toContain('Switched off');
     const stylist = (call(f as unknown as Page, 'menuFor', USERS.data.users[0]) as { id: string }[]).map((m) => m.id);
-    expect(stylist).toEqual(['edit', 'services', 'access', 'reset', 'assign', 'toggle', 'delete']);
+    expect(stylist).toEqual(['view', 'edit', 'services', 'access', 'reset', 'assign', 'toggle', 'delete']);
     const owner = (call(f as unknown as Page, 'menuFor', USERS.data.users[1]) as { id: string }[]).map((m) => m.id);
     expect(owner).not.toContain('assign');
+    expect(owner).toEqual(expect.arrayContaining(['business', 'texts']));
     const boss = (call(f as unknown as Page, 'menuFor', USERS.data.users[2]) as { id: string }[]).map((m) => m.id);
-    expect(boss).toEqual(['edit']);
+    expect(boss).toEqual(['view', 'edit']);
   });
 
   it('filters by service and role and searches, asking the server', async () => {
@@ -475,7 +479,7 @@ describe('platform: users and access', () => {
     expect(text(byTestId(el, 'sa-uf-password-note')!)).toContain('SALUMSAL');
     click(el, 'sa-u-save');
     const req = h.http.expectOne({ method: 'POST', url: `${API}/admin/users` });
-    expect(req.request.body).toEqual({ name: 'Rehema Salum', email: 'rehema@x.test', phone_number: '0711000009', role: 'accountant', is_active: true, password: 'SALUMSAL', password_confirmation: 'SALUMSAL', service_types: ['salon'], business_owner_id: 'o1' });
+    expect(req.request.body).toEqual({ name: 'Rehema Salum', email: 'rehema@x.test', phone_number: '0711000009', role: 'accountant', is_active: true, password: 'SALUMSAL', password_confirmation: 'SALUMSAL', service_types: ['salon'], full_access: false, business_owner_id: 'o1' });
     req.flush({ data: {} }, { status: 201, statusText: 'Created' });
     await settle(f);
     h.http.expectOne((r) => r.url === `${API}/admin/users/mine` && r.params.get('limit') === '10').flush(USERS);
@@ -576,6 +580,118 @@ describe('platform: users and access', () => {
     await call(f as unknown as Page, 'picked', 'toggle', USERS.data.users[0]);
     h.http.expectNone({ method: 'DELETE', url: `${API}/admin/users/u1` });
     h.http.expectNone({ method: 'PUT', url: `${API}/admin/users/u1` });
+  });
+});
+
+describe('platform: the rest of the controls on people and names', () => {
+  const ONE = { data: { users: [{ id: 'u1', name: 'Asha Juma', email: 'asha@x.test', phone_number: '0711000001', role: 'hair_stylist', is_active: true, full_access: false, permissions: ['inv_salon_money'], denied_permissions: [], service_types: ['salon'], created_by_name: 'Mary', created_at: '2026-10-01T10:00:00Z' }], pagination: { page: 1, limit: 10, total: 1 } } };
+
+  async function open() {
+    const h = asSuper();
+    const f = TestBed.createComponent(SaUsersPage);
+    f.detectChanges();
+    h.http.expectOne((r) => r.url === `${API}/admin/users/mine` && r.params.get('limit') === '10').flush(ONE);
+    await settle(f);
+    return { h, f, el: f.nativeElement as HTMLElement };
+  }
+
+  it('reads everything known about a person', async () => {
+    const { f, el } = await open();
+    await call(f as unknown as Page, 'picked', 'view', ONE.data.users[0]);
+    f.detectChanges();
+    const modal = text(byTestId(el, 'sa-u-modal')!);
+    expect(modal).toContain('Asha Juma');
+    expect(modal).toContain('Hair stylist');
+    expect(modal).toContain('Mary');
+    expect(modal).toContain('01/10/2026');
+  });
+
+  it('changes full access with the details, and a new person can be given it', async () => {
+    const { h, f, el } = await open();
+    await call(f as unknown as Page, 'picked', 'edit', ONE.data.users[0]);
+    f.detectChanges();
+    (byTestId(el, 'sa-uf-full') as HTMLInputElement).click();
+    click(el, 'sa-u-save');
+    const req = h.http.expectOne({ method: 'PUT', url: `${API}/admin/users/u1` });
+    expect(req.request.body).toEqual({ name: 'Asha Juma', email: 'asha@x.test', phone_number: '0711000001', role: 'hair_stylist', full_access: true });
+    req.flush({ data: {} });
+  });
+
+  it('a new platform owner is asked about first, needs no services and no business, and is only made after a yes', async () => {
+    const { h, f, el } = await open();
+    click(el, 'sa-u-add');
+    h.http.expectOne((r) => r.url === `${API}/admin/users/mine` && r.params.get('role') === 'admin').flush({ data: { users: [], pagination: { total: 0 } } });
+    await settle(f);
+    f.detectChanges();
+    const roles = Array.from((byTestId(el, 'sa-uf-role') as HTMLSelectElement).options).map((o) => o.value);
+    expect(roles[roles.length - 1]).toBe('super_admin');
+    sig(f as unknown as Page, 'fName', 'Boss Two');
+    sig(f as unknown as Page, 'fPhone', '0711000099');
+    sig(f as unknown as Page, 'fEmail', 'boss2@x.test');
+    sig(f as unknown as Page, 'fRole', 'super_admin');
+    (TestBed.inject(ConfirmService) as unknown as { ask: () => Promise<boolean> }).ask = async () => false;
+    click(el, 'sa-u-save');
+    await tick();
+    h.http.expectNone({ method: 'POST', url: `${API}/admin/users` });
+    (TestBed.inject(ConfirmService) as unknown as { ask: () => Promise<boolean> }).ask = async () => true;
+    click(el, 'sa-u-save');
+    await tick();
+    const req = h.http.expectOne({ method: 'POST', url: `${API}/admin/users` });
+    expect(req.request.body).toMatchObject({ role: 'super_admin', service_types: [], full_access: false });
+    expect(req.request.body.business_owner_id).toBeUndefined();
+    req.flush({ data: {} }, { status: 201, statusText: 'Created' });
+    await tick();
+    h.http.expectOne((r) => r.url === `${API}/admin/users/mine` && r.params.get('limit') === '10').flush(ONE);
+  });
+
+  it('a business owner has links to their business and their texts', async () => {
+    const { f } = await open();
+    const router = (await import('@angular/router')).Router;
+    const nav = vi.spyOn(TestBed.inject(router), 'navigate').mockResolvedValue(true);
+    await call(f as unknown as Page, 'picked', 'business', { ...ONE.data.users[0], role: 'admin' });
+    await call(f as unknown as Page, 'picked', 'texts', { ...ONE.data.users[0], role: 'admin' });
+    expect(nav).toHaveBeenNthCalledWith(1, ['/admin/businesses'], { queryParams: { q: 'Asha Juma' } });
+    expect(nav).toHaveBeenNthCalledWith(2, ['/admin/sms'], { queryParams: { q: 'Asha Juma' } });
+  });
+});
+
+describe('platform: removing a sender name, and the bell', () => {
+  it('removes a name and the business\'s own SMS account after a yes', async () => {
+    const h = asSuper();
+    const f = TestBed.createComponent(SaSendersPage);
+    f.detectChanges();
+    const row = { id: 'b2', name: 'Duka', owner: { name: 'Juma' }, sms_sender: { sender_id: 'DUKA', status: 'approved' } };
+    h.http.expectOne((r) => r.url === `${API}/admin/sms-senders`).flush({ data: [row], meta: { counts: {}, pagination: { current_page: 1, last_page: 1, total: 1 } } });
+    await settle(f);
+    const done = call(f as unknown as Page, 'picked', 'remove', row);
+    await tick();
+    const req = h.http.expectOne({ method: 'PUT', url: `${API}/admin/sms-senders/b2` });
+    expect(req.request.body).toEqual({ sender_id: null, display_name: null, note: null, clear_credentials: true });
+    req.flush({ data: {} });
+    await tick();
+    h.http.expectOne((r) => r.url === `${API}/admin/sms-senders`).flush({ data: [], meta: { counts: {}, pagination: { total: 0 } } });
+    await done;
+  });
+
+  it('the bell of the platform lists what waits (requests, plans ending or ended, names waiting) and opens the page for each', async () => {
+    const h = asSuper();
+    const f = TestBed.createComponent(ShellLayout);
+    f.detectChanges();
+    for (const r of h.http.match(() => true)) {
+      const url = r.request.url;
+      const status = r.request.params.get('status');
+      if (url.endsWith('/admin/registrations')) r.flush({ data: [{ id: 1, business_name: 'Neema Hair Studio' }], meta: { pagination: { total: 3 } } });
+      else if (url.endsWith('/admin/businesses') && status === 'expiring') r.flush({ data: [{ name: 'Glow', billing: { days_left: 5 } }], meta: { pagination: { total: 2 } } });
+      else if (url.endsWith('/admin/sms-senders') && status === 'pending') r.flush({ data: [{ name: 'Duka', sms_sender: { sender_id: 'DUKA' } }], meta: { pagination: { total: 1 } } });
+      else r.flush({ data: [], meta: { pagination: { total: 0 } } });
+    }
+    await tick();
+    await settle(f);
+    const el = f.nativeElement as HTMLElement;
+    expect(text(el.querySelector('.bell-badge') as HTMLElement)).toBe('6');
+    expect(notificationTarget({ type: 'sa_registration', data: { q: 'Neema' } })).toEqual({ path: '/admin/registrations', query: { q: 'Neema' } });
+    expect(notificationTarget({ type: 'sa_ended', data: { q: 'Old' } })).toEqual({ path: '/admin/businesses', query: { q: 'Old' } });
+    expect(notificationTarget({ type: 'sa_sender', data: { q: 'Duka' } })).toEqual({ path: '/admin/sms-senders', query: { q: 'Duka' } });
   });
 });
 
@@ -708,8 +824,8 @@ describe('platform: SMS sender names', () => {
 
   it('offers a test text only for an approved name, and sends it to the phone given', async () => {
     const { h, f, el } = await open();
-    expect((call(f as unknown as Page, 'menuFor', SENDERS.data[0]) as { id: string }[]).map((m) => m.id)).toEqual(['approve', 'reject', 'set']);
-    expect((call(f as unknown as Page, 'menuFor', SENDERS.data[1]) as { id: string }[]).map((m) => m.id)).toEqual(['set', 'test']);
+    expect((call(f as unknown as Page, 'menuFor', SENDERS.data[0]) as { id: string }[]).map((m) => m.id)).toEqual(['approve', 'reject', 'set', 'remove']);
+    expect((call(f as unknown as Page, 'menuFor', SENDERS.data[1]) as { id: string }[]).map((m) => m.id)).toEqual(['set', 'remove', 'test']);
     await call(f as unknown as Page, 'picked', 'test', SENDERS.data[1]);
     f.detectChanges();
     sig(f as unknown as Page, 'fTo', '0711000077');
@@ -835,6 +951,94 @@ describe('platform: backup and restore', () => {
     req.flush({ data: {} });
     await settle(f);
     h.http.expectOne({ method: 'GET', url: `${API}/auth/admin/backup` }).flush(FILES);
+  });
+});
+
+describe('platform: platform settings (where people pay, trial and grace days, holding back)', () => {
+  const SET = { data: { contact_phone: '0617919104 / 0743519104', trial_days: 30, grace_days: 7, enforce: false, saved: ['contact_phone'] } };
+
+  async function open() {
+    const h = asSuper();
+    const f = TestBed.createComponent(SaPlatformPage);
+    f.detectChanges();
+    h.http.expectOne({ method: 'GET', url: `${API}/admin/platform-settings` }).flush(SET);
+    await settle(f);
+    return { h, f, el: f.nativeElement as HTMLElement };
+  }
+
+  it('shows each setting with its value and whether it was set here or comes from the server file', async () => {
+    const { el } = await open();
+    expect(text(byTestId(el, 'sa-pf-contact_phone')!)).toContain('0617919104 / 0743519104');
+    expect(text(byTestId(el, 'sa-pf-contact_phone')!)).toContain('Set here');
+    expect(text(byTestId(el, 'sa-pf-trial_days')!)).toContain('30 days');
+    expect(text(byTestId(el, 'sa-pf-trial_days')!)).toContain('The server file');
+    expect(text(byTestId(el, 'sa-pf-enforce')!)).toContain('Off');
+  });
+
+  it('changes the payment phones, and gives a saved value back to the server file', async () => {
+    const { h, f, el } = await open();
+    await call(f as unknown as Page, 'picked', 'edit', (call(f as unknown as Page, 'lines') as { key: string }[])[0]);
+    f.detectChanges();
+    await settle(f);
+    expect((byTestId(el, 'sa-pf-f-value') as HTMLInputElement).value).toBe('0617919104 / 0743519104');
+    sig(f as unknown as Page, 'fValue', '0700000000');
+    click(el, 'sa-pf-save');
+    const req = h.http.expectOne({ method: 'PUT', url: `${API}/admin/platform-settings` });
+    expect(req.request.body).toEqual({ contact_phone: '0700000000' });
+    req.flush({ data: {} });
+    await tick();
+    h.http.expectOne({ method: 'GET', url: `${API}/admin/platform-settings` }).flush(SET);
+    await settle(f);
+
+    const lines = call(f as unknown as Page, 'lines') as { key: string; menu: { id: string }[] }[];
+    expect(lines[0].menu.map((m) => m.id)).toEqual(['edit', 'clear']);
+    expect(lines[1].menu.map((m) => m.id)).toEqual(['edit']);
+    const cleared = call(f as unknown as Page, 'picked', 'clear', lines[0]);
+    await tick();
+    const clr = h.http.expectOne({ method: 'PUT', url: `${API}/admin/platform-settings` });
+    expect(clr.request.body).toEqual({ contact_phone: null });
+    clr.flush({ data: {} });
+    await tick();
+    h.http.expectOne({ method: 'GET', url: `${API}/admin/platform-settings` }).flush(SET);
+    await cleared;
+  });
+
+  it('keeps the days to whole numbers inside the limits', async () => {
+    const { h, f, el } = await open();
+    const lines = call(f as unknown as Page, 'lines') as { key: string }[];
+    await call(f as unknown as Page, 'picked', 'edit', lines[2]);
+    f.detectChanges();
+    sig(f as unknown as Page, 'fValue', '100');
+    click(el, 'sa-pf-save');
+    f.detectChanges();
+    expect(text(byTestId(el, 'sa-pf-form-error')!)).toContain('90');
+    h.http.expectNone({ method: 'PUT', url: `${API}/admin/platform-settings` });
+    sig(f as unknown as Page, 'fValue', '3');
+    click(el, 'sa-pf-save');
+    const req = h.http.expectOne({ method: 'PUT', url: `${API}/admin/platform-settings` });
+    expect(req.request.body).toEqual({ grace_days: 3 });
+    req.flush({ data: {} });
+    await tick();
+    h.http.expectOne({ method: 'GET', url: `${API}/admin/platform-settings` }).flush(SET);
+  });
+
+  it('switches the holding back of those who have not paid only with the password', async () => {
+    const { h, f, el } = await open();
+    const lines = call(f as unknown as Page, 'lines') as { key: string }[];
+    await call(f as unknown as Page, 'picked', 'edit', lines[3]);
+    f.detectChanges();
+    expect(text(byTestId(el, 'sa-pf-enforce-ask')!)).toContain('held back at once');
+    click(el, 'sa-pf-save');
+    f.detectChanges();
+    expect(byTestId(el, 'sa-pf-form-error')).not.toBeNull();
+    h.http.expectNone({ method: 'PUT', url: `${API}/admin/platform-settings` });
+    sig(f as unknown as Page, 'password', 'my-secret');
+    click(el, 'sa-pf-save');
+    const req = h.http.expectOne({ method: 'PUT', url: `${API}/admin/platform-settings` });
+    expect(req.request.body).toEqual({ enforce: true, password: 'my-secret' });
+    req.flush({ data: {} });
+    await tick();
+    h.http.expectOne({ method: 'GET', url: `${API}/admin/platform-settings` }).flush(SET);
   });
 });
 

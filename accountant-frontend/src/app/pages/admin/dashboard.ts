@@ -50,9 +50,17 @@ const text = (v: unknown): string => (v === null || v === undefined ? '' : Strin
             <app-g-pie [slices]="planSlices()" [ring]="true" [label]="i18n.t('sa.d.by.plan')" [empty]="i18n.t('sa.d.none')" />
             @if (total() > sample()) { <p class="sa-cfoot">{{ i18n.t('sa.d.sample', sample(), total()) }}</p> }
           </section>
+          <section class="sa-ccard" data-testid="sa-state">
+            <h3 class="sa-ctitle">{{ i18n.t('sa.d.by.state') }}</h3>
+            <app-g-pie [slices]="stateSlices()" [ring]="true" [label]="i18n.t('sa.d.by.state')" [empty]="i18n.t('sa.d.none')" />
+          </section>
           <section class="sa-ccard" data-testid="sa-regs">
             <h3 class="sa-ctitle">{{ i18n.t('sa.d.registrations') }}</h3>
             <app-g-pie [slices]="regSlices()" [ring]="true" [label]="i18n.t('sa.d.registrations')" [empty]="i18n.t('sa.d.none')" />
+          </section>
+          <section class="sa-ccard" data-testid="sa-names">
+            <h3 class="sa-ctitle">{{ i18n.t('sa.d.names') }}</h3>
+            <app-g-pie [slices]="nameSlices()" [ring]="true" [label]="i18n.t('sa.d.names')" [empty]="i18n.t('sa.d.none')" />
           </section>
         </div>
 
@@ -90,11 +98,14 @@ const text = (v: unknown): string => (v === null || v === undefined ? '' : Strin
   `,
   styles: [
     `
-      .sa-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-      .sa-ccard { padding: 14px; border-radius: 14px; background: #fff; color: #0f172a; border: 1px solid #dbe4ff; }
-      .sa-ctitle { margin: 0 0 6px; font-size: 15px; font-weight: 900; color: #1d4ed8; }
-      .sa-cfoot { margin: 6px 0 0; font-size: 12px; font-weight: 700; color: #475569; }
+      /* The same dark glass cards as the Groups dashboard: white text on a clear panel, four across */
+      .sa-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 10px 0 14px; }
+      .sa-ccard { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 10px; padding: 16px 14px 14px; color: #fff; min-width: 0; text-align: center; }
+      .sa-ccard h3.sa-ctitle { margin: 0 0 6px; font-size: 17px; font-weight: 800; color: #fff !important; letter-spacing: -0.01em; }
+      .sa-cfoot { margin: 6px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.72); }
       .sa-title { margin: 6px 0 0; font-size: 14px; font-weight: 900; }
+      @media (max-width: 1280px) { .sa-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 760px) { .sa-cards { grid-template-columns: 1fr; } }
     `,
   ],
 })
@@ -104,6 +115,7 @@ export class SaDashboardPage extends SaBase implements OnInit {
   protected readonly loaded = signal(false);
   protected readonly pending = signal(0);
   protected readonly regCounts = signal<Row>({});
+  protected readonly senderCounts = signal<Row>({});
   protected readonly total = signal(0);
   protected readonly expiring = signal(0);
   protected readonly expired = signal(0);
@@ -118,6 +130,27 @@ export class SaDashboardPage extends SaBase implements OnInit {
     const colours: Record<string, GSlice['color']> = { trial: 'yellow', free: 'gray', basic: 'blue', standard: 'purple', premium: 'green' };
 
     return Object.entries(this.plans()).map(([plan, value]) => ({ label: this.i18n.t('sa.plan.' + plan), value, color: colours[plan] ?? 'teal' }));
+  });
+  protected readonly stateSlices = computed<GSlice[]>(() => {
+    const ending = this.expiring();
+    const ended = this.expired();
+    const active = Math.max(this.total() - ending - ended, 0);
+
+    return [
+      { label: this.i18n.t('sa.biz.st.active'), value: active, color: 'green' as const },
+      { label: this.i18n.t('sa.biz.st.ending'), value: ending, color: 'yellow' as const },
+      { label: this.i18n.t('sa.biz.st.ended'), value: ended, color: 'red' as const },
+    ].filter((s) => s.value > 0);
+  });
+  protected readonly nameSlices = computed<GSlice[]>(() => {
+    const c = this.senderCounts();
+
+    return [
+      { label: this.i18n.t('sa.snd.st.approved'), value: this.n(c['approved']), color: 'green' as const },
+      { label: this.i18n.t('sa.snd.st.pending'), value: this.n(c['pending']), color: 'yellow' as const },
+      { label: this.i18n.t('sa.snd.st.rejected'), value: this.n(c['rejected']), color: 'red' as const },
+      { label: this.i18n.t('sa.snd.st.none'), value: this.n(c['none']), color: 'gray' as const },
+    ].filter((s) => s.value > 0);
   });
   protected readonly regSlices = computed<GSlice[]>(() => {
     const c = this.regCounts();
@@ -165,12 +198,19 @@ export class SaDashboardPage extends SaBase implements OnInit {
       this.total.set(this.n(counts['total'], biz.total));
       this.expiring.set(this.n(counts['expiring']));
       this.expired.set(this.n(counts['expired']));
+      this.senderCounts.set(sc);
       this.sendersPending.set(this.n(sc['pending'], senders.total));
       this.sendersDown.set(this.n(sc['attention'], down.total));
       this.people.set(users.total);
-      this.sample.set(biz.items.length);
+      // every business counts in the plan mix: the other pages are read too (100 at a time, up to a thousand businesses)
+      const all = [...biz.items];
+      if (biz.lastPage > 1) {
+        const more = await Promise.all(Array.from({ length: Math.min(biz.lastPage, 10) - 1 }, (_, i) => this.api.list('/admin/businesses', { per_page: 100, page: i + 2 })));
+        for (const p of more) all.push(...p.items);
+      }
+      this.sample.set(all.length);
       const mix: Record<string, number> = {};
-      for (const b of biz.items) {
+      for (const b of all) {
         const plan = text((b['billing'] ?? {})['plan']) || 'trial';
         mix[plan] = (mix[plan] ?? 0) + 1;
       }

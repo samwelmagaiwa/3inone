@@ -177,6 +177,7 @@ export class SaSendersPage extends SaBase implements OnInit {
     if (s['sender_id'] && s['status'] !== 'approved') items.push({ id: 'approve', label: this.i18n.t('sa.snd.approve'), primary: true });
     if (s['sender_id'] && s['status'] === 'pending') items.push({ id: 'reject', label: this.i18n.t('sa.snd.reject'), danger: true });
     items.push({ id: 'set', label: this.i18n.t('sa.snd.set') });
+    if (s['sender_id']) items.push({ id: 'remove', label: this.i18n.t('sa.snd.remove'), danger: true });
     if (s['sender_id'] && s['status'] === 'approved') items.push({ id: 'test', label: this.i18n.t('sa.snd.test') });
 
     return items;
@@ -208,6 +209,11 @@ export class SaSendersPage extends SaBase implements OnInit {
         this.fClear.set(false);
         this.keyHint.set(s['has_api_key'] ? text(s['api_key_hint']) : '');
         return this.mode.set('set');
+      case 'remove': {
+        if (!(await this.sure(this.i18n.t('sa.snd.remove.title', text(b['name'])), this.i18n.t('sa.snd.remove.ask'), this.i18n.t('sa.snd.remove'), true))) return;
+        if (await this.act(() => this.api.put(`/admin/sms-senders/${b['id']}`, { sender_id: null, display_name: null, note: null, clear_credentials: true }), this.i18n.t('sa.snd.remove.done', text(b['name'])))) await this.load(this.page());
+        return;
+      }
       case 'test':
         this.fTo.set('');
         return this.mode.set('test');

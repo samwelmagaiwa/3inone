@@ -349,8 +349,13 @@ export class ShellLayout implements OnDestroy {
 
   // ------------------------------------------------------------------ the bell
   protected async loadNotifications(): Promise<void> {
-    // the bell reads the shop's notifications; a group has none there (its waiting work is on the Groups dashboard), and the platform's waiting work is on its dashboard
-    if (this.auth.service() === 'groups' || this.auth.service() === 'platform') {
+    // the platform's owner: the bell lists what waits for them (new requests, plans ending or ended, SMS names to approve)
+    if (this.auth.service() === 'platform') {
+      await this.loadPlatformBell();
+      return;
+    }
+    // the bell reads the shop's notifications; a group has none there (its waiting work is on the Groups dashboard)
+    if (this.auth.service() === 'groups') {
       this.notifications.set([]);
       this.unreadCount.set(0);
       return;
@@ -362,6 +367,46 @@ export class ShellLayout implements OnDestroy {
     } catch {
       // the bell stays as it was; the next round tries again
     }
+  }
+
+  private daysLeftText(r: Record<string, any>): string {
+    const left = Number(r['billing']?.['days_left'] ?? 0);
+
+    return this.i18n.t('sa.days.left', left);
+  }
+
+  /** What waits for the platform's owner, as messages: they open the page where it is dealt with. Nothing is stored: it is read again each time. */
+  private async loadPlatformBell(): Promise<void> {
+    const read = async (path: string, status: string): Promise<{ rows: Record<string, any>[]; count: number }> => {
+      try {
+        const r = await firstValueFrom(this.http.get<{ data?: Record<string, any>[]; meta?: { counts?: Record<string, number>; pagination?: { total?: number } } }>(`${environment.apiUrl}${path}`, { params: { status, per_page: '5' } }));
+        const rows = Array.isArray(r.data) ? r.data : [];
+
+        return { rows, count: r.meta?.pagination?.total ?? rows.length };
+      } catch {
+        return { rows: [], count: 0 };
+      }
+    };
+    const [regs, ending, ended, senders, down] = await Promise.all([
+      read('/admin/registrations', 'pending'),
+      read('/admin/businesses', 'expiring'),
+      read('/admin/businesses', 'expired'),
+      read('/admin/sms-senders', 'pending'),
+      read('/admin/sms-senders', 'attention'),
+    ]);
+    const now = new Date().toISOString();
+    let n = 0;
+    const make = (type: string, rows: Record<string, any>[], name: (r: Record<string, any>) => string, body: (r: Record<string, any>) => string): AppNotification[] =>
+      rows.map((r) => ({ id: ++n, type, title: this.i18n.t('sa.w.' + type.slice(3)), body: body(r), read_at: null, created_at: now, data: { q: name(r) } }));
+    const items = [
+      ...make('sa_registration', regs.rows, (r) => String(r['business_name'] ?? ''), (r) => String(r['business_name'] ?? '')),
+      ...make('sa_ended', ended.rows, (r) => String(r['name'] ?? ''), (r) => String(r['name'] ?? '')),
+      ...make('sa_ending', ending.rows, (r) => String(r['name'] ?? ''), (r) => `${r['name'] ?? ''} · ${this.daysLeftText(r)}`),
+      ...make('sa_sender', senders.rows, (r) => String(r['name'] ?? ''), (r) => `${r['name'] ?? ''} · ${r['sms_sender']?.['sender_id'] ?? ''}`),
+      ...make('sa_sender_down', down.rows, (r) => String(r['name'] ?? ''), (r) => String(r['name'] ?? '')),
+    ];
+    this.notifications.set(items.slice(0, 30));
+    this.unreadCount.set(regs.count + ending.count + ended.count + senders.count + down.count);
   }
 
   protected toggleBell(): void {
@@ -376,7 +421,8 @@ export class ShellLayout implements OnDestroy {
     const target = notificationTarget(n);
     if (target) void this.router.navigate([target.path], { queryParams: target.query ?? {} });
     else if (PHONE_ONLY_NOTIFICATIONS.has(n.type)) this.toastService.info(this.i18n.t('bell.phone.only'));
-    if (n.read_at) return;
+    // the platform's messages are made fresh each time: nothing to mark read on the server
+    if (n.read_at || n.type.startsWith('sa_')) return;
     this.notifications.update((l) => l.map((x) => (x.id === n.id ? { ...x, read_at: new Date().toISOString() } : x)));
     this.unreadCount.update((c) => Math.max(0, c - 1));
     try {
@@ -387,6 +433,7 @@ export class ShellLayout implements OnDestroy {
   }
 
   protected async markAllRead(): Promise<void> {
+    if (this.auth.service() === 'platform') return;
     this.notifications.update((l) => l.map((x) => ({ ...x, read_at: x.read_at ?? new Date().toISOString() })));
     this.unreadCount.set(0);
     try {

@@ -38,6 +38,9 @@ class AppServiceProvider extends ServiceProvider
         // TIN, logo, plan) from the moment its owner's login exists.
         User::observe(UserObserver::class);
 
+        // What the super admin saved in the app (phone numbers to pay to, trial and grace days, holding back unpaid businesses) wins over the .env file.
+        \App\Support\PlatformSettings::apply();
+
         // What is wrong with something typed or chosen is said in plain words, in both languages (see FriendlyMessages).
         \Illuminate\Support\Facades\Validator::resolver(fn ($translator, $data, $rules, $messages, $attributes) => new \App\Validation\FriendlyValidator($translator, $data, $rules, $messages, $attributes));
 

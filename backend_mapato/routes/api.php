@@ -212,6 +212,13 @@ Route::middleware(['auth:sanctum', 'role:super_admin'])->prefix('admin/businesse
     Route::put('{id}/sms-switch', [\App\Http\Controllers\API\BusinessSmsSwitchController::class, 'adminUpdate'])->middleware('throttle:5,1');
 });
 
+// PLATFORM SETTINGS -- super admin only: where people pay (phone numbers), the days of a trial and of grace, and whether a business that
+// has not paid is held back. A saved value wins over the server's .env value.
+Route::middleware(['auth:sanctum', 'role:super_admin'])->prefix('admin/platform-settings')->group(function () {
+    Route::get('', [\App\Http\Controllers\API\PlatformSettingsController::class, 'show']);
+    Route::put('', [\App\Http\Controllers\API\PlatformSettingsController::class, 'update'])->middleware('throttle:10,1');
+});
+
 // PLAN PRICES -- super admin only: what each plan costs for 1, 3, 6 and 12 months. The registration form shows
 // them as soon as they are saved.
 Route::middleware(['auth:sanctum', 'role:super_admin'])->prefix('admin/plan-prices')->group(function () {

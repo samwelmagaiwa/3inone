@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
 import { Row } from '../../core/admin/admin-api.service';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
@@ -9,12 +9,14 @@ import { GPager } from '../groups/g-pager';
 import { SA_SERVICES, SaBase, firstPassword } from './sa-base';
 
 /** The roles a person can hold, in the order the phone lists them. */
+/** The roles a new person can be given: the ones above and a platform owner (asked about before it is made). */
+export const SA_NEW_ROLES = ['super_admin'];
 export const SA_ROLES = ['admin', 'manager', 'sales_officer', 'accountant', 'hair_stylist', 'nail_technician', 'lash_makeup_artist', 'operator', 'viewer', 'driver', 'landlord', 'caretaker', 'tenant'];
 /** Roles that start a business of their own (they have no business to join). */
 const OWNER_ROLES = ['admin', 'administrator', 'landlord', 'super_admin'];
 const text = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 
-type Mode = 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
+type Mode = 'view' | 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
 
 /**
  * Users and access (the phone's "Users" and "Permissions": the access switches are in the same menu): every person on every service. The three dots of a row change the person's
@@ -98,7 +100,7 @@ type Mode = 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
               <div><label class="modal-label req" for="uPhone">{{ i18n.t('sa.phone') }}</label><input id="uPhone" name="uPhone" class="modal-input" inputmode="tel" [ngModel]="fPhone()" (ngModelChange)="fPhone.set($event)" data-testid="sa-uf-phone" /></div>
               <div><label class="modal-label req" for="uEmail">{{ i18n.t('sa.email') }}</label><input id="uEmail" name="uEmail" type="email" class="modal-input" [ngModel]="fEmail()" (ngModelChange)="fEmail.set($event)" data-testid="sa-uf-email" /></div>
               <div><label class="modal-label" for="uRole">{{ i18n.t('sa.role') }}</label>
-                <select id="uRole" name="uRole" class="modal-input" [ngModel]="fRole()" (ngModelChange)="fRole.set($event)" data-testid="sa-uf-role">@for (r of roles; track r) { <option [value]="r">{{ i18n.t('sa.role.' + r) }}</option> }</select></div>
+                <select id="uRole" name="uRole" class="modal-input" [ngModel]="fRole()" (ngModelChange)="fRole.set($event)" data-testid="sa-uf-role">@for (r of newRoles; track r) { <option [value]="r">{{ i18n.t('sa.role.' + r) }}</option> }</select></div>
             </div>
             <div>
               <p class="modal-label">{{ i18n.t('sa.services') }}</p>
@@ -109,7 +111,11 @@ type Mode = 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
                 <select id="uOwner" name="uOwner" class="modal-input" [ngModel]="fOwner()" (ngModelChange)="fOwner.set($event)" data-testid="sa-uf-owner"><option value="">{{ i18n.t('sa.u.join.none') }}</option>@for (o of owners(); track o['id']) { <option [value]="o['id']">{{ o['name'] }}</option> }</select>
                 <p class="text-xs font-semibold text-slate-500 mt-1">{{ i18n.t('sa.u.join.hint') }}</p></div>
             }
+            <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" [checked]="fFull()" (change)="fFull.set(!fFull())" data-testid="sa-uf-full" /> {{ i18n.t('sa.u.full') }}</label>
             <p class="text-xs font-semibold text-slate-500" data-testid="sa-uf-password-note">{{ i18n.t('sa.u.password.note', firstPass()) }}</p>
+          }
+          @case ('view') {
+            @for (line of details(); track line[0]) { <div class="sa-line"><span class="ph-muted">{{ line[0] }}</span><b>{{ line[1] || '—' }}</b></div> }
           }
           @case ('edit') {
             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -119,6 +125,7 @@ type Mode = 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
               <div><label class="modal-label" for="eRole">{{ i18n.t('sa.role') }}</label>
                 <select id="eRole" name="eRole" class="modal-input" [ngModel]="fRole()" (ngModelChange)="fRole.set($event)" data-testid="sa-uf-role">@for (r of rolesFor(); track r) { <option [value]="r">{{ i18n.t('sa.role.' + r) }}</option> }</select></div>
             </div>
+            <label class="flex items-center gap-2 text-sm font-bold"><input type="checkbox" [checked]="fFull()" (change)="fFull.set(!fFull())" data-testid="sa-uf-full" /> {{ i18n.t('sa.u.full') }}</label>
           }
           @case ('services') {
             <p class="text-sm">{{ i18n.t('sa.u.services.hint') }}</p>
@@ -160,9 +167,11 @@ type Mode = 'edit' | 'services' | 'access' | 'assign' | 'add' | null;
 })
 export class SaUsersPage extends SaBase implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   protected readonly services = SA_SERVICES;
   protected readonly roles = SA_ROLES;
+  protected readonly newRoles = [...SA_ROLES, ...SA_NEW_ROLES];
 
   protected readonly service = signal('');
   protected readonly role = signal('');
@@ -181,6 +190,7 @@ export class SaUsersPage extends SaBase implements OnInit {
   protected readonly fPhone = signal('');
   protected readonly fEmail = signal('');
   protected readonly fRole = signal('manager');
+  protected readonly fFull = signal(false);
   protected readonly fServices = signal<Set<string>>(new Set());
   protected readonly fOwner = signal('');
   protected readonly modules = signal<Row[]>([]);
@@ -213,8 +223,32 @@ export class SaUsersPage extends SaBase implements OnInit {
     return !!u['is_active'];
   }
 
+  protected yesNo(yes: boolean): string {
+    return this.i18n.t(yes ? 'g.yes' : 'g.no');
+  }
+
   protected activeText(u: Row): string {
     return this.i18n.t(this.isOn(u) ? 'sa.u.on' : 'sa.u.off');
+  }
+
+  /** Everything known about one person, for the "All details" window. */
+  protected details(): [string, string][] {
+    const u = this.current();
+    if (!u) return [];
+
+    return [
+      [this.i18n.t('g.name'), text(u['name'])],
+      [this.i18n.t('sa.email'), text(u['email'])],
+      [this.i18n.t('sa.phone'), text(u['phone_number'])],
+      [this.i18n.t('sa.role'), this.roleName(u['role'])],
+      [this.i18n.t('sa.services'), this.servicesText(u)],
+      [this.i18n.t('g.status'), this.activeText(u)],
+      [this.i18n.t('sa.u.under'), [u['created_by_name'], u['created_by_email']].filter(Boolean).join(' · ')],
+      [this.i18n.t('sa.u.full'), this.yesNo(!!u['full_access'])],
+      [this.i18n.t('sa.u.rights'), String(((u['permissions'] ?? []) as unknown[]).length)],
+      [this.i18n.t('sa.u.rights.off'), String(((u['denied_permissions'] ?? []) as unknown[]).length)],
+      [this.i18n.t('sa.u.created'), this.day(text(u['created_at']).slice(0, 10))],
+    ];
   }
 
   protected rolesFor(): string[] {
@@ -256,12 +290,17 @@ export class SaUsersPage extends SaBase implements OnInit {
 
   protected menuFor(u: Row): MenuItem[] {
     const isSuper = text(u['role']) === 'super_admin';
-    const items: MenuItem[] = [{ id: 'edit', label: this.i18n.t('sa.u.edit') }];
+    const items: MenuItem[] = [{ id: 'view', label: this.i18n.t('sa.u.view') }, { id: 'edit', label: this.i18n.t('sa.u.edit') }];
     if (!isSuper) {
       items.push({ id: 'services', label: this.i18n.t('sa.u.services') });
       items.push({ id: 'access', label: this.i18n.t('sa.u.access'), primary: true });
       items.push({ id: 'reset', label: this.i18n.t('sa.u.reset') });
       if (!OWNER_ROLES.includes(text(u['role']))) items.push({ id: 'assign', label: this.i18n.t('sa.u.assign') });
+      // A business owner's business, plan and texts are run from their own pages.
+      if (['admin', 'administrator'].includes(text(u['role']))) {
+        items.push({ id: 'business', label: this.i18n.t('sa.u.business') });
+        items.push({ id: 'texts', label: this.i18n.t('sa.u.texts') });
+      }
       items.push({ id: 'toggle', label: this.i18n.t(this.isOn(u) ? 'sa.u.switch.off' : 'sa.u.switch.on') });
       items.push({ id: 'delete', label: this.i18n.t('sa.u.delete'), danger: true });
     }
@@ -287,6 +326,7 @@ export class SaUsersPage extends SaBase implements OnInit {
     this.fPhone.set('');
     this.fEmail.set('');
     this.fRole.set('manager');
+    this.fFull.set(false);
     this.fServices.set(new Set(this.service() ? [this.service()] : []));
     this.fOwner.set('');
     this.formError.set('');
@@ -298,11 +338,14 @@ export class SaUsersPage extends SaBase implements OnInit {
     this.current.set(u);
     this.formError.set('');
     switch (id) {
+      case 'view':
+        return this.mode.set('view');
       case 'edit':
         this.fName.set(text(u['name']));
         this.fPhone.set(text(u['phone_number']));
         this.fEmail.set(text(u['email']));
         this.fRole.set(text(u['role']));
+        this.fFull.set(!!u['full_access']);
         return this.mode.set('edit');
       case 'services':
         this.fServices.set(new Set((u['service_types'] ?? []) as string[]));
@@ -319,6 +362,10 @@ export class SaUsersPage extends SaBase implements OnInit {
         this.accOn.set(new Set(mods.filter((m) => m['on']).map((m) => text(m['key']))));
         return this.mode.set('access');
       }
+      case 'business':
+        return void this.router.navigate(['/admin/businesses'], { queryParams: { q: text(u['name']) } });
+      case 'texts':
+        return void this.router.navigate(['/admin/sms'], { queryParams: { q: text(u['name']) } });
       case 'reset':
         return this.resetPassword(u);
       case 'toggle':
@@ -339,7 +386,7 @@ export class SaUsersPage extends SaBase implements OnInit {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.fEmail().trim())) return this.formError.set(this.i18n.t('sa.err.email'));
         if (this.fPhone().trim().length < 7) return this.formError.set(this.i18n.t('sa.err.phone'));
         this.formError.set('');
-        if (await this.act(() => this.api.put(`/admin/users/${u['id']}`, { name: this.fName().trim(), email: this.fEmail().trim(), phone_number: this.fPhone().trim(), role: this.fRole() }), this.i18n.t('sa.saved'))) {
+        if (await this.act(() => this.api.put(`/admin/users/${u['id']}`, { name: this.fName().trim(), email: this.fEmail().trim(), phone_number: this.fPhone().trim(), role: this.fRole(), full_access: this.fFull() }), this.i18n.t('sa.saved'))) {
           this.mode.set(null);
           await this.load(this.page());
         }
@@ -380,8 +427,9 @@ export class SaUsersPage extends SaBase implements OnInit {
     if (phone.length < 7) return this.formError.set(this.i18n.t('sa.err.phone'));
     const services = SA_SERVICES.filter((s) => this.fServices().has(s));
     if (!services.length && !this.ownerRole()) return this.formError.set(this.i18n.t('sa.u.services.need'));
+    if (this.fRole() === 'super_admin' && !(await this.sure(this.i18n.t('sa.u.super.title'), this.i18n.t('sa.u.super.ask', name), this.i18n.t('sa.u.add'), true))) return;
     const password = firstPassword(name);
-    const body: Row = { name, email, phone_number: phone, role: this.fRole(), is_active: true, password, password_confirmation: password, service_types: services };
+    const body: Row = { name, email, phone_number: phone, role: this.fRole(), is_active: true, full_access: this.fFull(), password, password_confirmation: password, service_types: services };
     if (!this.ownerRole() && this.fOwner()) body['business_owner_id'] = this.fOwner();
     this.formError.set('');
     if (await this.act(() => this.api.post('/admin/users', body), this.i18n.t('sa.saved'))) {

@@ -45,6 +45,15 @@ export function notificationTarget(n: Pick<AppNotification, 'type' | 'data'>): N
     case 'salon_cash_discrepancy':
     case 'salon_book_difference':
       return { path: '/cashbook' };
+    // the platform's owner (the bell is made from what waits for them: see the shell)
+    case 'sa_registration':
+      return { path: '/admin/registrations', query: id(d['q']) ? { q: id(d['q'])! } : undefined };
+    case 'sa_ending':
+    case 'sa_ended':
+      return { path: '/admin/businesses', query: id(d['q']) ? { q: id(d['q'])! } : undefined };
+    case 'sa_sender':
+    case 'sa_sender_down':
+      return { path: '/admin/sms-senders', query: id(d['q']) ? { q: id(d['q'])! } : undefined };
     case 'inventory_month_report':
     case 'inventory_target_result':
       return { path: '/dashboard' };

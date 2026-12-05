@@ -7,7 +7,7 @@ import { gCan, groupHasMember, groupRights } from './groups/groups-rights';
  * The server enforces the same rights; this keeps the screens honest.
  */
 export interface NavItem {
-  key: 'dashboard' | 'kind_services' | 'kind_goods' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'sms_usage' | 'departments' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'feedback' | 'team' | 'payroll' | 'late' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings' | 'sa_dashboard' | 'sa_registrations' | 'sa_businesses' | 'sa_users' | 'sa_prices' | 'sa_senders' | 'sa_sms' | 'sa_backup' | 'sa_settings';
+  key: 'dashboard' | 'kind_services' | 'kind_goods' | 'products' | 'sales' | 'credit' | 'debts' | 'expenses' | 'branch_stock' | 'branches' | 'staff' | 'sms_usage' | 'departments' | 'branch_team' | 'branch_sales' | 'money' | 'appointments' | 'stylists' | 'reports' | 'cashbook' | 'rebook' | 'feedback' | 'team' | 'payroll' | 'late' | 'export' | 'business' | 'salon_settings' | 'assistant' | 'g_me' | 'g_my_loans' | 'g_my_dividends' | 'g_my_welfare' | 'g_my_hires' | 'g_my_meetings' | 'g_my_votings' | 'g_my_projects' | 'g_dashboard' | 'g_members' | 'g_payments' | 'g_contributions' | 'g_loans' | 'g_welfare' | 'g_expenses' | 'g_dividends' | 'g_assets' | 'g_projects' | 'g_meetings' | 'g_votings' | 'g_reports' | 'g_settings' | 'sa_dashboard' | 'sa_registrations' | 'sa_businesses' | 'sa_users' | 'sa_prices' | 'sa_senders' | 'sa_sms' | 'sa_backup' | 'sa_platform' | 'sa_settings';
   path: string;
   labelKey: string;
   hintKey: string;
@@ -565,6 +565,15 @@ export const NAV: NavItem[] = [
     hintKey: 'nav.sa.backup.hint',
     group: 'sa_system',
     icon: 'M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z',
+    allowed: (a) => a.service() === 'platform' && a.isSuperAdmin(),
+  },
+  {
+    key: 'sa_platform',
+    path: '/admin/platform',
+    labelKey: 'nav.sa.platform',
+    hintKey: 'nav.sa.platform.hint',
+    group: 'sa_system',
+    icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z',
     allowed: (a) => a.service() === 'platform' && a.isSuperAdmin(),
   },
   {

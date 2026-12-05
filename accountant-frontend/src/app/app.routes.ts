@@ -81,6 +81,7 @@ export const routes: Routes = [
       { path: 'admin/sms-senders', canActivate: [canOpen('sa_senders')], loadComponent: () => import('./pages/admin/sms-senders').then((m) => m.SaSendersPage) },
       { path: 'admin/sms', canActivate: [canOpen('sa_sms')], loadComponent: () => import('./pages/admin/sms-usage').then((m) => m.SaSmsPage) },
       { path: 'admin/backup', canActivate: [canOpen('sa_backup')], loadComponent: () => import('./pages/admin/backup').then((m) => m.SaBackupPage) },
+      { path: 'admin/platform', canActivate: [canOpen('sa_platform')], loadComponent: () => import('./pages/admin/platform').then((m) => m.SaPlatformPage) },
       { path: 'admin/settings', canActivate: [canOpen('sa_settings')], loadComponent: () => import('./pages/admin/settings').then((m) => m.SaSettingsPage) },
       // New modules are added here as children of the shell, and in core/nav.ts.
     ],
