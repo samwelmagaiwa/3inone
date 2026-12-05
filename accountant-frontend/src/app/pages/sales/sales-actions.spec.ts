@@ -251,7 +251,7 @@ describe('adding to a bill already made (a salon)', () => {
     h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [{ id: '4', name: 'Rehema', role: 'stylist' }] });
     await settle(fixture);
 
-    type(el, '[data-testid=add-search]', 'wash');
+    type(el, '[data-testid=add-search-service]', 'wash');
     await settle(fixture);
     byTestId(el, 'add-pick-30')!.click();
     h.http.expectOne((r) => r.url.endsWith('/salon/services/30/usual-goods')).flush({ data: [{ product_id: 61, name: 'Shampoo', quantity: 1 }] });
@@ -276,7 +276,7 @@ describe('adding to a bill already made (a salon)', () => {
     h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: [{ id: 30, name: 'Washing', selling_price: 5000, is_service: 1, status: 'active' }], meta: { last_page: 1 } });
     h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [] });
     await settle(fixture);
-    type(el, '[data-testid=add-search]', 'wash');
+    type(el, '[data-testid=add-search-service]', 'wash');
     await settle(fixture);
     byTestId(el, 'add-pick-30')!.click();
     h.http.expectOne((r) => r.url.endsWith('/usual-goods')).flush({ data: [] });
@@ -293,7 +293,7 @@ describe('adding to a bill already made (a salon)', () => {
 });
 
 describe('the arrow in the search field of Add to the bill', () => {
-  it('opens the list of everything that can be added, and a second press closes it', async () => {
+  it('each field opens its own list (services, goods), and a second press closes it', async () => {
     const h = configure({ permissions: ACCOUNTANT, services: ['salon'] } as never);
     const fixture = TestBed.createComponent(SalesPage);
     fixture.detectChanges();
@@ -310,14 +310,19 @@ describe('the arrow in the search field of Add to the bill', () => {
     h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [] });
     await settle(fixture);
 
-    expect(byTestId(el, 'add-results')).toBeNull();
-    byTestId(el, 'add-arrow')!.click();
+    expect(byTestId(el, 'add-results-service')).toBeNull();
+    byTestId(el, 'add-arrow-service')!.click();
     await settle(fixture);
     expect(byTestId(el, 'add-pick-30')).not.toBeNull();
-    expect(byTestId(el, 'add-pick-31')).not.toBeNull();
+    expect(byTestId(el, 'add-pick-31')).toBeNull();
 
-    byTestId(el, 'add-arrow')!.click();
+    byTestId(el, 'add-arrow-service')!.click();
     await settle(fixture);
-    expect(byTestId(el, 'add-results')).toBeNull();
+    expect(byTestId(el, 'add-results-service')).toBeNull();
+
+    byTestId(el, 'add-arrow-goods')!.click();
+    await settle(fixture);
+    expect(byTestId(el, 'add-pick-31')).not.toBeNull();
+    expect(byTestId(el, 'add-pick-30')).toBeNull();
   });
 });

@@ -169,8 +169,9 @@ export class SalesPage implements OnInit {
   // ---- add services or goods to a bill already made (salon)
   protected readonly addFor = signal<SaleRow | null>(null);
   protected readonly addLines = signal<AddLine[]>([]);
-  protected readonly addPick = signal<Product[]>([]);
-  protected addQuery = '';
+  /** The two fields of the dialog: services and goods, each with its own search and its own list. */
+  protected readonly addPick = { service: signal<Product[]>([]), goods: signal<Product[]>([]) };
+  protected addQuery = { service: '', goods: '' };
   protected readonly staffList = signal<StaffMember[]>([]);
   private catalog: Product[] = [];
   protected readonly cancelFor = signal<SaleRow | null>(null);
@@ -370,8 +371,9 @@ export class SalesPage implements OnInit {
   // ---- add to the bill (salon)
   protected async openAdd(s: SaleRow): Promise<void> {
     this.addLines.set([]);
-    this.addQuery = '';
-    this.addPick.set([]);
+    this.addQuery = { service: '', goods: '' };
+    this.addPick.service.set([]);
+    this.addPick.goods.set([]);
     this.actionError.set('');
     this.addFor.set(s);
     try {
@@ -386,24 +388,30 @@ export class SalesPage implements OnInit {
     }
   }
 
-  protected searchAdd(q: string): void {
-    this.addQuery = q;
-    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    this.addPick.set(words.length ? this.catalog.filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w))).slice(0, 100) : []);
+  /** What of the catalogue belongs in this field: the services, or the goods. */
+  private pool(kind: 'service' | 'goods'): Product[] {
+    return this.catalog.filter((p) => (kind === 'service' ? p.isService : !p.isService));
   }
 
-  /** The arrow in the search field: opens the list of everything that can be added (A to Z, the first 100; typing narrows it), or closes it. */
-  protected toggleAddList(): void {
-    if (this.addPick().length) return this.addPick.set([]);
-    this.searchAdd(this.addQuery);
-    if (!this.addPick().length) this.addPick.set(this.catalog.slice(0, 100));
+  protected searchAdd(kind: 'service' | 'goods', q: string): void {
+    this.addQuery[kind] = q;
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    this.addPick[kind].set(words.length ? this.pool(kind).filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w))).slice(0, 100) : []);
+  }
+
+  /** The arrow in a search field: opens the list of everything of that kind that can be added (A to Z, the first 100; typing narrows it), or closes it. */
+  protected toggleAddList(kind: 'service' | 'goods'): void {
+    if (this.addPick[kind]().length) return this.addPick[kind].set([]);
+    this.searchAdd(kind, this.addQuery[kind]);
+    if (!this.addPick[kind]().length) this.addPick[kind].set(this.pool(kind).slice(0, 100));
   }
 
   protected async chooseAdd(p: Product): Promise<void> {
     const line: AddLine = { productId: p.id, name: p.name, isService: p.isService, qtyText: '1', priceText: String(p.sellingPrice), staffId: '', goods: [] };
     this.addLines.update((l) => [...l, line]);
-    this.addQuery = '';
-    this.addPick.set([]);
+    this.addQuery = { service: '', goods: '' };
+    this.addPick.service.set([]);
+    this.addPick.goods.set([]);
     if (p.isService) {
       try {
         const goods: UsualGood[] = await firstValueFrom(this.till.usualGoods(p.id));
