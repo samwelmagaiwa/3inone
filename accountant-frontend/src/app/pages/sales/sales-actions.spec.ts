@@ -334,6 +334,31 @@ describe('adding to a bill already made (a salon)', () => {
     reload(h);
   });
 
+  it('goods that are out of stock cannot be picked, and more than the shelf holds is stopped before the server', async () => {
+    const { h, fixture, el } = await openBill(['salon']);
+    byTestId(el, 'addbill-9')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: [
+      { id: 91, name: 'Gel 225g', selling_price: 2500, is_service: 0, status: 'active', quantity: 0 },
+      { id: 92, name: 'Gel 60g', selling_price: 1000, is_service: 0, status: 'active', quantity: 2 },
+    ], meta: { last_page: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [] });
+    await settle(fixture);
+
+    byTestId(el, 'add-arrow-goods')!.click();
+    await settle(fixture);
+    expect((byTestId(el, 'add-pick-91') as HTMLButtonElement).disabled).toBe(true);
+    expect(byTestId(el, 'add-pick-91')!.textContent).toContain('out of stock');
+    expect(byTestId(el, 'add-pick-92')!.textContent).toContain('in stock 2');
+
+    byTestId(el, 'add-pick-92')!.click();
+    await settle(fixture);
+    type(el, '[data-testid=add-qty-0]', '3');
+    byTestId(el, 'add-save')!.click();
+    await settle(fixture);
+    expect(text(el)).toContain('Not enough stock for Gel 60g: 2 available');
+    h.http.expectNone((r) => r.method === 'POST');
+  });
+
   it('picks a service, the stylist and the goods used, and adds them to the same bill', async () => {
     const { h, fixture, el } = await openBill(['salon']);
     byTestId(el, 'addbill-9')!.click();

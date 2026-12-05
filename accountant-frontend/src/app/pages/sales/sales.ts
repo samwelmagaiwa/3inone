@@ -454,6 +454,23 @@ export class SalesPage implements OnInit {
     if (!this.addPick[kind]().length) this.addPick[kind].set(this.choices(this.pool(kind).slice(0, 100)));
   }
 
+  /** What a goods item has on the shelf, or that it is out: shown beside it so nobody picks what cannot be sold. */
+  protected stockNote(p: Product): string {
+    return p.quantity > 0 ? this.i18n.t('sales.add.stock', `${p.quantity} ${p.unit}`.trim()) : this.i18n.t('sales.add.out');
+  }
+
+  /** The first goods line asking for more than the shelf holds (the same item on two lines is added up), or null. */
+  private shortOnShelf(lines: AddLine[]): { name: string; have: number } | null {
+    const asked = new Map<number, number>();
+    for (const l of lines) if (!l.isService) asked.set(l.productId, (asked.get(l.productId) ?? 0) + (Math.floor(Number(l.qtyText)) || 0));
+    for (const l of lines) {
+      if (l.isService) continue;
+      const have = this.catalog.find((p) => p.id === l.productId)?.quantity;
+      if (have !== undefined && (asked.get(l.productId) ?? 0) > have) return { name: l.name, have };
+    }
+    return null;
+  }
+
   protected async chooseAdd(c: AddChoice): Promise<void> {
     const p = c.product;
     const line: AddLine = { productId: p.id, name: c.label ? `${p.name} · ${c.label}` : p.name, isService: p.isService, qtyText: '1', priceText: String(c.price), staffId: '', goods: [] };
@@ -495,6 +512,8 @@ export class SalesPage implements OnInit {
     if (!lines.length) return this.actionError.set(this.i18n.t('sales.add.err.none'));
     if (lines.some((l) => !(Math.floor(Number(l.qtyText)) >= 1) || Number.isNaN(parseAmount(l.priceText)))) return this.actionError.set(this.i18n.t('sales.add.err.qty'));
     if (lines.some((l) => l.isService && !l.staffId)) return this.actionError.set(this.i18n.t('sales.add.err.staff'));
+    const short = this.shortOnShelf(lines);
+    if (short) return this.actionError.set(this.i18n.t('sales.add.err.stock', short.name, String(short.have)));
     this.busy.set(true);
     try {
       await firstValueFrom(

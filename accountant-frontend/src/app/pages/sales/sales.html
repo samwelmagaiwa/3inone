@@ -257,7 +257,7 @@
       </div>
       @if (addPick.goods().length) {
         <div class="rounded-xl border border-slate-200 bg-white mt-1" style="max-height: 240px; overflow-y: auto;" data-testid="add-results-goods">
-          @for (c of addPick.goods(); track c.key) { <button type="button" class="w-full text-left px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 flex justify-between" (click)="chooseAdd(c)" [attr.data-testid]="'add-pick-' + c.key"><span>{{ c.product.name }}@if (c.label) { <span class="font-normal text-slate-500"> · {{ c.label }}</span> }</span><span class="text-slate-400">{{ tsh(c.price) }}</span></button> }
+          @for (c of addPick.goods(); track c.key) { <button type="button" class="w-full text-left px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 flex justify-between disabled:opacity-50 disabled:cursor-not-allowed" [disabled]="c.product.quantity <= 0" (click)="chooseAdd(c)" [attr.data-testid]="'add-pick-' + c.key"><span>{{ c.product.name }}@if (c.label) { <span class="font-normal text-slate-500"> · {{ c.label }}</span> } <span class="font-normal" [class.text-red-500]="c.product.quantity <= 0" [class.text-slate-500]="c.product.quantity > 0">· {{ stockNote(c.product) }}</span></span><span class="text-slate-400">{{ tsh(c.price) }}</span></button> }
         </div>
       }
     </div>
