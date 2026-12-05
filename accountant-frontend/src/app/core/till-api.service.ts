@@ -181,8 +181,8 @@ export class TillApi {
   }
 
   /** Correct how a salon sale that is already made was paid: the whole list of its payments (way and amount of each). */
-  correctPayments(id: number, reason: string, payments: { id?: number; method: string; amount: number; reference?: string }[]): Observable<void> {
-    return this.http.put(`${API}/inventory/sales/${id}/payments`, { reason, payments }).pipe(map(() => undefined));
+  correctPayments(id: number, reason: string, payments: { id?: number; method: string; amount: number; reference?: string }[], total?: number): Observable<void> {
+    return this.http.put(`${API}/inventory/sales/${id}/payments`, { reason, payments, ...(total !== undefined ? { total } : {}) }).pipe(map(() => undefined));
   }
 
   /** Add services or goods to a salon sale already made (the same bill, never a second sale). */

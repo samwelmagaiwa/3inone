@@ -35,7 +35,7 @@ class SalePaymentsCorrectionTest extends TestCase
     private function sale(User $owner, int $paid = 10000, string $method = 'mpesa'): array
     {
         $stylist = $this->member($owner, 'hair_stylist');
-        $service = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Braids', 'is_service' => true, 'quantity' => 0, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 0, 'selling_price' => 10000, 'duration_minutes' => 30])->assertCreated()->json('data.id');
+        $service = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Braids ' . uniqid(), 'is_service' => true, 'quantity' => 0, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 0, 'selling_price' => 10000, 'duration_minutes' => 30])->assertCreated()->json('data.id');
         $customer = $this->api($owner, 'POST', '/api/inventory/customers', ['name' => 'Neema', 'phone' => '0712000111'])->json('data.id');
         $r = $this->api($owner, 'POST', '/api/inventory/sales', [
             'payment_status' => $paid >= 10000 ? 'paid' : 'partial', 'subtotal' => 10000, 'discount' => 0, 'tax' => 0, 'total' => 10000, 'paid_total' => $paid,
@@ -97,6 +97,34 @@ class SalePaymentsCorrectionTest extends TestCase
 
         $this->api($owner, 'POST', "/api/inventory/sales/{$id}/cancel", ['reason' => 'test'])->assertOk();
         $this->api($owner, 'PUT', "/api/inventory/sales/{$id}/payments", ['reason' => 'kosa', 'payments' => [['id' => $pid, 'method' => 'cash', 'amount' => 10000]]])->assertStatus(422);
+    }
+
+    public function test_the_bill_itself_goes_up_or_down_to_what_was_paid_with_no_debt_and_no_item(): void
+    {
+        $owner = $this->owner();
+        [$id] = $this->sale($owner);
+        $pid = DB::table('inventory_sale_payments')->where('sale_id', $id)->value('id');
+        $items = DB::table('inventory_sale_items')->where('sale_id', $id)->count();
+        $url = "/api/inventory/sales/{$id}/payments";
+
+        // paid more than the bill, the bill follows
+        $this->api($owner, 'PUT', $url, ['reason' => 'Mteja aliongeza', 'total' => 12000, 'payments' => [['id' => $pid, 'method' => 'cash', 'amount' => 12000]]])->assertOk();
+        $row = DB::table('inventory_sales')->find($id);
+        $this->assertEquals(12000, $row->total);
+        $this->assertEquals(12000, $row->paid_total);
+        $this->assertSame('paid', $row->payment_status);
+        $this->assertEquals(12000, $row->subtotal);
+        $this->assertSame($items, DB::table('inventory_sale_items')->where('sale_id', $id)->count());
+
+        // paid less than first written, the bill comes down and nothing is owed
+        $this->api($owner, 'PUT', $url, ['reason' => 'Punguzo', 'total' => 9000, 'payments' => [['id' => $pid, 'method' => 'cash', 'amount' => 9000]]])->assertOk();
+        $row = DB::table('inventory_sales')->find($id);
+        $this->assertEquals(9000, $row->total);
+        $this->assertSame('paid', $row->payment_status);
+
+        // a new bill that is not what was paid would leave a debt or a part payment: refused
+        $this->api($owner, 'PUT', $url, ['reason' => 'kosa', 'total' => 9500, 'payments' => [['id' => $pid, 'method' => 'cash', 'amount' => 9000]]])->assertStatus(422);
+        $this->assertEquals(9000, DB::table('inventory_sales')->where('id', $id)->value('total'));
     }
 
     public function test_a_stylist_cannot_change_payments(): void

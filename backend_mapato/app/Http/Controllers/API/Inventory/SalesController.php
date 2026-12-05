@@ -911,6 +911,8 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             'payments.*.method' => ['required', \Illuminate\Validation\Rule::in(\App\Support\PaymentChannels::all())],
             'payments.*.amount' => 'required|numeric|min:0.01',
             'payments.*.reference' => 'nullable|string|max:100',
+            // The bill itself raised or lowered with no item added or taken off (the client paid more, or less than first said).
+            'total' => 'nullable|numeric|min:1',
         ]);
 
         return DB::transaction(function () use ($request, $id, $data) {
@@ -945,8 +947,14 @@ responses: [new OA\Response(response: 200, description: 'Success')],
                 $new[] = ['id' => $pid, 'amount' => $amount, 'method' => $line['method'], 'reference' => isset($line['reference']) && trim((string) $line['reference']) !== '' ? trim((string) $line['reference']) : null];
             }
             $sum = round($sum, 2);
-            $total = (float) $sale->total;
+            $oldTotal = (float) $sale->total;
+            $total = isset($data['total']) ? round((float) $data['total'], 2) : $oldTotal;
+            $adjusting = abs($total - $oldTotal) > 0.01;
             $newPaid = round($sum + $refunded, 2);
+            // A changed bill is settled in full: what the client paid is the new bill, never a debt or a part payment.
+            if ($adjusting && abs($newPaid - $total) > 0.01) {
+                return response()->json(['message' => 'Bili mpya (' . self::money($total) . ') lazima ilingane na malipo yote (' . self::money($newPaid) . '). / The new bill (' . self::money($total) . ') must equal what was paid (' . self::money($newPaid) . ').'], 422);
+            }
             if ($newPaid > $total + 0.01) {
                 return response()->json(['message' => 'Malipo yamezidi jumla ya mauzo (' . self::money($total) . '). / The payments add up to more than the sale total (' . self::money($total) . ').'], 422);
             }
@@ -976,7 +984,13 @@ responses: [new OA\Response(response: 200, description: 'Success')],
                 }
             }
 
-            DB::table('inventory_sales')->where('id', $id)->update(['paid_total' => $newPaid, 'payment_status' => $newStatus, 'updated_at' => now()]);
+            $sales = ['paid_total' => $newPaid, 'payment_status' => $newStatus, 'updated_at' => now()];
+            if ($adjusting) {
+                // Tax stays as it was; the difference moves the subtotal, so total = subtotal - discount + tax still holds.
+                $sales['total'] = $total;
+                $sales['subtotal'] = round((float) $sale->subtotal + ($total - $oldTotal), 2);
+            }
+            DB::table('inventory_sales')->where('id', $id)->update($sales);
 
             if ($newStatus === 'paid' && $sale->payment_status !== 'paid') {
                 \App\Support\Salon\SalonPerks::onPaid((int) $id, optional($request->user())->id === null ? null : (string) $request->user()->id);
@@ -986,9 +1000,9 @@ responses: [new OA\Response(response: 200, description: 'Success')],
             $after = DB::table('inventory_sale_payments')->where('sale_id', $id)->orderBy('id')->get()
                 ->map(fn ($p) => ['id' => (int) $p->id, 'method' => $p->method_extended ?? $p->method, 'amount' => (float) $p->amount, 'reference' => $p->reference])->values()->all();
             $this->audit->record($request, 'sale_payment', $id, 'payments_corrected', [
-                'payments' => $before, 'paid_total' => (float) $sale->paid_total, 'payment_status' => $sale->payment_status,
+                'payments' => $before, 'paid_total' => (float) $sale->paid_total, 'payment_status' => $sale->payment_status, 'total' => $oldTotal,
             ], [
-                'payments' => $after, 'paid_total' => $newPaid, 'payment_status' => $newStatus, 'reason' => $data['reason'],
+                'payments' => $after, 'paid_total' => $newPaid, 'payment_status' => $newStatus, 'reason' => $data['reason'], 'total' => $total,
             ], $sale->number);
 
             return $this->show($id);

@@ -262,6 +262,28 @@ describe('changing how a sale was paid (a salon)', () => {
     h.http.expectNone((r) => r.method === 'PUT');
   });
 
+  it('the bill can follow the payments: more paid than the bill is sent with the new total, no debt', async () => {
+    const { h, fixture, el } = await openSale(['salon']);
+    byTestId(el, 'fixpay-7')!.click();
+    await settle(fixture);
+    type(el, '[data-testid=fix-amount-0]', '12000');
+    byTestId(el, 'fix-adjust')!.click();
+    await settle(fixture);
+    expect(text(el)).toContain('+TSH 2,000');
+    type(el, '[data-testid=fix-reason]', 'Mteja aliongeza pesa');
+    byTestId(el, 'fix-save')!.click();
+
+    const put = h.http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/inventory/sales/7/payments'));
+    expect(put.request.body).toEqual({
+      reason: 'Mteja aliongeza pesa',
+      payments: [{ id: 41, method: 'mpesa', amount: 12000, reference: 'ABC' }],
+      total: 12000,
+    });
+    put.flush({});
+    await settle(fixture);
+    reload(h);
+  });
+
   it('a shop does not get it', async () => {
     const { el } = await openSale(['inventory']);
     expect(byTestId(el, 'fixpay-7')).toBeNull();

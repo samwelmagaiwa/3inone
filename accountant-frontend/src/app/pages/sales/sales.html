@@ -222,6 +222,8 @@
     }
     <button type="button" class="modal-cancel-btn" (click)="addFixLine()" data-testid="fix-add">+ {{ i18n.t('sales.fix.add') }}</button>
     <p class="text-sm font-black text-slate-700">{{ i18n.t('sales.fix.sum', tsh(fixSum())) }}</p>
+    <label class="flex items-start gap-2 text-sm text-slate-700"><input type="checkbox" [checked]="fixAdjust()" (change)="fixAdjust.set($any($event.target).checked)" data-testid="fix-adjust"><span>{{ i18n.t('sales.fix.adjust') }}</span></label>
+    @if (fixAdjust()) { <p class="text-sm font-black text-slate-700" data-testid="fix-adjust-note">{{ i18n.t('sales.fix.adjust.to', tsh(fixFor()?.total ?? 0), tsh(fixSum()), fixDiff()) }}</p> }
     <div><label class="modal-label req" for="fixreason">{{ i18n.t('sales.cancel.reason') }}</label><input id="fixreason" class="modal-input" [(ngModel)]="fixReason" autocomplete="off" data-testid="fix-reason" required [placeholder]="i18n.t('ph.reason')"></div>
     @if (actionError()) { <p class="form-error" role="alert">{{ actionError() }}</p> }
   </div>

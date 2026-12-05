@@ -177,6 +177,8 @@ export class SalesPage implements OnInit {
   protected readonly fixFor = signal<SaleRow | null>(null);
   protected readonly fixLines = signal<{ id?: number; method: string; amountText: string; reference: string }[]>([]);
   protected fixReason = '';
+  /** The bill is made equal to what was paid (more or less than before), with no item added and no debt left. */
+  protected readonly fixAdjust = signal(false);
   // ---- add services or goods to a bill already made (salon)
   protected readonly addFor = signal<SaleRow | null>(null);
   protected readonly addLines = signal<AddLine[]>([]);
@@ -343,6 +345,7 @@ export class SalesPage implements OnInit {
     this.fixLines.set(own.map((p) => ({ id: p.id, method: p.method ?? 'cash', amountText: String(p.amount), reference: p.reference ?? '' })));
     if (!own.length) this.fixLines.set([{ method: 'cash', amountText: '', reference: '' }]);
     this.fixReason = '';
+    this.fixAdjust.set(false);
     this.actionError.set('');
     this.fixFor.set(s);
   }
@@ -364,13 +367,21 @@ export class SalesPage implements OnInit {
     return this.fixLines().reduce((n, l) => n + (parseAmount(l.amountText) || 0), 0);
   }
 
+  /** The change of the bill when it follows the payments, signed: "+5,000" or "-2,000". */
+  protected fixDiff(): string {
+    const d = this.fixSum() - (this.fixFor()?.total ?? 0);
+    return `${d > 0 ? '+' : d < 0 ? '-' : ''}${tsh(Math.abs(d))}`;
+  }
+
   protected async saveFix(): Promise<void> {
     const s = this.fixFor();
     if (!s) return;
     const lines = this.fixLines();
     if (!lines.length || lines.some((l) => Number.isNaN(parseAmount(l.amountText)) || parseAmount(l.amountText) <= 0)) return this.actionError.set(this.i18n.t('sales.fix.err.amount'));
     const refunded = (s.payments ?? []).filter((p) => p.amount < 0).reduce((n, p) => n + p.amount, 0);
-    if (this.fixSum() + refunded > s.total + 0.01) return this.actionError.set(this.i18n.t('sales.fix.err.more', tsh(s.total)));
+    const adjust = this.fixAdjust();
+    if (adjust && this.fixSum() + refunded < 1) return this.actionError.set(this.i18n.t('sales.fix.err.amount'));
+    if (!adjust && this.fixSum() + refunded > s.total + 0.01) return this.actionError.set(this.i18n.t('sales.fix.err.more', tsh(s.total)));
     if (this.fixReason.trim().length < 3) return this.actionError.set(this.i18n.t('sales.fix.err.reason'));
     this.busy.set(true);
     try {
@@ -379,6 +390,7 @@ export class SalesPage implements OnInit {
           s.id,
           this.fixReason.trim(),
           lines.map((l) => ({ ...(l.id ? { id: l.id } : {}), method: l.method, amount: parseAmount(l.amountText), ...(l.method !== 'cash' && l.reference.trim() ? { reference: l.reference.trim() } : {}) })),
+          adjust ? Math.round((this.fixSum() + refunded) * 100) / 100 : undefined,
         ),
       );
       this.fixFor.set(null);
