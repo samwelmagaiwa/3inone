@@ -181,6 +181,18 @@ class SalePaymentsCorrectionTest extends TestCase
         $this->assertEquals(2000, DB::table('inventory_late_entries')->where('sale_id', $id)->value('amount'));
     }
 
+    public function test_the_web_sign_out_time_is_ten_minutes_until_the_salon_sets_another(): void
+    {
+        $owner = $this->owner();
+
+        $this->assertSame(10, $this->api($owner, 'GET', '/api/inventory/salon/settings')->assertOk()->json('data.idle_minutes'));
+        $this->api($owner, 'PUT', '/api/inventory/salon/settings', ['idle_minutes' => 45])->assertOk()->assertJsonPath('data.idle_minutes', 45);
+        $this->assertSame(45, $this->api($owner, 'GET', '/api/inventory/salon/settings')->json('data.idle_minutes'));
+        $this->api($owner, 'PUT', '/api/inventory/salon/settings', ['idle_minutes' => 1])->assertStatus(422);
+        $this->api($owner, 'PUT', '/api/inventory/salon/settings', ['idle_minutes' => 9999])->assertStatus(422);
+        $this->assertSame(45, $this->api($owner, 'GET', '/api/inventory/salon/settings')->json('data.idle_minutes'));
+    }
+
     public function test_the_sales_list_says_what_a_visit_paid_into_late_in_out(): void
     {
         $owner = $this->owner();

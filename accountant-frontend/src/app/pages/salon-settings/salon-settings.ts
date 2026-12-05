@@ -7,6 +7,7 @@ import { MenuItem, RowMenuComponent } from '../../shared/components/row-menu/row
 import { environment } from '../../../environments/environment';
 import { parseAmount, serverMessage } from '../../core/format';
 import { I18nService } from '../../core/i18n.service';
+import { IDLE_MAX_MINUTES, IDLE_MIN_MINUTES, IdleService } from '../../core/idle.service';
 
 const API = environment.apiUrl;
 
@@ -73,6 +74,11 @@ export function loyaltyBody(per: string, value: string, referral: string): { per
                 <td><input class="modal-input set-input" inputmode="numeric" [ngModel]="cancelHours()" (ngModelChange)="cancelHours.set($event)" data-testid="set-cancel" name="setCancel" /></td>
                 <td class="text-right"><app-row-menu [items]="saveMenu('set-cancel-save')" [testid]="'set-cancel-menu'" (picked)="save({ cancel_hours: toInt(cancelHours()) })" /></td></tr>
 
+              <tr class="set-group"><td colspan="5">{{ i18n.t('set.security') }}</td></tr>
+              <tr><td class="no-col">1</td><td class="font-bold">{{ i18n.t('set.idle.short') }}</td><td class="ph-muted">{{ i18n.t('set.idle.about', idleMin, idleMax) }}</td>
+                <td><input class="modal-input set-input" inputmode="numeric" [ngModel]="idleMinutes()" (ngModelChange)="idleMinutes.set($event)" data-testid="set-idle" name="setIdle" /></td>
+                <td class="text-right"><app-row-menu [items]="saveMenu('set-idle-save')" [testid]="'set-idle-menu'" (picked)="saveIdle()" /></td></tr>
+
               <tr class="set-group"><td colspan="5">{{ i18n.t('set.booking') }}</td></tr>
               @for (sw of group('online'); track sw.field) {
                 <tr><td class="no-col">{{ $index + 1 }}</td><td class="font-bold">{{ i18n.t(sw.title) }}</td><td class="ph-muted">{{ i18n.t(sw.sub) }}</td>
@@ -126,6 +132,9 @@ export function loyaltyBody(per: string, value: string, referral: string): { per
 })
 export class SalonSettingsPage implements OnInit {
   private readonly http = inject(HttpClient);
+  private readonly idle = inject(IdleService);
+  protected readonly idleMin = IDLE_MIN_MINUTES;
+  protected readonly idleMax = IDLE_MAX_MINUTES;
   protected readonly i18n = inject(I18nService);
 
   protected readonly loaded = signal(false);
@@ -138,6 +147,7 @@ export class SalonSettingsPage implements OnInit {
   protected readonly birthdayText = signal('');
   protected readonly slug = signal('');
   protected readonly cancelHours = signal('0');
+  protected readonly idleMinutes = signal('10');
   protected readonly per = signal('');
   protected readonly pointValue = signal('');
   protected readonly referral = signal('');
@@ -190,6 +200,7 @@ export class SalonSettingsPage implements OnInit {
     this.birthdayText.set(text(s['birthday_text']));
     this.slug.set(text(s['booking_slug']));
     this.cancelHours.set(text(s['cancel_hours'] ?? 0));
+    this.idleMinutes.set(text(s['idle_minutes'] ?? 10));
     this.per.set(text(l['per']));
     this.pointValue.set(text(l['value']));
     this.referral.set(text(l['referral']));
@@ -212,6 +223,18 @@ export class SalonSettingsPage implements OnInit {
     } catch (e) {
       this.error.set(serverMessage(e) || this.i18n.t('pl.error'));
     }
+  }
+
+  /** The web app's sign-out time: saved for the whole salon, and in force on this screen at once. */
+  protected async saveIdle(): Promise<void> {
+    const n = this.toInt(this.idleMinutes());
+    if (n < IDLE_MIN_MINUTES || n > IDLE_MAX_MINUTES) {
+      this.message.set('');
+      this.error.set(this.i18n.t('set.idle.err', IDLE_MIN_MINUTES, IDLE_MAX_MINUTES));
+      return;
+    }
+    await this.save({ idle_minutes: n });
+    if (!this.error()) this.idle.setMinutes(n);
   }
 
   protected toggle(field: string, value: boolean): void {

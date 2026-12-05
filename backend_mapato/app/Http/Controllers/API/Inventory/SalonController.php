@@ -385,6 +385,7 @@ class SalonController extends Controller
             'daily_summary' => 'sometimes|boolean',
             'birthday_offer' => 'sometimes|boolean',
             'cancel_hours' => 'sometimes|integer|min:0|max:168',
+            'idle_minutes' => 'sometimes|integer|min:' . \App\Support\Salon\WebSessionLock::MIN . '|max:' . \App\Support\Salon\WebSessionLock::MAX,
             'feedback_sms' => 'sometimes|boolean',
             'online_booking' => 'sometimes|boolean',
             'booking_slug' => ['sometimes', 'nullable', 'string', 'min:3', 'max:40', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/'],
@@ -408,6 +409,10 @@ class SalonController extends Controller
 
         if (array_key_exists('cancel_hours', $data)) {
             AppointmentPlanner::saveCancelHours((int) $data['cancel_hours']);
+        }
+
+        if (array_key_exists('idle_minutes', $data)) {
+            \App\Support\Salon\WebSessionLock::save((int) $data['idle_minutes']);
         }
 
         if (array_key_exists('daily_summary', $data)) {
@@ -478,6 +483,7 @@ class SalonController extends Controller
             'appointment_reminders' => AppointmentPlanner::remindersOn(),
             'daily_summary' => \App\Support\Salon\DailySummary::isOn(),
             'cancel_hours' => AppointmentPlanner::cancelHours(),
+            'idle_minutes' => \App\Support\Salon\WebSessionLock::minutes(),
             'feedback_sms' => \App\Support\Salon\SalonFeedback::isOn(),
             ...$this->bookingPayload(),
             'birthday_offer' => \App\Support\Salon\BirthdayOffer::isOn(),

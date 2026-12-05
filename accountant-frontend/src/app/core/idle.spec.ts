@@ -116,3 +116,40 @@ describe('signing out after ten minutes of doing nothing', () => {
     expect(TestBed.inject(ResumeService).takeUrl('99')).toBeNull();
   });
 });
+
+describe('the salon sets its own sign-out time', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.removeItem('idle_minutes');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.removeItem('idle_minutes');
+  });
+
+  it('a time set in the settings replaces the ten minutes, and is kept for the next visit', () => {
+    const { auth, idle } = setup();
+    auth.service.set('salon');
+    idle.setMinutes(30);
+    expect(localStorage.getItem('idle_minutes')).toBe('30');
+    idle.start();
+
+    vi.advanceTimersByTime(29 * MIN);
+    expect(auth.isLoggedIn()).toBe(true);
+    vi.advanceTimersByTime(2 * MIN);
+    expect(auth.isLoggedIn()).toBe(false);
+  });
+
+  it('a time outside two to 480 minutes is ignored', () => {
+    const { auth, idle } = setup();
+    auth.service.set('salon');
+    idle.setMinutes(1);
+    idle.setMinutes(9999);
+    idle.setMinutes(Number.NaN);
+    expect(localStorage.getItem('idle_minutes')).toBeNull();
+    idle.start();
+
+    vi.advanceTimersByTime(11 * MIN);
+    expect(auth.isLoggedIn()).toBe(false);
+  });
+});
