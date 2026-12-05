@@ -207,6 +207,11 @@ class SalePaymentsCorrectionTest extends TestCase
         $this->api($owner, 'POST', "/api/inventory/sales/{$id}/items", ['items' => [['product_id' => $late, 'quantity' => 2, 'unit_price' => 1000, 'staff_id' => $stylist->id]]])->assertCreated();
 
         $this->assertSame(2000, $row()['late_in_out_total']);
+        $entries = $this->api($owner, 'GET', '/api/inventory/salon/late')->assertOk()->json('data.entries');
+        $this->assertCount(1, $entries);
+        $this->assertSame('Kutinda nyusi', $entries[0]['service']);
+        $this->assertArrayHasKey('at', $entries[0]);
+        $this->assertArrayHasKey('client', $entries[0]);
         $this->assertSame('Kutinda nyusi', $row()['late_in_out'][0]['name']);
         $this->assertSame(2, $row()['late_in_out'][0]['quantity']);
         $this->assertSame(10000, $row()['total'], 'the sale itself does not count it');

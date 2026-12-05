@@ -39,6 +39,19 @@ export interface LateView {
   services: { name: string; count: number; amount: number }[];
   marked: { name: string; price: number }[];
   staff: LateStaffRow[];
+  /** Every line received in the period, newest first. */
+  entries: LateReceived[];
+}
+
+export interface LateReceived {
+  id: number;
+  at: string;
+  client: string;
+  service: string;
+  quantity: number;
+  staff: string;
+  amount: number;
+  method: string;
 }
 
 export interface LateOne {
@@ -61,6 +74,16 @@ export function readLate(j: Record<string, unknown>): LateView {
     balance: num(t['balance']),
     services: rows(j['services']).map((r) => ({ name: text(r['name']), count: num(r['count']), amount: num(r['amount']) })),
     marked: rows(j['marked']).map((r) => ({ name: text(r['name']), price: num(r['price']) })),
+    entries: rows(j['entries']).map((r) => ({
+      id: num(r['id']),
+      at: text(r['at']),
+      client: text(r['client']),
+      service: text(r['service']),
+      quantity: num(r['quantity']),
+      staff: text(r['staff']),
+      amount: num(r['amount']),
+      method: text(r['method']) || 'cash',
+    })),
     staff: rows(j['staff']).map((r) => ({
       staffId: text(r['staff_id']),
       name: text(r['name']),
@@ -127,6 +150,13 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
       .li-warn { margin: 0; padding: 8px 12px; border-left: 3px solid #f59e0b; border-radius: 6px; background: rgba(245,158,11,.10); font-size: 13px; }
       h3.li-title { margin: 0 0 6px; font-size: 16px; font-weight: 900; }
       .li-range { margin-left: 8px; align-self: center; }
+      /* the staff window: the three tiles stay put; the services and the payments each scroll on their own */
+      .li-view { display: flex; flex-direction: column; height: min(66vh, 680px); overflow: hidden; }
+      .li-fixed { flex: 0 0 auto; }
+      .li-scroll { flex: 1 1 0; min-height: 90px; overflow: auto; border-radius: 12px; }
+      .li-scroll thead th { position: sticky; top: 0; z-index: 2; }
+      /* the money received, on the page: scrolls on its own below the staff table */
+      .li-page .li-scroll { max-height: 46vh; flex: none; }
     `,
   ],
   template: `
@@ -191,20 +221,44 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
             </table>
           </div>
         </section>
+        <section class="li-wide">
+          <h3 class="li-title">{{ i18n.t('li.received') }}</h3>
+          <div class="li-scroll" data-testid="li-received-box">
+            <table class="grid-table g-grid" data-testid="li-received">
+              <thead><tr>
+                <th class="no-col">#</th><th>{{ i18n.t('li.received.on') }}</th><th>{{ i18n.t('li.client') }}</th><th>{{ i18n.t('li.service') }}</th><th>{{ i18n.t('li.done.by') }}</th><th class="text-right">{{ i18n.t('pr.amount') }}</th>
+              </tr></thead>
+              <tbody>
+                @for (e of r.entries; track e.id) {
+                  <tr [attr.data-testid]="'li-received-' + e.id">
+                    <td class="no-col">{{ $index + 1 }}</td>
+                    <td>{{ when(e.at) }}</td>
+                    <td class="font-bold">{{ e.client || '—' }}</td>
+                    <td>{{ e.service }}@if (e.quantity > 1) { × {{ e.quantity }} }</td>
+                    <td>{{ e.staff || '—' }}</td>
+                    <td class="text-right"><b>{{ tsh(e.amount) }}</b></td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="6" class="ph-muted">{{ i18n.t('li.no.entries') }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
       }
     </div>
 
     <!-- one staff member: what they did and what they were paid in the period -->
     <app-modal-dialog [show]="dialog() === 'view'" [eyebrow]="i18n.t('li.title')" [title]="one()?.name ?? who()?.name ?? ''" size="lg" (close)="dialog.set('')">
-      <div slot="body" class="ph-page" style="gap: 12px">
+      <div slot="body" class="ph-page li-view" style="gap: 12px">
         @if (one(); as o) {
-          <div class="ph-tiles g-tiles-row">
+          <div class="ph-tiles g-tiles-row li-fixed">
             <div class="ph-tile g-t-blue"><span class="ph-muted">{{ i18n.t('li.col.earned') }}</span><b data-testid="li-one-earned">{{ tsh(o.earned) }}</b></div>
             <div class="ph-tile g-t-green"><span class="ph-muted">{{ i18n.t('li.paid') }}</span><b>{{ tsh(o.paid) }}</b></div>
             <div class="ph-tile" [class.g-t-red]="pool() > 0" [class.g-t-teal]="pool() <= 0"><span class="ph-muted">{{ i18n.t('li.pool') }}</span><b>{{ tsh(pool()) }}</b></div>
           </div>
-          <h3 class="li-title">{{ i18n.t('li.col.services') }}</h3>
-          <div class="table-scroll-container">
+          <h3 class="li-title li-fixed">{{ i18n.t('li.col.services') }}</h3>
+          <div class="li-scroll" data-testid="li-entries-box">
             <table class="grid-table g-grid" data-testid="li-entries">
               <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.date') }}</th><th>{{ i18n.t('li.service') }}</th><th>{{ i18n.t('li.client') }}</th><th class="text-right">{{ i18n.t('pr.amount') }}</th>@if (mayPay()) {<th class="text-right">{{ i18n.t('g.actions') }}</th>}</tr></thead>
               <tbody>
@@ -223,8 +277,8 @@ export function readLateOne(j: Record<string, unknown>): LateOne {
               </tbody>
             </table>
           </div>
-          <h3 class="li-title">{{ i18n.t('pr.payments') }}</h3>
-          <div class="table-scroll-container">
+          <h3 class="li-title li-fixed">{{ i18n.t('pr.payments') }}</h3>
+          <div class="li-scroll" data-testid="li-payments-box">
             <table class="grid-table g-grid" data-testid="li-payments">
               <thead><tr><th class="no-col">#</th><th>{{ i18n.t('g.date') }}</th><th>{{ i18n.t('pr.paid.by') }}</th><th>{{ i18n.t('g.note') }}</th><th class="text-right">{{ i18n.t('pr.amount') }}</th>@if (mayPay()) {<th class="text-right">{{ i18n.t('g.actions') }}</th>}</tr></thead>
               <tbody>

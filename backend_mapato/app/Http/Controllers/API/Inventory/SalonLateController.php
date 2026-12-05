@@ -124,6 +124,18 @@ class SalonLateController extends Controller
             'to' => $to,
             'services' => $byService,
             'staff' => $staff,
+            // every Late in/out line of the period: when it was received, from which client, for which service, done by whom
+            'entries' => $this->lines($from, $to)->orderByDesc('created_at')->orderByDesc('id')->limit(500)->get()
+                ->map(fn ($r) => [
+                    'id' => (int) $r->id,
+                    'at' => \App\Support\ClientTime::local($r->created_at),
+                    'client' => $r->customer_name,
+                    'service' => $r->product_name,
+                    'quantity' => (int) $r->quantity,
+                    'staff' => $r->staff_name,
+                    'amount' => SalonFinance::money($r->amount),
+                    'method' => $r->method,
+                ])->values(),
             'totals' => [
                 'collected' => SalonFinance::money($this->lines($from, $to)->sum('amount')),
                 'count' => (int) $this->lines($from, $to)->sum('quantity'),

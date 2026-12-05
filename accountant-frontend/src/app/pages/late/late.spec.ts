@@ -17,6 +17,14 @@ describe('late in/out page', () => {
     expect(readLate({}).staff).toEqual([]);
   });
 
+  it('reads every line received in the period: when, from which client, for which service, done by whom', () => {
+    const r = readLate({
+      entries: [{ id: 9, at: '2026-12-05 19:54:00', client: 'RAHEL', service: 'Kutinda nyusi', quantity: 1, staff: 'Naza', amount: '2000', method: '' }],
+    });
+    expect(r.entries[0]).toEqual({ id: 9, at: '2026-12-05 19:54:00', client: 'RAHEL', service: 'Kutinda nyusi', quantity: 1, staff: 'Naza', amount: 2000, method: 'cash' });
+    expect(readLate({}).entries).toEqual([]);
+  });
+
   it('reads one staff member: what they did and what they were paid', () => {
     const o = readLateOne({
       staff_id: 'a1', name: 'Asha', earned: 2000, paid: 0, balance: 2000,
