@@ -71,3 +71,17 @@ describe('one date field for every period', () => {
     expect(text(byTestId(fixture.nativeElement, 'pp-field')!)).toContain('2025');
   });
 });
+
+describe('the calendar is never see-through or under the table', () => {
+  it('a dimmed field (no period picked) dims only the field, never the whole picker with its calendar', async () => {
+    const { GDates } = await import('../../../pages/groups/g-dates');
+    configure({ role: 'admin', services: ['salon'] });
+    const fixture = TestBed.createComponent(GDates);
+    fixture.componentRef.setInput('on', false);
+    await settle(fixture);
+    const picker = (fixture.nativeElement as HTMLElement).querySelector('app-period-picker') as HTMLElement;
+
+    expect(getComputedStyle(picker).opacity).not.toBe('0.7');
+    expect(getComputedStyle(picker).getPropertyValue('--pp-field-opacity')).toBe('0.7');
+  });
+});

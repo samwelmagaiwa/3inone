@@ -84,6 +84,7 @@ interface Cell { date: string; day: number; inMonth: boolean; future: boolean }
   styles: [`
     :host { position: relative; display: inline-block; }
     .pp-field { display: inline-flex; align-items: center; gap: 8px; min-width: 240px; height: 38px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #0f172a; font-size: 13.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .pp-field { opacity: var(--pp-field-opacity, 1); }
     .pp-field:hover { border-color: #1d4ed8; }
     .pp-text { flex: 1; text-align: left; }
     .pp-panel { position: fixed; z-index: 1000; width: 320px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 12px; background: #fff; color: #0f172a; box-shadow: 0 16px 40px -12px rgba(15, 23, 42, .45); display: grid; gap: 8px; }

@@ -20,7 +20,9 @@ import { PeriodMode, PeriodPick, PeriodPickerComponent } from '../../shared/comp
     `
       .g-dates { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
       .g-dates-all { white-space: nowrap; }
-      .g-dates-off { opacity: 0.7; }
+      /* A dimmed field when no period is picked. Only the FIELD is dimmed (never the picker as a whole: an opacity on it would make its
+         calendar see-through and put it behind the table). */
+      .g-dates-off { --pp-field-opacity: 0.7; }
     `,
   ],
 })
