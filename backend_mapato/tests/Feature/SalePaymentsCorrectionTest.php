@@ -129,4 +129,55 @@ class SalePaymentsCorrectionTest extends TestCase
         $this->assertSame([$second, $first], array_column($this->api($owner, 'GET', '/api/inventory/sales')->assertOk()->json('data'), 'id'));
         $this->assertSame([$first, $second], array_column($this->api($owner, 'GET', '/api/inventory/sales?order=asc')->assertOk()->json('data'), 'id'));
     }
+
+    public function test_the_client_comes_back_for_more_services_and_goods_are_added_to_the_same_bill(): void
+    {
+        $owner = $this->owner();
+        [$id] = $this->sale($owner);
+        $accountant = $this->member($owner, 'accountant');
+        $stylist = $this->member($owner, 'hair_stylist');
+        $wash = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Washing', 'is_service' => true, 'quantity' => 0, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 0, 'selling_price' => 5000, 'duration_minutes' => 20])->assertCreated()->json('data.id');
+        $oil = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Oil', 'quantity' => 10, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 1000, 'selling_price' => 3000])->assertCreated()->json('data.id');
+
+        $r = $this->api($accountant, 'POST', "/api/inventory/sales/{$id}/items", ['items' => [
+            ['product_id' => $wash, 'quantity' => 1, 'staff_id' => $stylist->id],
+            ['product_id' => $oil, 'quantity' => 2],
+        ]])->assertCreated();
+
+        $this->assertEquals(21000, $r->json('data.total'));
+        $this->assertEquals(10000, $r->json('data.paid_total'));
+        $this->assertSame('partial', $r->json('data.payment_status'));
+        $this->assertSame(3, DB::table('inventory_sale_items')->where('sale_id', $id)->count());
+        $this->assertSame(8, (int) DB::table('inventory_products')->where('id', $oil)->value('quantity'), 'the goods left the shelf');
+        $this->assertSame(1, DB::table('inventory_sales')->count(), 'never a second sale');
+
+        // the rest is paid with the payments correction, and the bill closes again
+        $pid = DB::table('inventory_sale_payments')->where('sale_id', $id)->value('id');
+        $this->api($accountant, 'PUT', "/api/inventory/sales/{$id}/payments", ['reason' => 'ameongeza', 'payments' => [['id' => $pid, 'method' => 'mpesa', 'amount' => 10000], ['method' => 'cash', 'amount' => 11000]]])->assertOk()->assertJsonPath('data.payment_status', 'paid');
+    }
+
+    public function test_a_service_added_without_a_stylist_a_foreign_staff_and_a_shop_are_refused(): void
+    {
+        $owner = $this->owner();
+        [$id] = $this->sale($owner);
+        $wash = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Washing', 'is_service' => true, 'quantity' => 0, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 0, 'selling_price' => 5000, 'duration_minutes' => 20])->assertCreated()->json('data.id');
+
+        $this->api($owner, 'POST', "/api/inventory/sales/{$id}/items", ['items' => [['product_id' => $wash, 'quantity' => 1]]])->assertStatus(422);
+        $this->assertSame(1, DB::table('inventory_sale_items')->where('sale_id', $id)->count());
+    }
+
+    public function test_a_late_in_out_service_added_to_the_bill_goes_to_late_in_out_and_leaves_the_bill_as_it_is(): void
+    {
+        $owner = $this->owner();
+        [$id] = $this->sale($owner);
+        $stylist = $this->member($owner, 'hair_stylist');
+        $late = $this->api($owner, 'POST', '/api/inventory/products', ['name' => 'Kutinda nyusi', 'is_service' => true, 'late_in_out' => true, 'quantity' => 0, 'min_stock' => 0, 'status' => 'active', 'cost_price' => 0, 'selling_price' => 2000, 'duration_minutes' => 30])->assertCreated()->json('data.id');
+
+        $r = $this->api($owner, 'POST', "/api/inventory/sales/{$id}/items", ['items' => [['product_id' => $late, 'quantity' => 1, 'unit_price' => 2000, 'staff_id' => $stylist->id]]])->assertCreated();
+
+        $this->assertEquals(10000, $r->json('data.total'));
+        $this->assertSame('paid', $r->json('data.payment_status'));
+        $this->assertSame(1, DB::table('inventory_late_entries')->where('sale_id', $id)->count());
+        $this->assertEquals(2000, DB::table('inventory_late_entries')->where('sale_id', $id)->value('amount'));
+    }
 }

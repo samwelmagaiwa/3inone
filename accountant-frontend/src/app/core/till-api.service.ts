@@ -185,6 +185,11 @@ export class TillApi {
     return this.http.put(`${API}/inventory/sales/${id}/payments`, { reason, payments }).pipe(map(() => undefined));
   }
 
+  /** Add services or goods to a salon sale already made (the same bill, never a second sale). */
+  addItems(id: number, items: { product_id: number; quantity: number; unit_price: number; staff_id?: string; materials?: { product_id: number; quantity: number }[] }[]): Observable<void> {
+    return this.http.post(`${API}/inventory/sales/${id}/items`, { items }).pipe(map(() => undefined));
+  }
+
   cancelSale(id: number, reason: string): Observable<void> {
     return this.http.post(`${API}/inventory/sales/${id}/cancel`, { reason }).pipe(map(() => undefined));
   }

@@ -20,7 +20,8 @@ import { MotionService } from '../../core/services/motion.service';
 import { SortState, nextSort, sortArrow, sorted } from '../../core/sort';
 import { ToastService } from '../../core/services/toast.service';
 import { PAYMENT_CHANNELS } from '../../core/till.service';
-import { SaleDetail, SaleReturn, TillApi } from '../../core/till-api.service';
+import { SaleDetail, SaleReturn, StaffMember, TillApi, UsualGood } from '../../core/till-api.service';
+import { Product } from '../../core/till.models';
 import { ModalDialogComponent } from '../../shared/components/modal-dialog/modal-dialog';
 import { ListBarComponent } from '../../shared/components/list-bar/list-bar';
 import { TableToolbarComponent } from '../../shared/components/table-toolbar/table-toolbar';
@@ -29,6 +30,17 @@ import { StickyRowDirective } from '../../shared/ui/sticky-row.directive';
 import { MoneyDirective } from '../../shared/ui/money.directive';
 
 type Status = '' | 'paid' | 'partial' | 'debt';
+
+/** One line being added to a bill already made: what, how many, the price, who served and (a service) the goods it used. */
+interface AddLine {
+  productId: number;
+  name: string;
+  isService: boolean;
+  qtyText: string;
+  priceText: string;
+  staffId: string;
+  goods: { product_id: number; name: string; qtyText: string }[];
+}
 
 /**
  * The sales that were made, for a period: how many, how much was billed, how much came in and how much is still owed, then each sale
@@ -153,6 +165,13 @@ export class SalesPage implements OnInit {
   protected readonly fixFor = signal<SaleRow | null>(null);
   protected readonly fixLines = signal<{ id?: number; method: string; amountText: string; reference: string }[]>([]);
   protected fixReason = '';
+  // ---- add services or goods to a bill already made (salon)
+  protected readonly addFor = signal<SaleRow | null>(null);
+  protected readonly addLines = signal<AddLine[]>([]);
+  protected readonly addPick = signal<Product[]>([]);
+  protected addQuery = '';
+  protected readonly staffList = signal<StaffMember[]>([]);
+  private catalog: Product[] = [];
   protected readonly cancelFor = signal<SaleRow | null>(null);
   protected cancelReason = '';
   protected readonly returnFor = signal<SaleDetail | null>(null);
@@ -333,6 +352,94 @@ export class SalesPage implements OnInit {
       );
       this.fixFor.set(null);
       this.toast.success(this.i18n.t('sales.fix.saved', s.number), this.i18n.t('common.done'));
+      await this.load();
+    } catch (err) {
+      this.actionError.set(this.fail(err));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  // ---- add to the bill (salon)
+  protected async openAdd(s: SaleRow): Promise<void> {
+    this.addLines.set([]);
+    this.addQuery = '';
+    this.addPick.set([]);
+    this.actionError.set('');
+    this.addFor.set(s);
+    try {
+      const [products, staff] = await Promise.all([
+        this.catalog.length ? Promise.resolve(null) : firstValueFrom(this.till.products('')),
+        this.staffList().length ? Promise.resolve(null) : firstValueFrom(this.till.salonStaff()),
+      ]);
+      if (products) this.catalog = products.items;
+      if (staff) this.staffList.set(staff);
+    } catch (err) {
+      this.actionError.set(this.fail(err));
+    }
+  }
+
+  protected searchAdd(q: string): void {
+    this.addQuery = q;
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    this.addPick.set(words.length ? this.catalog.filter((p) => words.every((w) => `${p.name} ${p.sku}`.toLowerCase().includes(w))).slice(0, 8) : []);
+  }
+
+  protected async chooseAdd(p: Product): Promise<void> {
+    const line: AddLine = { productId: p.id, name: p.name, isService: p.isService, qtyText: '1', priceText: String(p.sellingPrice), staffId: '', goods: [] };
+    this.addLines.update((l) => [...l, line]);
+    this.addQuery = '';
+    this.addPick.set([]);
+    if (p.isService) {
+      try {
+        const goods: UsualGood[] = await firstValueFrom(this.till.usualGoods(p.id));
+        this.addLines.update((l) => l.map((x) => (x === line ? { ...x, goods: goods.map((g) => ({ product_id: g.product_id, name: g.name, qtyText: String(g.quantity) })) } : x)));
+      } catch {
+        /* the usual goods are only a help: the server uses them when none are sent */
+      }
+    }
+  }
+
+  protected setAddLine(i: number, patch: Partial<AddLine>): void {
+    this.addLines.update((l) => l.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  }
+
+  protected setAddGood(i: number, g: number, qtyText: string): void {
+    this.addLines.update((l) => l.map((x, k) => (k === i ? { ...x, goods: x.goods.map((y, n) => (n === g ? { ...y, qtyText } : y)) } : x)));
+  }
+
+  protected removeAddLine(i: number): void {
+    this.addLines.update((l) => l.filter((_, k) => k !== i));
+  }
+
+  /** What the new lines come to (the bill grows by this). */
+  protected addSum(): number {
+    return this.addLines().reduce((n, l) => n + (parseAmount(l.priceText) || 0) * (Math.floor(Number(l.qtyText)) || 0), 0);
+  }
+
+  protected async saveAdd(): Promise<void> {
+    const s = this.addFor();
+    if (!s) return;
+    const lines = this.addLines();
+    if (!lines.length) return this.actionError.set(this.i18n.t('sales.add.err.none'));
+    if (lines.some((l) => !(Math.floor(Number(l.qtyText)) >= 1) || Number.isNaN(parseAmount(l.priceText)))) return this.actionError.set(this.i18n.t('sales.add.err.qty'));
+    if (lines.some((l) => l.isService && !l.staffId)) return this.actionError.set(this.i18n.t('sales.add.err.staff'));
+    this.busy.set(true);
+    try {
+      await firstValueFrom(
+        this.till.addItems(
+          s.id,
+          lines.map((l) => ({
+            product_id: l.productId,
+            quantity: Math.floor(Number(l.qtyText)),
+            unit_price: parseAmount(l.priceText),
+            ...(l.staffId ? { staff_id: l.staffId } : {}),
+            ...(l.isService ? { materials: l.goods.map((g) => ({ product_id: g.product_id, quantity: Math.floor(Number(g.qtyText)) || 0 })).filter((g) => g.quantity > 0) } : {}),
+          })),
+        ),
+      );
+      this.addFor.set(null);
+      this.toast.success(this.i18n.t('sales.add.saved', tsh(this.addSum())), this.i18n.t('common.done'));
       await this.load();
     } catch (err) {
       this.actionError.set(this.fail(err));

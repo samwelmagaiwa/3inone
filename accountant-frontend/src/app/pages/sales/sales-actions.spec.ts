@@ -227,3 +227,67 @@ describe('changing how a sale was paid (a salon)', () => {
     expect(byTestId(el, 'fixpay-7')).toBeNull();
   });
 });
+
+describe('adding to a bill already made (a salon)', () => {
+  const bill: SaleRow = { ...owed, id: 9, number: '04', total: 10000, paid_total: 10000, payment_status: 'paid', payments: [{ id: 5, amount: 10000, method: 'cash', reference: null, paid_at: '2026-11-05 07:31:00' }] };
+
+  async function openBill(services: string[]) {
+    const h = configure({ permissions: ACCOUNTANT, services } as never);
+    const fixture = TestBed.createComponent(SalesPage);
+    fixture.detectChanges();
+    h.http.match((r) => r.url.endsWith('/inventory/returns')).forEach((r) => r.flush({ data: [] }));
+    h.http.expectOne((r) => r.url.endsWith('/inventory/sales') && !r.url.includes('summary')).flush({ data: [bill], meta: { total: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/sales/summary')).flush({ data: { count: 1, total: 10000, paid: 10000, debt: 0 } });
+    await settle(fixture);
+    byTestId(fixture.nativeElement, 'sale-row-9')!.click();
+    await settle(fixture);
+    return { h, fixture, el: fixture.nativeElement as HTMLElement };
+  }
+
+  it('picks a service, the stylist and the goods used, and adds them to the same bill', async () => {
+    const { h, fixture, el } = await openBill(['salon']);
+    byTestId(el, 'addbill-9')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: [{ id: 30, name: 'Washing', selling_price: 5000, is_service: 1, status: 'active' }], meta: { last_page: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [{ id: '4', name: 'Rehema', role: 'stylist' }] });
+    await settle(fixture);
+
+    type(el, '[data-testid=add-search]', 'wash');
+    await settle(fixture);
+    byTestId(el, 'add-pick-30')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/salon/services/30/usual-goods')).flush({ data: [{ product_id: 61, name: 'Shampoo', quantity: 1 }] });
+    await settle(fixture);
+
+    const staff = el.querySelector('[data-testid=add-staff-0]') as HTMLSelectElement;
+    staff.value = '4';
+    staff.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(fixture);
+    byTestId(el, 'add-save')!.click();
+
+    const post = h.http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/inventory/sales/9/items'));
+    expect(post.request.body).toEqual({ items: [{ product_id: 30, quantity: 1, unit_price: 5000, staff_id: '4', materials: [{ product_id: 61, quantity: 1 }] }] });
+    post.flush({});
+    await settle(fixture);
+    reload(h);
+  });
+
+  it('a service without a stylist is refused before asking the server, and a shop does not get the button', async () => {
+    const { h, fixture, el } = await openBill(['salon']);
+    byTestId(el, 'addbill-9')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/inventory/products')).flush({ data: [{ id: 30, name: 'Washing', selling_price: 5000, is_service: 1, status: 'active' }], meta: { last_page: 1 } });
+    h.http.expectOne((r) => r.url.endsWith('/salon/staff')).flush({ data: [] });
+    await settle(fixture);
+    type(el, '[data-testid=add-search]', 'wash');
+    await settle(fixture);
+    byTestId(el, 'add-pick-30')!.click();
+    h.http.expectOne((r) => r.url.endsWith('/usual-goods')).flush({ data: [] });
+    await settle(fixture);
+    byTestId(el, 'add-save')!.click();
+    await settle(fixture);
+    expect(text(el)).toContain('Choose who served');
+    h.http.expectNone((r) => r.method === 'POST');
+
+    TestBed.resetTestingModule();
+    const shop = await openBill(['inventory']);
+    expect(byTestId(shop.el, 'addbill-9')).toBeNull();
+  });
+});

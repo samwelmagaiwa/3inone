@@ -1018,6 +1018,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::put('inventory/sales/{id}',              [InventorySalesController::class, 'update']);
         // How a sale already made was paid (the way and the amount of each payment): the owner, the admin and the accountant
         Route::put('inventory/sales/{id}/payments',     [InventorySalesController::class, 'updatePayments']);
+        // Services or goods added to a bill already made (the client came back for more), salon only
+        Route::post('inventory/sales/{id}/items',       [InventorySalesController::class, 'addItems']);
         Route::get('inventory/dispatches',              [InventoryDispatchController::class, 'index']);
         Route::get('inventory/dispatches/{id}',         [InventoryDispatchController::class, 'show']);
         Route::post('inventory/dispatches',             [InventoryDispatchController::class, 'store']);

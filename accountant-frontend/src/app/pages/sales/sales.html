@@ -129,6 +129,7 @@
                     @if (!cancelled(s)) {
                       <div class="flex flex-wrap gap-2 pt-2 pb-1" data-testid="sale-actions">
                         @if (owing(s) > 0 && canSell()) { <button type="button" class="btn-primary is-success" (click)="openPay(s)" [attr.data-testid]="'pay-' + s.id">{{ i18n.t('sales.pay') }} ({{ tsh(owing(s)) }})</button> }
+                        @if (canFixPayments()) { <button type="button" class="modal-cancel-btn" (click)="openAdd(s)" [attr.data-testid]="'addbill-' + s.id">{{ i18n.t('sales.add') }}</button> }
                         @if (canFixPayments() && (s.payments?.length ?? 0) > 0) { <button type="button" class="modal-cancel-btn" (click)="openFix(s)" [attr.data-testid]="'fixpay-' + s.id">{{ i18n.t('sales.fix') }}</button> }
                         <button type="button" class="modal-cancel-btn" (click)="receipt(s)">{{ i18n.t('till.print') }}</button>
                         @if (canSell()) { <button type="button" class="modal-cancel-btn" (click)="openReturn(s)" [attr.data-testid]="'return-' + s.id">{{ i18n.t(canReturn() ? 'sales.return' : 'sales.return.ask') }}</button> }
@@ -210,6 +211,46 @@
   <div slot="footer" class="flex gap-2 justify-end">
     <button type="button" class="modal-cancel-btn" (click)="fixFor.set(null)">{{ i18n.t('common.cancel') }}</button>
     <button type="button" class="btn-primary is-success" [disabled]="busy()" (click)="saveFix()" data-testid="fix-save">{{ i18n.t('common.save') }}</button>
+  </div>
+</app-modal-dialog>
+
+<!-- Add services or goods to a bill already made (salon) -->
+<app-modal-dialog [show]="!!addFor()" [title]="i18n.t('sales.add')" [eyebrow]="addFor()?.number ?? ''" size="md" (close)="addFor.set(null)">
+  <div slot="body" class="space-y-3">
+    <p class="text-sm text-slate-500">{{ i18n.t('sales.add.hint') }}</p>
+    <div class="relative">
+      <input class="modal-input" [ngModel]="addQuery" (ngModelChange)="searchAdd($event)" [placeholder]="i18n.t('sales.add.search')" autocomplete="off" data-testid="add-search">
+      @if (addPick().length) {
+        <div class="rounded-xl border border-slate-200 bg-white mt-1" data-testid="add-results">
+          @for (p of addPick(); track p.id) { <button type="button" class="w-full text-left px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 flex justify-between" (click)="chooseAdd(p)" [attr.data-testid]="'add-pick-' + p.id"><span>{{ p.name }}</span><span class="text-slate-400">{{ tsh(p.sellingPrice) }}</span></button> }
+        </div>
+      }
+    </div>
+    @for (l of addLines(); track $index) {
+      <div class="rounded-xl border border-slate-200 p-3 space-y-2" [attr.data-testid]="'add-line-' + $index">
+        <div class="flex items-center justify-between gap-2"><span class="font-black text-slate-800">{{ l.name }}</span><button type="button" class="modal-cancel-btn danger-btn" (click)="removeAddLine($index)" [attr.data-testid]="'add-remove-' + $index">✕</button></div>
+        <div class="flex flex-wrap gap-2">
+          <input class="modal-input" style="width: 80px;" inputmode="numeric" [ngModel]="l.qtyText" (ngModelChange)="setAddLine($index, { qtyText: $event })" [attr.data-testid]="'add-qty-' + $index" [attr.aria-label]="i18n.t('sales.add.qty')">
+          <input appMoney class="modal-input" style="width: 130px;" inputmode="numeric" [ngModel]="l.priceText" (ngModelChange)="setAddLine($index, { priceText: $event })" [attr.data-testid]="'add-price-' + $index" [attr.aria-label]="i18n.t('sales.add.price')">
+          @if (l.isService) {
+            <select class="modal-input grow" [ngModel]="l.staffId" (ngModelChange)="setAddLine($index, { staffId: $event })" [attr.data-testid]="'add-staff-' + $index"><option value="">{{ i18n.t('sales.add.staff') }}</option>@for (m of staffList(); track m.id) { <option [value]="m.id">{{ m.name }}</option> }</select>
+          }
+        </div>
+        @if (l.isService && l.goods.length) {
+          <p class="text-xs font-black text-slate-400 uppercase">{{ i18n.t('sales.add.goods') }}</p>
+          @for (g of l.goods; track g.product_id; let gi = $index) {
+            <div class="flex items-center gap-2 text-sm"><span class="grow font-semibold text-slate-700">{{ g.name }}</span><input class="modal-input" style="width: 70px;" inputmode="numeric" [ngModel]="g.qtyText" (ngModelChange)="setAddGood($index, gi, $event)"></div>
+          }
+        }
+      </div>
+    }
+    <p class="text-sm font-black text-slate-700">{{ i18n.t('sales.add.sum', tsh(addSum())) }}</p>
+    <p class="text-xs font-semibold text-slate-400">{{ i18n.t('sales.add.late') }}</p>
+    @if (actionError()) { <p class="form-error" role="alert">{{ actionError() }}</p> }
+  </div>
+  <div slot="footer" class="flex gap-2 justify-end">
+    <button type="button" class="modal-cancel-btn" (click)="addFor.set(null)">{{ i18n.t('common.cancel') }}</button>
+    <button type="button" class="btn-primary is-success" [disabled]="busy()" (click)="saveAdd()" data-testid="add-save">{{ i18n.t('common.save') }}</button>
   </div>
 </app-modal-dialog>
 

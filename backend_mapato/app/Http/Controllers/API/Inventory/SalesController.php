@@ -707,6 +707,178 @@ responses: [new OA\Response(response: 200, description: 'Success')],
     }
 
     /**
+     * POST /inventory/sales/{id}/items
+     * The client came back to the same bill and asked for more: services or goods are ADDED to the sale already made (never a second sale).
+     * The lines are rung up as at the till (stock, the goods a service uses, the stylist's commission, VAT), the sale's subtotal and total grow,
+     * and a bill that was paid in full is partly paid again by the new amount: the payments are then corrected or added as usual. A service
+     * at a Late in/out price (1,000 to 2,000) goes to Late in/out as always and is paid at once, so it never changes the bill. Salon only,
+     * for the right that changes sales.
+     */
+    #[OA\Post(path: '/inventory/sales/{id}/items', summary: 'Add services or goods to a sale already made', security: [['bearerAuth' => []]], tags: ['Inventory / Sales'], parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))], responses: [new OA\Response(response: 201, description: 'Success')])]
+    public function addItems(Request $request, int $id)
+    {
+        if (\App\Support\Tenancy\TenantContext::service() !== 'salon') {
+            return response()->json(['message' => 'Kuongeza kwenye bili ni kwa salon tu. / Adding to a bill is for a salon only.'], 403);
+        }
+        $data = $request->validate([
+            'items' => 'required|array|min:1|max:30',
+            'items.*.product_id' => 'required|exists:inventory_products,id',
+            'items.*.quantity' => 'required|integer|min:1',
+            'items.*.unit_price' => 'nullable|numeric|min:0',
+            'items.*.unit_id' => 'nullable|integer',
+            'items.*.staff_id' => ['nullable', new \App\Rules\UserInAccount($request->user())],
+            'items.*.materials' => 'nullable|array|max:50',
+            'items.*.materials.*.product_id' => 'required|integer|exists:inventory_products,id',
+            'items.*.materials.*.quantity' => 'required|integer|min:1|max:100000',
+        ]);
+        $items = array_values($data['items']);
+
+        $units = [];
+        foreach ($items as $index => $item) {
+            if (empty($item['unit_id'])) {
+                continue;
+            }
+            $unit = DB::table('inventory_product_units')->where('id', (int) $item['unit_id'])->where('product_id', (int) $item['product_id'])->where('status', 'active')->first();
+            if (! $unit) {
+                return response()->json(['message' => 'That unit is not available for this product'], 422);
+            }
+            $units[$index] = $unit;
+        }
+
+        return DB::transaction(function () use ($request, $id, $items, $units) {
+            $sale = DB::table('inventory_sales')->lockForUpdate()->find($id);
+            if (!$sale) {
+                return response()->json(['message' => 'Sale not found'], 404);
+            }
+            if (!empty($sale->cancelled_at)) {
+                return response()->json(['message' => 'Mauzo yaliyofutwa hayabadilishwi. / A cancelled sale cannot be changed.'], 422);
+            }
+
+            // Late in/out lines (a marked service at 1,000 to 2,000) are kept apart, as at the till.
+            $marked = DB::table('inventory_products')->whereIn('id', array_unique(array_map(fn ($i) => (int) $i['product_id'], $items)))->where('is_service', true)->where('late_in_out', true)->pluck('id')->all();
+            $lateLines = [];
+            $rest = [];
+            $restUnits = [];
+            foreach ($items as $index => $item) {
+                $price = isset($item['unit_price']) ? (float) $item['unit_price'] : (float) DB::table('inventory_products')->where('id', $item['product_id'])->value('selling_price');
+                if (\App\Support\Salon\SalonLateShift::active() && in_array((int) $item['product_id'], $marked, true) && \App\Support\Salon\SalonLateShift::isLatePrice($price)) {
+                    if (empty($item['staff_id'])) {
+                        return response()->json(['message' => 'Chagua mhudumu aliyefanya kila huduma ya Late in/out. / Choose the staff member who did every Late in/out service.'], 422);
+                    }
+                    $qty = max(1, (int) $item['quantity']);
+                    $lateLines[] = [
+                        'product_id' => (int) $item['product_id'],
+                        'product_name' => (string) DB::table('inventory_products')->where('id', $item['product_id'])->value('name'),
+                        'staff_id' => (string) $item['staff_id'], 'quantity' => $qty, 'unit_price' => round($price, 2), 'amount' => round($price * $qty, 2),
+                        'materials' => $item['materials'] ?? null,
+                    ];
+
+                    continue;
+                }
+                if (isset($units[$index])) {
+                    $restUnits[count($rest)] = $units[$index];
+                }
+                $rest[] = $item;
+            }
+
+            if ($rest !== [] && ($short = $this->stockShortfall($rest, $restUnits))) {
+                return response()->json(['message' => $short['message'], 'code' => 'insufficient_stock', 'errors' => ['items' => $short['lines']]], 422);
+            }
+
+            $tillSettings = DB::table('inventory_settings')->whereIn('key', ['tax_percent', 'prices_include_vat', 'sale_tier'])->pluck('value', 'key')->all();
+            $staffNames = \App\Models\User::query()->whereIn('id', collect($items)->pluck('staff_id')->filter()->unique()->values())->pluck('name', 'id');
+            $number = (string) $sale->number;
+            $added = 0.0;
+            $addedTax = 0.0;
+
+            foreach ($rest as $index => $item) {
+                $product = DB::table('inventory_products')->find($item['product_id']);
+                $isService = !empty($product->is_service);
+                if ($isService && empty($item['staff_id'])) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['items' => ['Chagua mhudumu aliyemhudumia mteja kwa kila huduma. / Choose the stylist who served the client on every service.']]);
+                }
+                $unit = $restUnits[$index] ?? null;
+                $factor = $unit ? ProductUnits::factorOf($unit) : 1;
+                $unitQty = (int) $item['quantity'];
+                $qty = $unitQty * $factor;
+
+                $allocations = [];
+                if (!$isService) {
+                    try {
+                        $allocations = $this->ledger->issue((int) $item['product_id'], $qty, $number, 'sale', optional($request->user())->id ?? 1);
+                    } catch (\Illuminate\Database\QueryException $e) {
+                        DB::table('inventory_products')->where('id', $item['product_id'])->update(['quantity' => max(0, (int) $product->quantity - $qty), 'updated_at' => now()]);
+                    }
+                }
+                $issuedQty = array_sum(array_column($allocations, 'quantity'));
+                $issuedCost = 0.0;
+                foreach ($allocations as $a) {
+                    $issuedCost += $a['cost_price'] * $a['quantity'];
+                }
+                $unitPrice = isset($item['unit_price']) ? (float) $item['unit_price'] : $this->defaultUnitPrice($product, $unit, $item, $tillSettings, $sale->customer_id ? (int) $sale->customer_id : null);
+                $unitCost = $issuedQty > 0 ? ($issuedCost / $issuedQty) : ($isService ? 0.0 : (float) ($product->cost_price ?? 0));
+                $lineTotal = round($unitPrice * $unitQty, 2);
+                $rate = (float) ($product->tax_percent ?? ($tillSettings['tax_percent'] ?? 0));
+                $includesVat = ($tillSettings['prices_include_vat'] ?? '1') !== '0';
+                $taxAmount = $rate > 0 ? round($includesVat ? $lineTotal * $rate / (100 + $rate) : $lineTotal * $rate / 100, 2) : 0.0;
+
+                $itemId = DB::table('inventory_sale_items')->insertGetId([
+                    'sale_id' => $id, 'product_id' => (int) $item['product_id'], 'quantity' => $qty, 'unit_price' => $unitPrice,
+                    'unit_cost_snapshot' => $unitCost, 'total' => $lineTotal, 'unit_id' => $unit?->id, 'unit_name' => $unit?->name,
+                    'unit_factor' => $factor, 'unit_qty' => $unitQty, 'tax_percent' => $rate > 0 ? $rate : null, 'tax_amount' => $taxAmount,
+                    'is_service' => $isService, 'staff_id' => $item['staff_id'] ?? null,
+                    'staff_name' => isset($item['staff_id']) ? ($staffNames[$item['staff_id']] ?? null) : null,
+                    ...(\Illuminate\Support\Facades\Schema::hasColumn('inventory_sale_items', 'commission_amount')
+                        ? ['commission_amount' => $this->commissionFor($product, $item['staff_id'] ?? null, $isService, (float) $lineTotal, (int) $unitQty, null)]
+                        : []),
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+                if (!$isService && !empty($sale->branch_id)) {
+                    \App\Support\Salon\SalonBranchStock::take((int) $item['product_id'], (int) $sale->branch_id, (int) $qty);
+                }
+                if ($isService) {
+                    \App\Support\Salon\SalonMaterials::consume($this->ledger, $id, (int) $itemId, (int) $item['product_id'], (int) $unitQty, $number, optional($request->user())->id ?? 1, $item['materials'] ?? null);
+                }
+                $added += $lineTotal;
+                $addedTax += $taxAmount;
+            }
+
+            $newSubtotal = round((float) $sale->subtotal + $added, 2);
+            $newTotal = round((float) $sale->total + $added, 2);
+            $paid = (float) $sale->paid_total;
+            $newStatus = $paid + 0.01 >= $newTotal ? 'paid' : ($paid > 0 ? 'partial' : 'debt');
+            if ($newStatus !== 'paid' && empty($sale->customer_id) && trim((string) ($sale->customer_name_override ?? '')) === '') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['items' => ['Mauzo yasiyolipwa yote yanahitaji mteja. / A sale not paid in full needs a customer.']]);
+            }
+            DB::table('inventory_sales')->where('id', $id)->update([
+                'subtotal' => $newSubtotal, 'total' => $newTotal, 'tax' => round((float) $sale->tax + $addedTax, 2), 'payment_status' => $newStatus,
+                'due_date' => $newStatus === 'paid' ? $sale->due_date : ($sale->due_date ?: now()->addDays(7)->toDateString()),
+                'updated_at' => now(),
+            ]);
+            if ($newStatus !== 'paid' && $sale->payment_status === 'paid') {
+                DB::table('inventory_reminders')->insert([
+                    'type' => 'payment_due', 'related_id' => $id, 'title' => 'Payment Due', 'description' => 'Outstanding balance for sale ' . $number,
+                    'due_at' => now()->addDays(7), 'status' => 'open', 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+
+            if ($lateLines !== []) {
+                $request->merge(['customer_id' => $sale->customer_id]);
+                \App\Support\Salon\SalonLateShift::record(['lines' => $lateLines, 'amount' => array_sum(array_column($lateLines, 'amount')), 'method' => 'cash', 'only' => false], $id, $request);
+            }
+
+            $this->audit->record($request, 'sale', $id, 'items_added', [
+                'subtotal' => (float) $sale->subtotal, 'total' => (float) $sale->total, 'payment_status' => $sale->payment_status,
+            ], [
+                'lines' => array_map(fn ($i) => ['product_id' => (int) $i['product_id'], 'quantity' => (int) $i['quantity'], 'unit_price' => $i['unit_price'] ?? null, 'staff_id' => $i['staff_id'] ?? null], $items),
+                'added' => $added, 'late_in_out' => array_sum(array_column($lateLines, 'amount')), 'new_total' => $newTotal, 'new_status' => $newStatus,
+            ], $sale->number);
+
+            return $this->show($id)->setStatusCode(201);
+        });
+    }
+
+    /**
      * PUT /inventory/sales/{id}/payments
      * Correct HOW a sale that is already booked was paid: the way (M-Pesa, cash ...) and the amount of each payment, add a way, take one
      * away. Who does it: the right that changes sales (the owner, the admin, the accountant). The new list is the whole truth for the
