@@ -53,7 +53,7 @@ class UserAccessController extends Controller
         $user = $this->target($request, $id);
         $data = $request->validate([
             'on' => 'present|array',
-            'on.*' => 'string|in:' . implode(',', User::INV_PERMISSIONS),
+            'on.*' => 'string|in:' . implode(',', User::grantablePermissions()),
         ]);
 
         // An owner may only hand out what they can use themselves (the service scope rule of the staff form).

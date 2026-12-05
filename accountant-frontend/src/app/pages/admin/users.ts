@@ -203,7 +203,7 @@ export class SaUsersPage extends SaBase implements OnInit {
   protected readonly ownerRole = computed(() => OWNER_ROLES.includes(this.fRole()));
   protected readonly firstPass = computed(() => firstPassword(this.fName()));
   protected readonly moduleGroups = computed(() => {
-    const order = ['goods', 'selling', 'money', 'reports', 'people'];
+    const order = ['goods', 'selling', 'money', 'reports', 'people', 'rental', 'transport'];
     const by: Record<string, Row[]> = {};
     for (const m of this.modules()) (by[text(m['group'])] ??= []).push(m);
 

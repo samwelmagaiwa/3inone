@@ -134,16 +134,24 @@ describe('platform: the dashboard', () => {
     f.detectChanges();
     const get = (url: string, pred: (r: { params: { get(k: string): string | null; has(k: string): boolean } }) => boolean = () => true) => h.http.expectOne((r) => r.url === `${API}${url}` && pred(r));
     get('/admin/registrations', (r) => r.params.get('status') === 'pending').flush({ data: [{ id: 1, business_name: 'Glow Salon', submitted_at: '2026-12-01T10:00:00Z', user: { name: 'Asha' } }], meta: { counts: { pending: 3, approved: 5, rejected: 1 }, pagination: PAGING } });
-    get('/admin/businesses', (r) => !r.params.has('status')).flush({ data: [{ id: 'b1', name: 'Glow', billing: { plan: 'basic' } }, { id: 'b2', name: 'Duka', billing: { plan: 'trial' } }], meta: { counts: { total: 12, expiring: 2, expired: 1 }, pagination: PAGING } });
+    get('/admin/businesses', (r) => !r.params.has('status')).flush({ data: [{ id: 'b1', name: 'Glow', services: ['salon', 'inventory'], billing: { plan: 'basic' } }, { id: 'b2', name: 'Duka', services: ['inventory'], billing: { plan: 'trial' } }], meta: { counts: { total: 12, expiring: 2, expired: 1 }, pagination: PAGING } });
     get('/admin/businesses', (r) => r.params.get('status') === 'expiring').flush({ data: [{ id: 'b1', name: 'Glow', billing: { plan: 'basic', days_left: 5, valid_until_date: '2026-12-10' } }], meta: {} });
     get('/admin/businesses', (r) => r.params.get('status') === 'expired').flush({ data: [{ id: 'b3', name: 'Old Shop', billing: { plan: 'trial', valid_until_date: '2026-11-20' } }], meta: {} });
     get('/admin/sms-senders', (r) => r.params.get('status') === 'pending').flush({ data: [{ id: 'b2', name: 'Duka', sms_sender: { sender_id: 'DUKA' } }], meta: { counts: { pending: 1 } } });
     get('/admin/sms-senders', (r) => r.params.get('status') === 'attention').flush({ data: [], meta: { counts: { attention: 0 } } });
     get('/admin/users/mine').flush({ data: { users: [], pagination: { page: 1, limit: 1, total: 40 } } });
+    const now = new Date().toISOString();
+    get('/admin/registrations', (r) => r.params.get('status') === 'all').flush({ data: [{ id: 1, status: 'approved', submitted_at: now }, { id: 2, status: 'approved', submitted_at: now }, { id: 3, status: 'rejected', submitted_at: now }], meta: { pagination: PAGING } });
     await tick();
     await settle(f);
     const el = f.nativeElement as HTMLElement;
 
+    // under the rings: the businesses by service, and twelve months of registrations let in and turned down
+    expect(byTestId(el, 'sa-services')).not.toBeNull();
+    expect(el.querySelectorAll('[data-testid="sa-trend"] .sa-col').length).toBe(12);
+    const last = el.querySelectorAll('[data-testid="sa-trend"] .sa-col')[11];
+    expect(last.querySelector('.sa-in')!.getAttribute('data-v')).toBe('2');
+    expect(last.querySelector('.sa-out')!.getAttribute('data-v')).toBe('1');
     expect(text(byTestId(el, 'sa-t-pending')!)).toContain('3');
     expect(text(byTestId(el, 'sa-t-businesses')!)).toContain('12');
     expect(text(byTestId(el, 'sa-t-expiring')!)).toContain('2');
@@ -535,6 +543,25 @@ describe('platform: users and access', () => {
     expect(byTestId(el, 'sa-acc-none')).not.toBeNull();
     click(el, 'sa-acc-reset');
     h.http.expectOne({ method: 'POST', url: `${API}/admin/users/u1/access/reset` }).flush({ data: { modules: [] } });
+    await settle(f);
+  });
+
+  it('lists the Rental and Transport switches in their own groups, and saves one that is switched on', async () => {
+    const { h, f, el } = await open();
+    const opened = call(f as unknown as Page, 'picked', 'access', USERS.data.users[0]);
+    h.http.expectOne({ method: 'GET', url: `${API}/admin/users/u1/access` }).flush({ data: { modules: [
+      { key: 'manage_properties_rental', group: 'rental', en: 'Properties', sw: 'Mali', on: false },
+      { key: 'manage_vehicles_transport', group: 'transport', en: 'Vehicles', sw: 'Magari', on: false },
+    ] } });
+    await opened;
+    f.detectChanges();
+    const groups = Array.from(el.querySelectorAll('.sa-acc-group')).map((e) => (e.textContent ?? '').trim());
+    expect(groups).toEqual(['Rental', 'Transport']);
+    (byTestId(el, 'sa-acc-manage_vehicles_transport') as HTMLInputElement).click();
+    click(el, 'sa-u-save');
+    const acc = h.http.expectOne({ method: 'PUT', url: `${API}/admin/users/u1/access` });
+    expect(acc.request.body).toEqual({ on: ['manage_vehicles_transport'] });
+    acc.flush({ data: {} });
     await settle(f);
   });
 

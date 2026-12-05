@@ -64,6 +64,28 @@ const text = (v: unknown): string => (v === null || v === undefined ? '' : Strin
           </section>
         </div>
 
+        <div class="sa-cards sa-cards-2" data-testid="sa-cards-2">
+          <section class="sa-ccard" data-testid="sa-services">
+            <h3 class="sa-ctitle">{{ i18n.t('sa.d.by.service') }}</h3>
+            <app-g-pie [slices]="serviceSlices()" [ring]="true" [label]="i18n.t('sa.d.by.service')" [empty]="i18n.t('sa.d.none')" />
+          </section>
+          <section class="sa-ccard sa-trend-card" data-testid="sa-trend">
+            <h3 class="sa-ctitle">{{ i18n.t('sa.d.trend') }}</h3>
+            <div class="sa-chart">
+              @for (t of trend(); track t.month) {
+                <div class="sa-col" [title]="t.month + ': ' + t.approved + ' / ' + t.rejected">
+                  <div class="sa-pair">
+                    <i class="sa-in" [style.height.%]="pct(t.approved)" [attr.data-v]="t.approved > 0 ? t.approved : null"></i>
+                    <i class="sa-out" [style.height.%]="pct(t.rejected)" [attr.data-v]="t.rejected > 0 ? t.rejected : null"></i>
+                  </div>
+                  <span>{{ t.month.slice(5) }}</span>
+                </div>
+              }
+            </div>
+            <p class="sa-ckeys"><span><i class="sa-in"></i>{{ i18n.t('sa.reg.approved') }}</span><span><i class="sa-out"></i>{{ i18n.t('sa.reg.rejected') }}</span></p>
+          </section>
+        </div>
+
         <p class="sa-title">{{ i18n.t('sa.d.waiting') }}</p>
         <div class="table-scroll-container fit-page" data-testid="sa-waiting">
           <table class="grid-table g-grid">
@@ -104,8 +126,21 @@ const text = (v: unknown): string => (v === null || v === undefined ? '' : Strin
       .sa-ccard h3.sa-ctitle { margin: 0 0 6px; font-size: 17px; font-weight: 800; color: #fff !important; letter-spacing: -0.01em; }
       .sa-cfoot { margin: 6px 0 0; font-size: 13px; color: rgba(255, 255, 255, 0.72); }
       .sa-title { margin: 6px 0 0; font-size: 14px; font-weight: 900; }
-      @media (max-width: 1280px) { .sa-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-      @media (max-width: 760px) { .sa-cards { grid-template-columns: 1fr; } }
+      .sa-trend-card { grid-column: span 3; display: flex; flex-direction: column; }
+      .sa-chart { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; align-items: end; flex: 1; min-height: 240px; margin-top: 26px; }
+      .sa-col { display: grid; grid-template-rows: 1fr auto; height: 100%; gap: 6px; text-align: center; font-size: 14px; font-weight: 800; color: #fff; }
+      .sa-pair { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: 100%; }
+      .sa-pair i { position: relative; display: block; width: 40%; min-height: 2px; border-radius: 5px 5px 0 0; }
+      .sa-pair i[data-v]::before { content: attr(data-v); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 3px; font-size: 11.5px; font-weight: 800; font-style: normal; white-space: nowrap; }
+      .sa-pair i.sa-in::before { color: #8ee6a8; }
+      .sa-pair i.sa-out::before { color: #ffa3a3; }
+      .sa-in { background: #6fd08c; border: 1.5px solid #3fba68; }
+      .sa-out { background: #ee8585; border: 1.5px solid #e46262; }
+      .sa-ckeys { display: flex; justify-content: center; gap: 16px; margin: 10px 0 0; font-size: 14px; font-weight: 700; color: rgba(255, 255, 255, 0.8); }
+      .sa-ckeys span { display: inline-flex; align-items: center; gap: 6px; }
+      .sa-ckeys i { display: inline-block; width: 18px; height: 18px; border-radius: 50%; }
+      @media (max-width: 1280px) { .sa-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sa-trend-card { grid-column: 1 / -1; } }
+      @media (max-width: 760px) { .sa-cards { grid-template-columns: 1fr; } .sa-trend-card { grid-column: auto; } }
     `,
   ],
 })
@@ -125,6 +160,14 @@ export class SaDashboardPage extends SaBase implements OnInit {
   protected readonly sample = signal(0);
   protected readonly plans = signal<Record<string, number>>({});
   protected readonly waiting = signal<Waiting[]>([]);
+  protected readonly services = signal<Record<string, number>>({});
+  protected readonly trend = signal<{ month: string; approved: number; rejected: number }[]>([]);
+
+  protected readonly serviceSlices = computed<GSlice[]>(() => {
+    const colours: Record<string, GSlice['color']> = { inventory: 'blue', salon: 'purple', groups: 'green', rental: 'yellow', transport: 'teal' };
+
+    return Object.entries(this.services()).map(([s, value]) => ({ label: this.i18n.t('sa.svc.' + s), value, color: colours[s] ?? 'gray' }));
+  });
 
   protected readonly planSlices = computed<GSlice[]>(() => {
     const colours: Record<string, GSlice['color']> = { trial: 'yellow', free: 'gray', basic: 'blue', standard: 'purple', premium: 'green' };
@@ -166,6 +209,13 @@ export class SaDashboardPage extends SaBase implements OnInit {
     void this.load();
   }
 
+  /** The height of a bar as a share of the tallest month. */
+  protected pct(v: number): number {
+    const top = Math.max(1, ...this.trend().map((t) => Math.max(t.approved, t.rejected)));
+
+    return Math.round((v / top) * 100);
+  }
+
   protected tone(kind: string): string {
     return kind === 'ended' || kind === 'sender_down' ? 'ph-bad' : kind === 'registration' ? 'ph-good' : 'ph-warn';
   }
@@ -182,7 +232,7 @@ export class SaDashboardPage extends SaBase implements OnInit {
     this.loading.set(true);
     this.error.set('');
     try {
-      const [regs, biz, ending, ended, senders, down, users] = await Promise.all([
+      const [regs, biz, ending, ended, senders, down, users, everyReg] = await Promise.all([
         this.api.list('/admin/registrations', { status: 'pending', per_page: 8 }),
         this.api.list('/admin/businesses', { per_page: 100 }),
         this.api.list('/admin/businesses', { status: 'expiring', per_page: 8 }),
@@ -190,6 +240,7 @@ export class SaDashboardPage extends SaBase implements OnInit {
         this.api.list('/admin/sms-senders', { status: 'pending', per_page: 8 }),
         this.api.list('/admin/sms-senders', { status: 'attention', per_page: 8 }),
         this.api.users({ limit: 1 }),
+        this.api.list('/admin/registrations', { status: 'all', per_page: 100 }),
       ]);
       const counts = (biz.meta['counts'] ?? {}) as Row;
       const sc = (senders.meta['counts'] ?? {}) as Row;
@@ -215,6 +266,22 @@ export class SaDashboardPage extends SaBase implements OnInit {
         mix[plan] = (mix[plan] ?? 0) + 1;
       }
       this.plans.set(mix);
+      const bySvc: Record<string, number> = {};
+      for (const b of all) for (const s of (b['services'] ?? []) as string[]) bySvc[s] = (bySvc[s] ?? 0) + 1;
+      this.services.set(bySvc);
+
+      // registrations by month for the last twelve months: those let in and those turned down (the first hundred, newest first)
+      const months: string[] = [];
+      const now = new Date();
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+      }
+      this.trend.set(months.map((month) => {
+        const of = everyReg.items.filter((r) => text(r['submitted_at']).slice(0, 7) === month);
+
+        return { month, approved: of.filter((r) => r['status'] === 'approved').length, rejected: of.filter((r) => r['status'] === 'rejected').length };
+      }));
 
       const list: Waiting[] = [];
       for (const r of regs.items) list.push({ kind: 'registration', business: text(r['business_name']), detail: text((r['user'] ?? {})['name']), when: this.day(text(r['submitted_at']).slice(0, 10)), path: '/admin/registrations', q: text(r['business_name']) });

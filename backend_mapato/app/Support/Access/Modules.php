@@ -81,6 +81,21 @@ final class Modules
             ['key' => 'inv_view_purchasing', 'group' => 'people', 'en' => 'Purchasing and suppliers', 'sw' => 'Manunuzi na wasambazaji', 'services' => ['inventory']],
             ['key' => 'inv_view_crates', 'group' => 'people', 'en' => 'Crates and empties', 'sw' => 'Makreti', 'services' => ['inventory']],
             ['key' => 'inv_manage_settings', 'group' => 'people', 'en' => 'Business settings, branches, staff rights', 'sw' => 'Mipangilio ya biashara, matawi, haki za wafanyakazi', 'services' => $both],
+            // ---- Rental and Transport (explicit grants only: no role starts with them, the server enforces them by route, config/feature_permissions.php)
+            ['key' => 'manage_properties_rental', 'group' => 'rental', 'en' => 'Properties, blocks and caretakers', 'sw' => 'Mali, majengo na walinzi', 'services' => ['rental']],
+            ['key' => 'manage_houses_rental', 'group' => 'rental', 'en' => 'Houses and their status', 'sw' => 'Nyumba na hali zake', 'services' => ['rental']],
+            ['key' => 'onboard_tenants_rental', 'group' => 'rental', 'en' => 'Tenants: add and manage', 'sw' => 'Wapangaji: kuongeza na kusimamia', 'services' => ['rental']],
+            ['key' => 'manage_agreements_rental', 'group' => 'rental', 'en' => 'Agreements: make, renew, end', 'sw' => 'Mikataba: kuandika, kuongeza, kumaliza', 'services' => ['rental']],
+            ['key' => 'manage_billing_rental', 'group' => 'rental', 'en' => 'Bills, rent payments and receipts', 'sw' => 'Madai, malipo ya kodi na risiti', 'services' => ['rental']],
+            ['key' => 'view_reports_rental', 'group' => 'rental', 'en' => 'Rental reports', 'sw' => 'Ripoti za upangishaji', 'services' => ['rental']],
+            ['key' => 'manage_maintenance_rental', 'group' => 'rental', 'en' => 'Maintenance requests', 'sw' => 'Maombi ya matengenezo', 'services' => ['rental']],
+            ['key' => 'manage_vehicles_transport', 'group' => 'transport', 'en' => 'Vehicles', 'sw' => 'Magari', 'services' => ['transport']],
+            ['key' => 'manage_drivers_transport', 'group' => 'transport', 'en' => 'Drivers', 'sw' => 'Madereva', 'services' => ['transport']],
+            ['key' => 'manage_agreements_transport', 'group' => 'transport', 'en' => 'Driver agreements', 'sw' => 'Mikataba ya madereva', 'services' => ['transport']],
+            ['key' => 'manage_payments_transport', 'group' => 'transport', 'en' => 'Payments and receipts', 'sw' => 'Malipo na risiti', 'services' => ['transport']],
+            ['key' => 'manage_debts_transport', 'group' => 'transport', 'en' => 'Debts', 'sw' => 'Madeni', 'services' => ['transport']],
+            ['key' => 'view_reports_transport', 'group' => 'transport', 'en' => 'Transport reports and analytics', 'sw' => 'Ripoti na uchambuzi wa usafiri', 'services' => ['transport']],
+            ['key' => 'manage_reminders_transport', 'group' => 'transport', 'en' => 'Reminders', 'sw' => 'Vikumbusho', 'services' => ['transport']],
         ];
     }
 

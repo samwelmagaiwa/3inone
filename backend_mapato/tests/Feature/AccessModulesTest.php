@@ -276,7 +276,7 @@ class AccessModulesTest extends TestCase
     public function test_the_catalog_names_every_switch_in_both_languages_and_matches_the_known_rights(): void
     {
         foreach (Modules::catalog() as $m) {
-            $this->assertContains($m['key'], User::INV_PERMISSIONS, $m['key']);
+            $this->assertContains($m['key'], User::grantablePermissions(), $m['key']);
             $this->assertNotSame('', $m['en']);
             $this->assertNotSame('', $m['sw']);
             $this->assertNotEmpty($m['services']);
