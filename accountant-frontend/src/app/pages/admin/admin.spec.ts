@@ -778,6 +778,76 @@ describe('platform: plans and prices', () => {
     h.http.expectOne({ method: 'GET', url: `${API}/admin/plan-prices` }).flush(PRICES);
     await cleared;
   });
+
+  const SERVICES = [
+    { service: 'inventory', own: true, shared_with: null, uses: 'inventory', inherited: false },
+    { service: 'salon', own: true, shared_with: null, uses: 'salon', inherited: false },
+    { service: 'groups', own: false, shared_with: null, uses: 'all', inherited: true },
+  ];
+  const forService = (service: string, extra: Record<string, unknown> = {}) => ({ data: { ...PRICES.data, service, services: SERVICES, shared_with: null, inherited: false, ...extra } });
+  const getFor = (h: ReturnType<typeof asSuper>, service: string) => h.http.expectOne((r) => r.method === 'GET' && r.url === `${API}/admin/plan-prices` && r.params.get('service') === service);
+
+  it('has a list for each service beside the common one, and reads the one picked', async () => {
+    const { h, f, el } = await open();
+    for (const s of ['all', 'inventory', 'salon', 'groups', 'rental', 'transport']) expect(byTestId(el, 'sa-pr-svc-' + s), s).not.toBeNull();
+    expect(byTestId(el, 'sa-pr-share')).toBeNull();
+
+    const picked = call(f as unknown as Page, 'pick', 'salon');
+    getFor(h, 'salon').flush(forService('salon'));
+    await picked;
+    f.detectChanges();
+    expect(byTestId(el, 'sa-pr-share')).not.toBeNull();
+  });
+
+  it('saves the prices of a service with the service named, and a service with none of its own says it uses the common list', async () => {
+    const { h, f, el } = await open();
+    const picked = call(f as unknown as Page, 'pick', 'groups');
+    getFor(h, 'groups').flush(forService('groups', { inherited: true, uses: 'all' }));
+    await picked;
+    f.detectChanges();
+    expect(byTestId(el, 'sa-pr-inherited')).not.toBeNull();
+
+    await call(f as unknown as Page, 'picked', 'edit', PRICES.data.plans[0]);
+    f.detectChanges();
+    await settle(f);
+    expect((byTestId(el, 'sa-pr-f-1') as HTMLInputElement).value).toBe('');
+    sig(f as unknown as Page, 'fields', { 1: '5000', 3: '', 6: '', 12: '' });
+    click(el, 'sa-pr-save');
+    const req = h.http.expectOne({ method: 'PUT', url: `${API}/admin/plan-prices` });
+    expect(req.request.body).toEqual({ service: 'groups', prices: { basic: { '1': 5000, '3': null, '6': null, '12': null } } });
+    req.flush({ data: {} });
+    await settle(f);
+    getFor(h, 'groups').flush(forService('groups'));
+  });
+
+  it('uses the package of another service after a yes, shows it as shared (prices locked), and goes back to its own', async () => {
+    const { h, f, el } = await open();
+    const picked = call(f as unknown as Page, 'pick', 'groups');
+    getFor(h, 'groups').flush(forService('groups', { inherited: true }));
+    await picked;
+    f.detectChanges();
+
+    const sharing = call(f as unknown as Page, 'share', 'salon');
+    await tick();
+    const req = h.http.expectOne({ method: 'PUT', url: `${API}/admin/plan-prices` });
+    expect(req.request.body).toEqual({ service: 'groups', shared_with: 'salon' });
+    req.flush({ data: {} });
+    await tick();
+    getFor(h, 'groups').flush(forService('groups', { shared_with: 'salon', uses: 'salon', services: [SERVICES[0], SERVICES[1], { service: 'groups', own: false, shared_with: 'salon', uses: 'salon', inherited: false }] }));
+    await sharing;
+    f.detectChanges();
+    expect(byTestId(el, 'sa-pr-shared')).not.toBeNull();
+    expect(text(byTestId(el, 'sa-pr-source')!)).toContain('Salon');
+
+    const back = call(f as unknown as Page, 'share', '');
+    await tick();
+    const undo = h.http.expectOne({ method: 'PUT', url: `${API}/admin/plan-prices` });
+    expect(undo.request.body).toEqual({ service: 'groups', shared_with: null });
+    undo.flush({ data: {} });
+    await tick();
+    getFor(h, 'groups').flush(forService('groups'));
+    await back;
+  });
 });
 
 describe('platform: SMS sender names', () => {

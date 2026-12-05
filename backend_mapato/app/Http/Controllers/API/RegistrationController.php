@@ -899,7 +899,8 @@ class RegistrationController extends Controller
             // What they chose to buy and what the super admin has set for it (null: no price set yet).
             'requested_plan' => $r->requested_plan,
             'requested_months' => $r->requested_months,
-            'requested_price' => $r->requested_plan ? PlanCatalog::priceFor($r->requested_plan, (int) ($r->requested_months ?: 1)) : null,
+            // the package of the FIRST service they asked for (its own, one it shares, or the common list)
+            'requested_price' => $r->requested_plan ? PlanCatalog::priceFor($r->requested_plan, (int) ($r->requested_months ?: 1), (string) (($r->requested_services ?? [])[0] ?? 'all')) : null,
             'plan_services_included' => $r->requested_plan ? PlanCatalog::servicesIncluded($r->requested_plan) : null,
             'inventory_type' => $r->inventory_type,
             'region' => $r->region,

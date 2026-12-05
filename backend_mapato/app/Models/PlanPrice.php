@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class PlanPrice extends Model
 {
-    protected $fillable = ['plan', 'months', 'amount', 'updated_by'];
+    protected $fillable = ['service', 'plan', 'months', 'amount', 'updated_by'];
 
     protected $casts = [
         'months' => 'integer',

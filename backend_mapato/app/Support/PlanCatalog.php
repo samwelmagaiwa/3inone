@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\PlanPrice;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The plans that are sold, how many services each one covers, and what each costs.
@@ -69,12 +70,58 @@ class PlanCatalog
         return (string) config('billing.currency', 'TZS');
     }
 
-    /**
-     * @return array<string, array<int, ?float>> plan => [months => price or null when none is set]
-     */
-    public static function prices(): array
+    /** The services that can have plan packages of their own. 'all' is the common list that every other falls back to. */
+    public static function services(): array
     {
-        $stored = PlanPrice::query()->get()->groupBy('plan');
+        return array_values((array) config('billing.services', ['transport', 'rental', 'inventory', 'salon', 'groups']));
+    }
+
+    /** @return array<string, string> service => the service whose package it uses (only the ones that share) */
+    public static function sharing(): array
+    {
+        return DB::table('plan_price_sharing')->pluck('source', 'service')->all();
+    }
+
+    /** The service whose own rows are read for [$service]: the one it shares with, else itself. */
+    public static function sourceOf(string $service): string
+    {
+        $source = self::sharing()[$service] ?? null;
+
+        return $source !== null && in_array($source, self::services(), true) ? $source : $service;
+    }
+
+    /** Does [$service] have price rows of its own (not counting what it shares)? */
+    public static function hasOwn(string $service): bool
+    {
+        return PlanPrice::query()->where('service', $service)->exists();
+    }
+
+    /**
+     * Which list a service is priced from: the one it shares, else its own, else the common list.
+     * 'inherited' is true when it falls back to the common list because nothing is set for it.
+     *
+     * @return array{uses: string, shared_with: ?string, inherited: bool}
+     */
+    public static function resolve(string $service): array
+    {
+        if ($service === 'all') {
+            return ['uses' => 'all', 'shared_with' => null, 'inherited' => false];
+        }
+        $source = self::sourceOf($service);
+        $shared = $source !== $service ? $source : null;
+        if (self::hasOwn($source)) {
+            return ['uses' => $source, 'shared_with' => $shared, 'inherited' => false];
+        }
+
+        return ['uses' => 'all', 'shared_with' => $shared, 'inherited' => true];
+    }
+
+    /**
+     * @return array<string, array<int, ?float>> plan => [months => price or null when none is set], for [$service]'s package
+     */
+    public static function prices(string $service = 'all'): array
+    {
+        $stored = PlanPrice::query()->where('service', self::resolve($service)['uses'])->get()->groupBy('plan');
         $table = [];
 
         foreach (self::sellable() as $plan) {
@@ -87,9 +134,9 @@ class PlanCatalog
         return $table;
     }
 
-    public static function priceFor(string $plan, int $months): ?float
+    public static function priceFor(string $plan, int $months, string $service = 'all'): ?float
     {
-        return self::prices()[$plan][$months] ?? null;
+        return self::prices($service)[$plan][$months] ?? null;
     }
 
     /**
@@ -98,9 +145,9 @@ class PlanCatalog
      *
      * @return array<string, mixed>
      */
-    public static function publicList(): array
+    public static function publicList(string $service = 'all'): array
     {
-        $prices = self::prices();
+        $prices = self::prices($service);
         $plans = [];
 
         foreach (self::limits() as $plan => $included) {
@@ -115,6 +162,11 @@ class PlanCatalog
         }
 
         return [
+            'service' => $service,
+            // which list the prices come from, and whether that is the service's own, a shared one, or the common list
+            'uses' => self::resolve($service)['uses'],
+            'shared_with' => self::resolve($service)['shared_with'],
+            'inherited' => self::resolve($service)['inherited'],
             'currency' => self::currency(),
             'periods' => self::periods(),
             'trial_days' => max((int) config('billing.trial_days', 30), 0),
