@@ -205,7 +205,7 @@ export class SalesPage implements OnInit {
     this.open.set(null);
     const filters = { from: this.date(), to: this.date(), status: this.status(), q: this.query().trim() };
     try {
-      const [list, summary] = await Promise.all([firstValueFrom(this.api.sales({ ...filters, page: this.page() })), firstValueFrom(this.api.salesSummary(filters))]);
+      const [list, summary] = await Promise.all([firstValueFrom(this.api.sales({ ...filters, page: this.page(), order: 'asc' })), firstValueFrom(this.api.salesSummary(filters))]);
       this.rows.set(list.data);
       this.total.set(list.meta?.total ?? list.data.length);
       this.summary.set(summary);

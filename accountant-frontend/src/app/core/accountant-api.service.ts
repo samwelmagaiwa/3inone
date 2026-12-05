@@ -139,7 +139,7 @@ export class AccountantApi {
   }
 
   // ------------------------------------------------------------------ sales
-  sales(params: { from?: string; to?: string; status?: string; q?: string; page?: number }): Observable<Paged<SaleRow>> {
+  sales(params: { from?: string; to?: string; status?: string; q?: string; page?: number; order?: 'asc' | 'desc' }): Observable<Paged<SaleRow>> {
     let p = new HttpParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p = p.set(k, String(v));
     return this.http.get<Paged<SaleRow>>(`${API}/inventory/sales`, { params: p });

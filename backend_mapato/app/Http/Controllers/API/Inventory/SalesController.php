@@ -86,7 +86,9 @@ class SalesController extends Controller
                 ),
             $request,
             's.created_by',
-        )->orderByDesc('s.id');
+        );
+        // Newest first as always; ?order=asc gives the oldest first (a day read from its first sale, 01, 02, 03 ...)
+        $request->query('order') === 'asc' ? $query->orderBy('s.id') : $query->orderByDesc('s.id');
 
         if ($status && in_array($status, ['paid', 'debt', 'partial'])) {
             $query->where('s.payment_status', $status);

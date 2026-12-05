@@ -119,4 +119,14 @@ class SalePaymentsCorrectionTest extends TestCase
         $this->withHeader('Authorization', "Bearer {$token}")->withHeader('X-Service', 'inventory')
             ->json('PUT', '/api/inventory/sales/1/payments', ['reason' => 'kosa', 'payments' => [['method' => 'cash', 'amount' => 1000]]])->assertStatus(403);
     }
+
+    public function test_the_sales_list_is_newest_first_and_oldest_first_with_order_asc(): void
+    {
+        $owner = $this->owner();
+        [$first] = $this->sale($owner);
+        [$second] = $this->sale($owner);
+
+        $this->assertSame([$second, $first], array_column($this->api($owner, 'GET', '/api/inventory/sales')->assertOk()->json('data'), 'id'));
+        $this->assertSame([$first, $second], array_column($this->api($owner, 'GET', '/api/inventory/sales?order=asc')->assertOk()->json('data'), 'id'));
+    }
 }
