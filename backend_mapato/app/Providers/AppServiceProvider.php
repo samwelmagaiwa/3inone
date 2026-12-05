@@ -58,8 +58,12 @@ class AppServiceProvider extends ServiceProvider
 
         // 10 attempts/minute per email+IP. Keeps shared-IP offices usable while
         // making password guessing against a known email impractical.
-        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)
-            ->by(strtolower((string) $request->input('email')) . '|' . $request->ip()));
+        // Plus a limit per address alone: trying many different e-mails from one address (which the first limit
+        // never sees as the same key) is stopped too. Generous enough for an office behind one NAT.
+        RateLimiter::for('login', fn (Request $request) => [
+            Limit::perMinute(10)->by(strtolower((string) $request->input('email')) . '|' . $request->ip()),
+            Limit::perMinute(40)->by('ip|' . $request->ip()),
+        ]);
 
         // A deactivated account's existing tokens must stop working at once, on
         // every route, instead of waiting for the app's next background refresh. That

@@ -25,6 +25,7 @@ ENV API_HOST=\$http_host
 
 # The official image fills ${API_UPSTREAM} in this template and writes /etc/nginx/conf.d/default.conf at start-up.
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist/accountant-web/browser /usr/share/nginx/html
 
 EXPOSE 80
