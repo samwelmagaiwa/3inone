@@ -22,16 +22,17 @@ final class PlatformSettings
         'enforce' => 'billing.enforce',
     ];
 
-    /** @return array<string, string> the saved values (setting => text) */
+    /**
+     * @return array<string, string> the saved values (setting => text). Never throws: with no database or no table yet (composer's package
+     *                               discovery on a fresh machine, a migration still to run) it answers "nothing saved", and that answer is not kept.
+     */
     public static function stored(): array
     {
-        return Cache::remember(self::CACHE, 60, function () {
-            try {
-                return DB::table('platform_settings')->pluck('value', 'key')->map(fn ($v) => (string) $v)->all();
-            } catch (\Throwable) {
-                return []; // no table yet (a fresh install, a migration running): the .env values stand
-            }
-        });
+        try {
+            return Cache::remember(self::CACHE, 60, fn () => DB::table('platform_settings')->pluck('value', 'key')->map(fn ($v) => (string) $v)->all());
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     /** Put the saved values into the config (called on every request; one cached read). */
@@ -68,7 +69,11 @@ final class PlatformSettings
             $text = is_bool($value) ? ($value ? '1' : '0') : trim((string) $value);
             DB::table('platform_settings')->updateOrInsert(['key' => $key], ['value' => $text, 'updated_at' => now(), 'created_at' => now()]);
         }
-        Cache::forget(self::CACHE);
+        try {
+            Cache::forget(self::CACHE);
+        } catch (\Throwable) {
+            // the cache is only a speed-up
+        }
         self::apply();
     }
 

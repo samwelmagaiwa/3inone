@@ -104,4 +104,23 @@ class PlatformSettingsTest extends TestCase
         $this->api($this->boss(), 'PUT', '/api/admin/platform-settings', ['grace_days' => 2])->assertOk();
         $this->assertSame(1, DB::table('inventory_audit_log')->where('entity_type', 'platform')->where('action', 'settings_changed')->count());
     }
+
+    public function test_with_no_table_or_no_database_the_app_still_starts_and_the_file_values_stand(): void
+    {
+        \Illuminate\Support\Facades\Schema::drop('platform_settings');
+        \Illuminate\Support\Facades\Cache::forget('platform_settings');
+
+        $this->assertSame([], PlatformSettings::stored());
+        PlatformSettings::apply();
+        $this->assertSame(30, config('billing.trial_days'));
+
+        // and the empty answer is not kept: once the table is there the saved values are read
+        \Illuminate\Support\Facades\Schema::create('platform_settings', function ($t) {
+            $t->string('key', 60)->primary();
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+        PlatformSettings::save(['trial_days' => 5]);
+        $this->assertSame(['trial_days' => '5'], PlatformSettings::stored());
+    }
 }
